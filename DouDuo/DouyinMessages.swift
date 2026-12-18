@@ -834,7 +834,6 @@ struct DYMessagesScreen: View {
     /// 群聊表头点开的群信息页（整页 sheet，行快照在点开时定格）；成员主页等它关掉后再开，不叠 sheet
     @State private var groupInfoRow: DYConversationRow?
     /// 退出群聊自动路径失败时的可见官方页兜底
-    @State private var quitManualRow: DYConversationRow?
     @State private var showMessageSearch = false
     @State private var messageSearchText = ""
     @State private var pendingGroupProfile: (name: String, avatar: String?, sec: String?)?
@@ -1162,23 +1161,6 @@ struct DYMessagesScreen: View {
                         await changeConversation(row, action: .quitGroup)
                     }
                 })
-        }
-        .sheet(item: $quitManualRow) { row in
-            DYQuitGroupManualSheet(row: row) {
-                // 官方页里已退出：本地移除并刷新，与自动路径成功同口径
-                cache.unhide(row.id)
-                cache.markDeleted(row.id)
-                conversations.removeAll { $0.id == row.id }
-                cache.snapshot.conversations = conversations
-                cache.save()
-                if navigation.chatID == row.id { backFromMessage() }
-                videoTip = "已退出群聊"
-                Task {
-                    try? await Task.sleep(for: .seconds(2))
-                    if videoTip == "已退出群聊" { videoTip = nil }
-                    await readConversations()
-                }
-            }
         }
         .task {
             while !Task.isCancelled {
@@ -1764,7 +1746,7 @@ struct DYMessagesScreen: View {
                     DYLiveModel.log("DDCHGACT native-pin fail \(error) id=\(row.id.suffix(6)) fallback=web")
                 }
             }
-            if action == .quitGroup, navigation.chatID == row.id {
+            if action == .quitGroup {
                 // 第一路：会话内群设置面板的「退出群聊」行（普通点击）。
                 // 列表右键菜单真机触发不到（menu-missing 两次），面板优先。
                 do {
@@ -1778,11 +1760,9 @@ struct DYMessagesScreen: View {
                 do {
                     try await DYChatOpener.change(row, action: action, web: web)
                 } catch {
-                    // 退出群聊自动路径全失败：不报错了事，打开可见官方页让用户手动退
+                    // 第十轮：退群不跳官方网页让用户手动退，自动路径失败只弹具体原因
                     if action == .quitGroup {
-                        DYLiveModel.log("DDQUIT auto fail \(error) fallback=manual")
-                        quitManualRow = row
-                        return
+                        DYLiveModel.log("DDQUIT auto fail \(error)")
                     }
                     throw error
                 }
