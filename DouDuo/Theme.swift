@@ -91,6 +91,33 @@ extension ShapeStyle where Self == Color {
     static var themeTextSecondary: Color { .secondary }
 }
 
+// MARK: - 小胶囊统一规格（第九轮：三布局播放页共用，重点保留优化）
+
+/// 播放页小胶囊（右侧操作列 / 返回圆钮 / 顶部与底部信息胶囊）统一常量：
+/// 实色半透明底 + 发丝描边（第五轮去液态玻璃防卡顿，不退回）、小巧尺寸、
+/// 点击区不小于 44pt、图标居中对齐、阴影描边全 App 一致。
+enum DDCapsule {
+    static let fillOpacity: Double = 0.38
+    static let strokeOpacity: Double = 0.18
+    static let strokeWidth: CGFloat = 0.5
+    /// 胶囊本体宽（右侧操作列）；列宽含两侧留白，图标中线对齐
+    static let width: CGFloat = 44
+    static let columnWidth: CGFloat = 54
+    /// 单个按钮点击区（带数字行更高，见 DYRailCapsule）
+    static let hitSize: CGFloat = 44
+    static let iconFrame: CGFloat = 34
+    static let verticalPadding: CGFloat = 8
+    static let sidePadding: CGFloat = 12
+}
+
+/// 三种主页排列点进视频后的播放页统一 chrome（抖音沉浸式）：
+/// 顶部关注/推荐/直播 + 返回小胶囊、底部五项 dock，信息/进度/操作列
+/// 的底部留白与沉浸页一致，不因布局不同而漂移。
+enum DDPlayerChrome {
+    static let bottomDockHeight: CGFloat = 50
+    static let topBarHeight: CGFloat = 44
+}
+
 // MARK: - 媒体圆按钮/胶囊底（实色半透明，见 ddGlassCircle 说明）
 
 extension View {
@@ -101,9 +128,9 @@ extension View {
         self
             .foregroundStyle(.primary)
             .background {
-                Circle().fill(Color.black.opacity(0.38))
+                Circle().fill(Color.black.opacity(DDCapsule.fillOpacity))
                 if let tint { Circle().fill(tint.opacity(0.22)) }
-                Circle().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5)
+                Circle().strokeBorder(Color.white.opacity(DDCapsule.strokeOpacity), lineWidth: DDCapsule.strokeWidth)
             }
     }
 }
@@ -113,8 +140,8 @@ extension View {
     func ddGlassCapsule() -> some View {
         self.foregroundStyle(.primary)
             .background {
-                Capsule().fill(Color.black.opacity(0.38))
-                Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 0.5)
+                Capsule().fill(Color.black.opacity(DDCapsule.fillOpacity))
+                Capsule().strokeBorder(Color.white.opacity(DDCapsule.strokeOpacity), lineWidth: DDCapsule.strokeWidth)
             }
     }
 }

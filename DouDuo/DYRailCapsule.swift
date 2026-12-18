@@ -35,8 +35,8 @@ struct DYRailCapsule: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.horizontalSizeClass) private var hSize
     @Environment(\.verticalSizeClass) private var vSize
-    static let columnWidth: CGFloat = 54
-    static let width: CGFloat = 44
+    static let columnWidth: CGFloat = DDCapsule.columnWidth
+    static let width: CGFloat = DDCapsule.width
     static func width(_ hSize: UserInterfaceSizeClass?) -> CGFloat { width }
 
     private var railWidth: CGFloat { Self.width(hSize) }
@@ -47,7 +47,7 @@ struct DYRailCapsule: View {
         VStack(spacing: short ? 4 : theme.media.actionItemSpacing) {
             ForEach(slots.indices, id: \.self) { i in item(slots[i]) }
         }
-        .padding(.vertical, short ? 6 : 8)
+        .padding(.vertical, short ? 6 : DDCapsule.verticalPadding)
         .frame(width: railWidth)
         .modifier(DYRailCapsuleBackground(concept: concept))
         .frame(width: Self.columnWidth)
@@ -69,7 +69,7 @@ struct DYRailCapsule: View {
                             .foregroundStyle(slot.tint)
                     }
                 }
-                .frame(width: 34, height: 34)
+                .frame(width: DDCapsule.iconFrame, height: DDCapsule.iconFrame)
                 if !slot.text.isEmpty {
                     Text(slot.text).font(.caption2.weight(.medium)).monospacedDigit()
                         .foregroundStyle(theme.media.onMediaSecondary.color(for: scheme))
