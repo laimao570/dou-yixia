@@ -49,7 +49,10 @@ enum DYNativeDMBanner {
         guard scope == account, !seen.isEmpty else { return }
         let me = DYNativeIM.shared.selfUID
         let fresh = rows.filter { r in
-            guard let n = latest[r.id], n > (seen[r.id] ?? 0), r.muted != true, !r.badge.isEmpty else { return false }
+            // 本地左滑免打扰/不显示同样不弹横幅（服务端同步失败时本地口径为准）
+            let pref = DYMessageCache.shared.rowPref("conv:" + r.id)
+            guard let n = latest[r.id], n > (seen[r.id] ?? 0), (pref.muted ?? r.muted) != true,
+                  pref.hidden != true, !r.badge.isEmpty else { return false }
             return senders[r.id] != me
         }
         guard !fresh.isEmpty else { return }

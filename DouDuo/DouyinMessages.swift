@@ -94,6 +94,30 @@ final class DYMessageCache: ObservableObject {
         save()
     }
 
+    /// 微信式左滑的本地偏好：通知行 "notice:<id>"、会话行 "conv:<id>" → 置顶/免打扰/不显示。
+    /// 按账号随快照落盘；置顶排最前、免打扰灰角标不进红点、不显示本地隐藏（不删服务端数据）。
+    @Published private(set) var rowPrefs: [String: DYRowPref] = [:]
+
+    func rowPref(_ key: String) -> DYRowPref { rowPrefs[key] ?? DYRowPref() }
+    func setRowPref(_ key: String, _ mutate: (inout DYRowPref) -> Void) {
+        var pref = rowPref(key)
+        mutate(&pref)
+        if pref.isEmpty { rowPrefs.removeValue(forKey: key) } else { rowPrefs[key] = pref }
+        snapshot.rowPrefs = rowPrefs
+        save()
+    }
+    /// 会话行套本地偏好：不显示的剔掉，置顶/免打扰本地设过就覆盖服务端显示值，置顶排最前
+    func applyRowPrefs(_ rows: [DYConversationRow]) -> [DYConversationRow] {
+        rows.compactMap { row in
+            let pref = rowPref("conv:" + row.id)
+            if pref.hidden == true { return nil }
+            var row = row
+            if let pinned = pref.pinned { row.isPinned = pinned }
+            if let muted = pref.muted { row.muted = muted }
+            return row
+        }.sorted(by: DYConversationRow.byTimeDesc)
+    }
+
     /// 本机已读标记：进过的会话在同一条最新消息下不再显示未读，不等服务端回写、也不被在途的旧同步覆盖
     private var readMarks = DYConversationReadMarks()
     func isReadLocally(_ rowID: String, lastMessageID: String?) -> Bool {
@@ -203,6 +227,7 @@ final class DYMessageCache: ObservableObject {
         var friendHasMore: Bool?
         var hiddenConversations: [String: DYConversationRow]?
         var deletedConversations: [String: Double]?
+        var rowPrefs: [String: DYRowPref]?
     }
     var snapshot = { var s = Snapshot(); s.v = Snapshot.currentV; return s }()
     let chatModel = DouyinWebModel()
@@ -270,7 +295,7 @@ final class DYMessageCache: ObservableObject {
                 snapshot = Snapshot()
                 selectedChat = nil; strangerRows = []; strangerUnread = nil; unfollowedRows = []
                 follow = [:]; follower = [:]; followChecked = []; hiddenConversations = [:]
-                deletedConversations = [:]
+                deletedConversations = [:]; rowPrefs = [:]
             }
             return
         }
@@ -327,6 +352,7 @@ final class DYMessageCache: ObservableObject {
         follow = snapshot.follow ?? [:]; follower = snapshot.follower ?? [:]; followChecked = []
         hiddenConversations = snapshot.hiddenConversations ?? [:]
         deletedConversations = snapshot.deletedConversations ?? [:]
+        rowPrefs = snapshot.rowPrefs ?? [:]
         readMarks = DYConversationReadMarks()
         DYPeopleCache.shared.activate(scope: scope)
         if !DYPeopleCache.shared.hasFriendsSnapshot && !snapshot.friends.isEmpty {
@@ -442,8 +468,12 @@ final class DYMessageCache: ObservableObject {
     var conversationUnread: Int {
         func n(_ r: DYConversationRow) -> Int { r.badgeCount }
         return snapshot.conversations
-            .filter { hiddenConversations[$0.id] == nil && $0.muted != true && !$0.stranger && !isUnfollowed($0)
-                && !isReadLocally($0.id, lastMessageID: $0.lastMessageID) }
+            .filter { row in
+                let pref = rowPref("conv:" + row.id)
+                return hiddenConversations[row.id] == nil && pref.hidden != true
+                    && (pref.muted ?? row.muted) != true && !row.stranger && !isUnfollowed(row)
+                    && !isReadLocally(row.id, lastMessageID: row.lastMessageID)
+            }
             .reduce(0) { $0 + n($1) }
     }
     /// 信息页里有可见入口的通知分组：互动（评论/赞/@我/推荐）+ 粉丝 + 系统。
@@ -774,11 +804,17 @@ struct DYMessagesScreen: View {
     @State private var mineMounted = false
     let onWeb: (URL) -> Void
     var forwardedShare: DYForwardReceipt? = nil
-    /// 卡片布局框架传入：底部悬浮五项栏占高。>0 时分类功能区从列表顶部下移到
-    /// 五项栏上方悬浮（Telegram 式），顶部只留标题，搜索并入右侧圆钮；
+    /// 卡片布局框架传入：底部悬浮四项栏占高。>0 时分类功能区从列表顶部合并进右下搜索圆钮
+    /// （默认搜索图标、点开扇形展开），顶部只留标题；
     /// =0（沉浸/经典等其它入口）保持原顶部横排，不动。
     var bottomContentInset: CGFloat = 0
+    /// 第十三轮追加：聊天打开/关闭上报给外层框架，外层据此隐藏下方悬浮功能区，
+    /// 回复输入框完整露出；返回列表恢复。
+    var onChatOpenChange: ((Bool) -> Void)? = nil
     @State private var showMessageSearch = false
+    /// 第十三轮追加：互动/粉丝/系统/陌生人合并进右下搜索圆钮，
+    /// 默认只显示搜索图标（带四类未读汇总角标），点开扇形展开五项。
+    @State private var showCategoryFan = false
     @FocusState private var messageSearchFocused: Bool
     private var floatingCategories: Bool { bottomContentInset > 0 && !compactSidebar }
 
@@ -853,6 +889,16 @@ struct DYMessagesScreen: View {
     @State private var shareOpenAttempt = 0
     @State private var handledShareRequest = ""
     private var keepsSharedChatDock: Bool { openedFromShare && DDChromeMode.isClassic(chromeModeRaw) }
+    /// 聊天/详情打开状态上报：外层卡片框架据此隐藏悬浮底栏；
+    /// 经典/概念底栏走 DYClassicBarState（DYSystemTabBar 只在经典 chrome 下生效，
+    /// 这里不分 chrome 统一上报，免得非经典模式下底栏盖住回复输入框）。
+    private func reportChatOpen() {
+        onChatOpenChange?(navigation.isChat)
+        if onClose == nil {
+            DYClassicBarState.shared.set(.messages,
+                hidden: !sidebarVisible && navigation.hasDetail && !keepsSharedChatDock)
+        }
+    }
     private var compactSidebar: Bool { sidebarVisible && sidebarWidth < 250 }
     @Environment(\.appTheme) private var theme
     @Environment(\.colorScheme) private var scheme
@@ -1144,7 +1190,8 @@ struct DYMessagesScreen: View {
         }
         .sheet(item: $chatAuthor) { target in
             NavigationStack {
-                DYAuthorScreen(bridge: bridge, author: target.author, onWeb: onWeb)
+                // 私信 = 关掉主页回到正在聊的会话
+                DYAuthorScreen(bridge: bridge, author: target.author, onWeb: onWeb, onMessage: { chatAuthor = nil })
             }
         }
         .sheet(item: $groupInfoRow, onDismiss: {
@@ -1195,9 +1242,14 @@ struct DYMessagesScreen: View {
                 recent = DYMessageCache.shared.page(700)?.items ?? recent
             }
         }
-        .onAppear { chatSurfaceActive = true }
+        .onAppear { chatSurfaceActive = true; reportChatOpen() }
+        .onChange(of: navigation.isChat) { _, _ in reportChatOpen() }
+        .onChange(of: navigation.hasDetail) { _, _ in reportChatOpen() }
         .onDisappear {
             chatSurfaceActive = false
+            // 离开消息页：底栏恢复显示（聊天状态回来时 onAppear 再上报）
+            onChatOpenChange?(false)
+            if onClose == nil { DYClassicBarState.shared.set(.messages, hidden: false) }
             // 聊天网页关掉后还常驻（下次秒开）：里面正在放的视频/语音必须停，否则退出信息页还在出声
             DYChatMedia.silence(chatModel.web, reason: "messages-close")
             DYMessageCache.shared.retainChat()
@@ -1225,7 +1277,8 @@ struct DYMessagesScreen: View {
                         .accessibilityHidden(!showingMine)
                         .onAppear { mineMounted = true }
                 }
-                if keyboardFrame == nil, let conceptNav,
+                // 第十三轮追加：打开聊天时概念导航胶囊自动隐藏，不挡回复输入框
+                if keyboardFrame == nil, let conceptNav, showingMine || !navigation.isChat,
                    chromeModeRaw == DDChromeMode.conceptRail.rawValue {
                     conceptNav(showingMine, liveEntryBadge) { mine in
                         withAnimation(.easeOut(duration: 0.18)) { showingMine = mine }
@@ -1398,7 +1451,8 @@ struct DYMessagesScreen: View {
                 .padding(.bottom, DYConceptMetrics.centeredRailBottom(screenHeight: h, railHeight: railHeight))
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 .themeShadow(.mediaLabel)
-                if keyboardFrame == nil, let conceptNav {
+                // 第十三轮追加：打开聊天时概念导航胶囊自动隐藏，不挡回复输入框
+                if keyboardFrame == nil, let conceptNav, showingMine || !navigation.isChat {
                     conceptNav(showingMine, liveEntryBadge) { mine in
                         withAnimation(.easeOut(duration: 0.18)) { showingMine = mine }
                     }
@@ -1535,7 +1589,11 @@ struct DYMessagesScreen: View {
         func n(_ r: DYConversationRow) -> Int { r.badgeCount }
         let notices = DYMessageCache.visibleNoticeBadge(counts)
         let chats = conversations
-            .filter { cache.hiddenConversations[$0.id] == nil && $0.muted != true && !$0.stranger && !cache.isUnfollowed($0) }
+            .filter { row in
+                let pref = cache.rowPref("conv:" + row.id)
+                return cache.hiddenConversations[row.id] == nil && pref.hidden != true
+                    && (pref.muted ?? row.muted) != true && !row.stranger && !cache.isUnfollowed(row)
+            }
             .reduce(0) { $0 + n($1) }
         return notices + chats
     }
@@ -1546,7 +1604,11 @@ struct DYMessagesScreen: View {
     private var unreadTotal: Int {
         let notices = DYMessageCache.visibleNoticeBadge(counts)
         let chats = conversations
-            .filter { cache.hiddenConversations[$0.id] == nil && $0.muted != true && !$0.stranger && !cache.isUnfollowed($0) }
+            .filter { row in
+                let pref = cache.rowPref("conv:" + row.id)
+                return cache.hiddenConversations[row.id] == nil && pref.hidden != true
+                    && (pref.muted ?? row.muted) != true && !row.stranger && !cache.isUnfollowed(row)
+            }
             .reduce(0) { $0 + $1.badgeCount }
         return notices + chats
     }
@@ -1625,7 +1687,9 @@ struct DYMessagesScreen: View {
         guard let box = strangerConversations.first else { return "非好友发来的私信" }
         return box.preview.isEmpty ? "非好友发来的私信" : box.preview
     }
-    private var friendConversations: [DYConversationRow] { conversations.filter { !$0.stranger && !cache.isUnfollowed($0) && cache.hiddenConversations[$0.id] == nil } }
+    private var friendConversations: [DYConversationRow] {
+        cache.applyRowPrefs(conversations.filter { !$0.stranger && !cache.isUnfollowed($0) && cache.hiddenConversations[$0.id] == nil })
+    }
     private var unfollowedConversations: [DYConversationRow] { conversations.filter { cache.isUnfollowed($0) } }
     private var strangerConversations: [DYConversationRow] { conversations.filter(\.stranger) }
 
@@ -1650,18 +1714,21 @@ struct DYMessagesScreen: View {
                 .anchorPreference(key: DYMessageRowBoundsKey.self, value: .bounds) {
                     row.isPinned == true ? [row.id: $0] : [:]
                 }
-                // 只保留左滑：右滑会跟左缘右滑返回上一层冲突，置顶并入左滑菜单
+                // 微信式左滑（第十三轮追加）：置顶/免打扰/不显示/删除整高彩色块、白字；
+                // 声明顺序与视觉相反（先声明的在最右侧）。不做「标为未读」。
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                    Button("删除", systemImage: "trash", role: .destructive) { deletingConversation = row }
-                    Button("不显示", systemImage: "eye.slash") {
-                        Task { await hideConversation(row) }
-                    }
-                    .tint(.gray)
-                    .accessibilityHint("仅从此账号的本机列表隐藏，收到新消息时恢复，聊天记录保留")
-                    Button(row.isPinned == true ? "取消置顶" : "置顶", systemImage: row.isPinned == true ? "pin.slash" : "pin.fill") {
+                    Button("删除") { deletingConversation = row }
+                        .tint(DYWeChatSwipe.delete)
+                    Button("不显示") { Task { await hideConversation(row) } }
+                        .tint(DYWeChatSwipe.hide)
+                        .accessibilityHint("仅从此账号的本机列表隐藏，收到新消息时恢复，聊天记录保留")
+                    Button(row.muted == true ? "取消免打扰" : "免打扰") { toggleMute(row) }
+                        .tint(DYWeChatSwipe.mute)
+                    Button(row.isPinned == true ? "取消置顶" : "置顶") {
+                        cache.setRowPref("conv:" + row.id) { $0.pinned = row.isPinned != true }
                         Task { await changeConversation(row, action: row.isPinned == true ? .unpin : .pin) }
                     }
-                    .tint(.orange)
+                    .tint(DYWeChatSwipe.pin)
                 }
             }
             // Hidden rows still belong to the official list; keep pagination available
@@ -1695,6 +1762,21 @@ struct DYMessagesScreen: View {
             restoreConversationList()
         }
         cache.hide(row)
+    }
+
+    /// 左滑免打扰：本地偏好先落盘立即生效（灰角标、不进红点）；原生会话再同步服务端设置，
+    /// 同步失败不回滚本地（与群免打扰同一口径，横幅判定读的也是 muted）。
+    private func toggleMute(_ row: DYConversationRow) {
+        let next = row.muted != true
+        cache.setRowPref("conv:" + row.id) { $0.muted = next }
+        var updated = row; updated.muted = next
+        updateConversation(updated)
+        if DYNativeSwitch.conversationSetting.on, !row.stranger, row.id.hasPrefix("conversation:") {
+            Task {
+                try? await DYNativeIM.shared.setConversationSetting(
+                    String(row.id.dropFirst("conversation:".count)), mute: next)
+            }
+        }
     }
 
     private func updateConversation(_ row: DYConversationRow) {
@@ -1811,8 +1893,12 @@ struct DYMessagesScreen: View {
     }
 
     private var chatOptionsButton: some View {
+        // 只留 … 图标：「更多」文字在 44pt 框里会被挤成竖排（第十三轮追加修复）
         Button("更多", systemImage: "ellipsis") { showChatOptions = true }
+            .labelStyle(.iconOnly)
+            .fixedSize()
             .tint(.primary)
+            .accessibilityLabel("更多")
             .accessibilityIdentifier("douyin.messages.more")
             .popover(isPresented: $showChatOptions) {
                 if let web = chatModel.web, let id = navigation.chatID {
@@ -2479,7 +2565,7 @@ struct DYMessagesScreen: View {
             .background(theme.messages.sidebarTint)
             .accessibilityIdentifier("douyin.messages.list.title")
             // Telegram 式常驻圆角搜索栏：不用先点图标展开。
-            // 悬浮功能区模式下搜索并入底部右侧圆钮，顶部不再重复放搜索栏。
+            // 悬浮模式下搜索并入右下圆钮（扇形展开里的一项），顶部不再重复放搜索栏。
             if !floatingCategories {
             HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
@@ -2501,7 +2587,7 @@ struct DYMessagesScreen: View {
             List {
                 Group {
                     friendStrip
-                    // 互动/粉丝/系统/陌生人：悬浮模式下移到页面底部功能区，
+                    // 互动/粉丝/系统/陌生人：悬浮模式下合并进右下搜索圆钮，
                     // 其它入口保持横排在列表顶部
                     if !floatingCategories { categoryStrip }
                     conversationRows
@@ -2518,7 +2604,7 @@ struct DYMessagesScreen: View {
                 .listRowBackground(Color.clear)
             }
             .listStyle(.plain)
-            // 悬浮功能区 + 五项栏盖在列表上，底部留白让最后一条能滚出来
+            // 右下圆钮 + 主底栏盖在列表上，底部留白让最后一条能滚出来
             .contentMargins(.bottom, floatingCategories ? bottomContentInset + 68 : 0, for: .scrollContent)
             .scrollEdgeEffectHidden(true, for: .all)
             .scrollContentBackground(.hidden)
@@ -2531,112 +2617,193 @@ struct DYMessagesScreen: View {
         }
         .background(theme.messages.sidebarTint)
         .foregroundStyle(Color.primary)
-        .overlay(alignment: .bottom) {
-            if floatingCategories {
-                floatingCategoryBar
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, bottomContentInset - 6) // 五项栏顶 84 + 间距 10
+        .overlay {
+            // 聊天打开时圆钮一起隐藏（与主底栏同口径），不挡回复输入框
+            if floatingCategories && !navigation.isChat {
+                floatingCategoryFan
+            }
+        }
+        .onChange(of: navigation.isChat) { _, isChat in
+            if isChat {
+                showCategoryFan = false
+                showMessageSearch = false
+                messageSearchText = ""
             }
         }
     }
 
-    /// Telegram 式底部悬浮功能区：互动/粉丝/系统/陌生人液态玻璃胶囊
-    /// （图标+文字、选中高亮、各自红点）+ 右侧独立圆形搜索按钮，
-    /// 悬浮在 App 五项栏上方，不重叠；点搜索圆钮展开会话搜索框。
-    private var floatingCategoryBar: some View {
-        VStack(spacing: 10) {
-            if showMessageSearch {
-                HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("搜索会话", text: $messageSearchText)
-                        .textFieldStyle(.plain).autocorrectionDisabled()
-                        .focused($messageSearchFocused)
-                    if !messageSearchText.isEmpty {
-                        Button { messageSearchText = "" } label: {
-                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                        }.buttonStyle(.plain)
-                    }
-                }
-                .padding(.horizontal, 16).frame(height: 48)
-                .glassEffect(.regular, in: .capsule)
-                .accessibilityIdentifier("douyin.messages.search")
-                .transition(.move(edge: .bottom).combined(with: .opacity))
+    /// 四类未读汇总：默认态圆钮角标（互动+粉丝+系统+陌生人）
+    private var categoryFanBadge: Int {
+        DYMessageCache.interactiveBadge(counts)
+            + (counts[DYNoticeGroup.fans.rawValue] ?? 0)
+            + (counts[DYNoticeGroup.system.rawValue] ?? 0)
+            + strangerBadge
+    }
+
+    /// 第十三轮追加：原整排悬浮胶囊（互动/粉丝/系统/陌生人）合并进右方搜索圆钮。
+    /// 默认只显示搜索图标圆钮（四类未读汇总角标）；点击后包围展开——
+    /// 互动/粉丝/系统/陌生人/搜索五项小圆钮绕圆钮扇形展开（图标+文字、各自角标），
+    /// 点一项进入对应页（搜索展开会话搜索框）并收起，点空白/再点圆钮收起。
+    /// 消息列表底部只剩主底栏 + 右下圆钮。圆钮在主底栏上方右侧，不重叠。
+    private var floatingCategoryFan: some View {
+        ZStack(alignment: .bottomTrailing) {
+            if showCategoryFan {
+                Color.black.opacity(0.10)
+                    .contentShape(Rectangle())
+                    .onTapGesture { collapseCategoryFan() }
+                    .transition(.opacity)
+                    .accessibilityHidden(true)
             }
-            HStack(spacing: 10) {
-                HStack(spacing: 0) {
-                    floatingCategory(.interactive, title: "互动", icon: "heart.fill", tint: .pink,
-                                     badge: DYMessageCache.interactiveBadge(counts))
-                    floatingCategory(.fans, title: "粉丝", icon: "person.fill", tint: .blue,
-                                     badge: counts[DYNoticeGroup.fans.rawValue] ?? 0)
-                    floatingCategory(.system, title: "系统", icon: "bell.fill", tint: .gray,
-                                     badge: counts[DYNoticeGroup.system.rawValue] ?? 0)
-                    floatingCategory(.stranger, title: "陌生人", icon: "person.crop.circle.badge.questionmark",
-                                     tint: .orange, badge: strangerBadge)
-                }
-                .padding(.horizontal, 4)
-                .frame(height: 58)
-                .glassEffect(.regular.interactive(), in: .capsule)
-                Button {
-                    withAnimation(.easeOut(duration: 0.22)) {
-                        showMessageSearch.toggle()
-                        if !showMessageSearch { messageSearchText = "" }
+            VStack(alignment: .trailing, spacing: 10) {
+                if showMessageSearch {
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                        TextField("搜索会话", text: $messageSearchText)
+                            .textFieldStyle(.plain).autocorrectionDisabled()
+                            .focused($messageSearchFocused)
+                        if !messageSearchText.isEmpty {
+                            Button { messageSearchText = "" } label: {
+                                Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                            }.buttonStyle(.plain)
+                        }
                     }
-                    if showMessageSearch { messageSearchFocused = true }
-                } label: {
-                    Image(systemName: showMessageSearch ? "xmark" : "magnifyingglass")
-                        .font(.system(size: 21, weight: .semibold))
-                        .foregroundStyle(Color.primary)
-                        .frame(width: 58, height: 58)
-                        .contentShape(Circle())
+                    .padding(.horizontal, 16).frame(height: 48)
+                    .frame(maxWidth: 600)
+                    .glassEffect(.regular, in: .capsule)
+                    .accessibilityIdentifier("douyin.messages.search")
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
-                .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .circle)
-                .accessibilityLabel(showMessageSearch ? "关闭搜索" : "搜索会话")
-                .accessibilityIdentifier("douyin.messages.search.toggle")
+                ZStack {
+                    if showCategoryFan {
+                        fanCategory(.interactive, title: "互动", icon: "heart.fill", tint: .pink,
+                                    badge: DYMessageCache.interactiveBadge(counts), index: 0, angle: 180)
+                        fanCategory(.fans, title: "粉丝", icon: "person.fill", tint: .blue,
+                                    badge: counts[DYNoticeGroup.fans.rawValue] ?? 0, index: 1, angle: 153.75)
+                        fanCategory(.system, title: "系统", icon: "bell.fill", tint: .gray,
+                                    badge: counts[DYNoticeGroup.system.rawValue] ?? 0, index: 2, angle: 127.5)
+                        fanCategory(.stranger, title: "陌生人", icon: "person.crop.circle.badge.questionmark",
+                                    tint: .orange, badge: strangerBadge, index: 3, angle: 101.25)
+                        fanItem(title: "搜索", icon: "magnifyingglass", tint: Color.primary,
+                                badge: 0, selected: false, index: 4, angle: 75,
+                                id: "douyin.messages.search.open") {
+                            collapseCategoryFan()
+                            withAnimation(.easeOut(duration: 0.22)) { showMessageSearch = true }
+                            messageSearchFocused = true
+                        }
+                    }
+                    fanMainButton
+                }
+                // 展开时整簇左移一点，最右一项不顶出屏幕
+                .offset(x: showCategoryFan ? -20 : 0)
             }
+            .padding(.horizontal, 14)
+            .padding(.bottom, bottomContentInset - 6) // 主底栏顶上方，不重叠
         }
-        .frame(maxWidth: 600)
+        .animation(.spring(response: 0.34, dampingFraction: 0.82), value: showCategoryFan)
+        .animation(.easeOut(duration: 0.22), value: showMessageSearch)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("douyin.messages.floatingCategories")
     }
 
-    private func floatingCategory(_ route: DYMsgRoute, title: String, icon: String,
-                                  tint: Color, badge: Int) -> some View {
-        let selected = navigation.category == route
-        return Button { selectCategory(route) } label: {
-            VStack(spacing: 2) {
-                Image(systemName: icon)
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(selected ? tint : Color.primary.opacity(0.75))
-                    .overlay(alignment: .topTrailing) {
-                        if badge > 0 {
-                            Text(badge > 99 ? "99+" : String(badge))
-                                .font(.system(size: 9, weight: .bold).monospacedDigit())
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 4).frame(minWidth: 15, minHeight: 15)
-                                .background(Capsule().fill(theme.accent.color(for: scheme)))
-                                .fixedSize()
-                                .offset(x: 13, y: -6)
-                        }
-                    }
-                Text(title)
-                    .font(.caption2.weight(selected ? .semibold : .regular))
-                    .foregroundStyle(selected ? Color.primary : Color.secondary)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 7)
-            .background {
-                if selected {
-                    Capsule().fill(Color.primary.opacity(0.12)).padding(.horizontal, 2)
+    private func collapseCategoryFan() {
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { showCategoryFan = false }
+    }
+
+    /// 默认态搜索圆钮：展开时变 ×（再点收起），搜索框打开时变 ×（点关搜索）
+    private var fanMainButton: some View {
+        Button {
+            if showMessageSearch {
+                withAnimation(.easeOut(duration: 0.22)) {
+                    showMessageSearch = false
+                    messageSearchText = ""
                 }
+            } else if showCategoryFan {
+                collapseCategoryFan()
+            } else {
+                withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) { showCategoryFan = true }
             }
-            .contentShape(.rect)
+        } label: {
+            Image(systemName: showCategoryFan || showMessageSearch ? "xmark" : "magnifyingglass")
+                .font(.system(size: 21, weight: .semibold))
+                .foregroundStyle(Color.primary)
+                .frame(width: 58, height: 58)
+                .contentShape(Circle())
+                .overlay(alignment: .topTrailing) {
+                    if !showCategoryFan && !showMessageSearch && categoryFanBadge > 0 {
+                        Text(categoryFanBadge > 99 ? "99+" : String(categoryFanBadge))
+                            .font(.system(size: 10, weight: .bold).monospacedDigit())
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 5).frame(minWidth: 17, minHeight: 17)
+                            .background(Capsule().fill(theme.accent.color(for: scheme)))
+                            .fixedSize()
+                            .offset(x: 4, y: -2)
+                    }
+                }
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(route == .system ? "系统消息" : route.title)
-        .accessibilityValue(badge > 0 ? "\(badge) 条未读" : "")
+        .glassEffect(.regular.interactive(), in: .circle)
+        .accessibilityLabel(showMessageSearch ? "关闭搜索"
+            : showCategoryFan ? "收起分类"
+            : categoryFanBadge > 0 ? "展开互动、粉丝、系统、陌生人和搜索，\(categoryFanBadge) 条未读"
+            : "展开互动、粉丝、系统、陌生人和搜索")
+        .accessibilityIdentifier("douyin.messages.search.toggle")
+    }
+
+    private func fanCategory(_ route: DYMsgRoute, title: String, icon: String,
+                             tint: Color, badge: Int, index: Int, angle: Double) -> some View {
+        fanItem(title: title, icon: icon, tint: tint, badge: badge,
+                selected: navigation.category == route, index: index, angle: angle,
+                id: "douyin.messages.\(route)",
+                label: route == .system ? "系统消息" : route.title,
+                value: badge > 0 ? "\(badge) 条未读" : "") {
+            collapseCategoryFan()
+            selectCategory(route)
+        }
+    }
+
+    /// 扇形展开的一项：54pt 玻璃小圆钮（图标+文字），绕主圆钮半径 112 排布
+    private func fanItem(title: String, icon: String, tint: Color, badge: Int,
+                         selected: Bool, index: Int, angle: Double, id: String,
+                         label: String? = nil, value: String = "",
+                         action: @escaping () -> Void) -> some View {
+        let rad = angle * Double.pi / 180
+        return Button(action: action) {
+            VStack(spacing: 1) {
+                Image(systemName: icon)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(tint)
+                Text(title)
+                    .font(.system(size: 10, weight: selected ? .semibold : .regular))
+                    .foregroundStyle(Color.primary)
+                    .lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .frame(width: 54, height: 54)
+            .contentShape(Circle())
+            .overlay {
+                if selected { Circle().stroke(tint, lineWidth: 2) }
+            }
+            .overlay(alignment: .topTrailing) {
+                if badge > 0 {
+                    Text(badge > 99 ? "99+" : String(badge))
+                        .font(.system(size: 9, weight: .bold).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 4).frame(minWidth: 15, minHeight: 15)
+                        .background(Capsule().fill(theme.accent.color(for: scheme)))
+                        .fixedSize()
+                        .offset(x: 6, y: -2)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .circle)
+        .offset(x: CGFloat(cos(rad) * 112), y: CGFloat(-sin(rad) * 112))
+        .transition(.scale(scale: 0.3).combined(with: .opacity))
+        .animation(.spring(response: 0.34, dampingFraction: 0.8)
+            .delay(Double(index) * 0.03), value: showCategoryFan)
+        .accessibilityLabel(label ?? title)
+        .accessibilityValue(value)
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityIdentifier("douyin.messages.\(route)")
+        .accessibilityIdentifier(id)
     }
 
     @ViewBuilder
@@ -2929,6 +3096,7 @@ struct DYNoticeListScreen: View {
     @Environment(\.appTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @ObservedObject private var emojiStore = DYEmojiStore.shared
+    @ObservedObject private var cache = DYMessageCache.shared
 
     @State private var group: DYNoticeGroup
     @State private var items: [DYNotice] = []
@@ -3008,7 +3176,7 @@ struct DYNoticeListScreen: View {
         }
         .sheet(item: $author) { a in
             NavigationStack {
-                DYAuthorScreen(bridge: bridge, author: a, onWeb: onWeb)
+                DYAuthorScreen(bridge: bridge, author: a, onWeb: onWeb, onMessage: { author = nil })
             }
             .presentationDetents([.medium, .large])
             .presentationBackground(Color.ddBackground)
@@ -3218,9 +3386,19 @@ struct DYNoticeListScreen: View {
 
     /// 互动「全部」走 700 分组，要剔掉关注和系统类；推荐没拿到分组号时同样借 700，只留推荐类
     private var visibleItems: [DYNotice] {
-        if group.filtersLocally { return items.filter { DYNoticeKind.recommend.contains($0.type) } }
-        guard route == .interactive, group == .all else { return items }
-        return items.filter(DYNoticeKind.isInteractive)
+        let base: [DYNotice]
+        if group.filtersLocally { base = items.filter { DYNoticeKind.recommend.contains($0.type) } }
+        else if route == .interactive, group == .all { base = items.filter(DYNoticeKind.isInteractive) }
+        else { base = items }
+        // 左滑本地偏好：不显示/已删除的剔掉，置顶排最前（组内保持原时间序）
+        return base.filter { cache.rowPref("notice:" + $0.id).hidden != true }
+            .enumerated()
+            .sorted { a, b in
+                let pa = cache.rowPref("notice:" + a.element.id).pinned == true
+                let pb = cache.rowPref("notice:" + b.element.id).pinned == true
+                return pa != pb ? pa : a.offset < b.offset
+            }
+            .map(\.element)
     }
 
     @ViewBuilder
@@ -3238,16 +3416,13 @@ struct DYNoticeListScreen: View {
             Text("暂无消息").font(.footnote).foregroundStyle(Color.primary.opacity(0.5))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            ScrollView {
-                LazyVStack(spacing: 0) {
+            // List 才能用系统左滑露出整高彩色块（微信式）；行内边距/分隔线自己画，与原 ScrollView 一致
+            List {
+                Group {
                     ForEach(visibleItems) { n in
                         VStack(alignment: .leading, spacing: 0) {
                             Button { Task { await open(n) } } label: { row(n) }
                                 .buttonStyle(.plain)
-                                .contextMenu {
-                                    Button("删除这条通知", systemImage: "trash", role: .destructive) { Task { await deleteNotice(n) } }
-                                        .accessibilityIdentifier("douyin.notice.delete")
-                                }
                                 .accessibilityIdentifier(n.isComment ? "douyin.notice.comment" : (n.awemeID == nil ? "douyin.notice.author" : "douyin.notice.video"))
                                 .accessibilityValue(n.hasRead ? "已读" : "未读")
                             if n.isComment { commentActions(n) }
@@ -3261,8 +3436,28 @@ struct DYNoticeListScreen: View {
                                 .foregroundStyle(Color.primary.opacity(0.6))
                                 .accessibilityIdentifier("douyin.notice.digglist")
                             }
+                            Divider().background(Color.primary.opacity(0.08))
                         }
-                        Divider().background(Color.primary.opacity(0.08))
+                        // 微信式左滑：置顶/免打扰/不显示/删除（声明顺序与视觉相反），不做「标为未读」
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button("删除") {
+                                cache.setRowPref("notice:" + n.id) { $0.hidden = true }
+                                Task { await deleteNotice(n) }
+                            }
+                            .tint(DYWeChatSwipe.delete)
+                            .accessibilityIdentifier("douyin.notice.delete")
+                            Button("不显示") { cache.setRowPref("notice:" + n.id) { $0.hidden = true } }
+                                .tint(DYWeChatSwipe.hide)
+                                .accessibilityHint("仅在本机隐藏这条通知，不删服务端数据")
+                            Button(cache.rowPref("notice:" + n.id).muted == true ? "取消免打扰" : "免打扰") {
+                                cache.setRowPref("notice:" + n.id) { $0.muted = $0.muted != true }
+                            }
+                            .tint(DYWeChatSwipe.mute)
+                            Button(cache.rowPref("notice:" + n.id).pinned == true ? "取消置顶" : "置顶") {
+                                cache.setRowPref("notice:" + n.id) { $0.pinned = $0.pinned != true }
+                            }
+                            .tint(DYWeChatSwipe.pin)
+                        }
                     }
                     if hasMore {
                         // id 跟条数走：加载完一页后转圈仍在屏幕上也会重新触发下一页
@@ -3271,7 +3466,13 @@ struct DYNoticeListScreen: View {
                             .onAppear { Task { await reload(reset: false) } }
                     }
                 }
+                .listRowInsets(EdgeInsets())
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
             }
+            .listStyle(.plain)
+            .scrollContentBackground(.hidden)
+            .scrollIndicators(.hidden)
             .refreshable { await reload(reset: true) }
         }
     }
@@ -3287,6 +3488,7 @@ struct DYNoticeListScreen: View {
 
     private func row(_ n: DYNotice) -> some View {
         let rel = noticeRelation(n)
+        let pref = cache.rowPref("notice:" + n.id)
         return HStack(alignment: .top, spacing: 10) {
             ZStack(alignment: .topTrailing) {
                 CachedAsyncImage(url: n.avatar.flatMap(URL.init(string:))) { img in
@@ -3298,13 +3500,23 @@ struct DYNoticeListScreen: View {
                 .clipShape(Circle())
                 .overlay(alignment: .bottomTrailing) { if rel.followsMe { DYFollowingHeart().offset(x: 3, y: 3) } }
                 if !n.hasRead {
-                    Circle().fill(Color.red).frame(width: 8, height: 8).offset(x: 2, y: -2)
+                    // 免打扰的未读点变灰（同会话灰角标口径），不红点提醒
+                    Circle().fill(pref.muted == true ? Color.secondary.opacity(0.55) : Color.red)
+                        .frame(width: 8, height: 8).offset(x: 2, y: -2)
                 }
             }
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(n.name.isEmpty ? "抖音用户" : n.name)
                         .font(.subheadline.weight(.semibold)).lineLimit(1)
+                    if pref.pinned == true {
+                        Image(systemName: "pin.fill").font(.system(size: 10))
+                            .foregroundStyle(DYWeChatSwipe.pin).accessibilityLabel("已置顶")
+                    }
+                    if pref.muted == true {
+                        Image(systemName: "bell.slash.fill").font(.system(size: 11))
+                            .foregroundStyle(.secondary).accessibilityLabel("消息免打扰")
+                    }
                     if let label = rel.label { DYRelationTag(label: label) }
                 }
                 if n.isComment || n.isMention {
@@ -4082,11 +4294,13 @@ struct DYStrangerListScreen: View {
     @Environment(\.dismiss) private var dismiss
     @State private var status = "正在读取陌生人消息…"
     @State private var opening: String?
+    @State private var deletingRow: DYConversationRow?
 
     /// Merge both sources, then keep the same pin/time ordering as the main list.
+    /// 左滑本地偏好同主列表：不显示剔掉、置顶排最前、免打扰灰角标。
     private var allRows: [DYConversationRow] {
         let ids = Set(cache.unfollowedRows.map(\.id))
-        return (cache.unfollowedRows + cache.strangerRows.filter { !ids.contains($0.id) }).sorted(by: DYConversationRow.byTimeDesc)
+        return cache.applyRowPrefs(cache.unfollowedRows + cache.strangerRows.filter { !ids.contains($0.id) })
     }
 
     @ViewBuilder var body: some View {
@@ -4106,8 +4320,9 @@ struct DYStrangerListScreen: View {
     }
 
     private var content: some View {
-        ScrollView {
-            LazyVStack(spacing: 0) {
+        // List 才能用系统左滑露出整高彩色块（微信式），与主列表/通知子页同一套操作
+        List {
+            Group {
                 if allRows.isEmpty {
                     Text(status).font(.footnote).foregroundStyle(Color.primary.opacity(0.6)).padding(28)
                 }
@@ -4116,13 +4331,70 @@ struct DYStrangerListScreen: View {
                         .buttonStyle(.plain)
                         // 同上：不禁用整列（会整列变暗闪一下），防连点靠 open() 里的 guard
                         .accessibilityIdentifier("douyin.stranger.row")
+                        .accessibilityValue(row.isPinned == true ? "已置顶" : "")
+                        .listRowBackground(row.isPinned == true ? Color.primary.opacity(0.05) : Color.clear)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            Button("删除") { deletingRow = row }
+                                .tint(DYWeChatSwipe.delete)
+                            Button("不显示") { cache.setRowPref("conv:" + row.id) { $0.hidden = true } }
+                                .tint(DYWeChatSwipe.hide)
+                                .accessibilityHint("仅在本机隐藏这个会话，不删服务端数据")
+                            Button(row.muted == true ? "取消免打扰" : "免打扰") { toggleMute(row) }
+                                .tint(DYWeChatSwipe.mute)
+                            Button(row.isPinned == true ? "取消置顶" : "置顶") { togglePin(row) }
+                                .tint(DYWeChatSwipe.pin)
+                        }
                 }
             }
+            .listRowInsets(EdgeInsets())
+            .listRowSeparator(.hidden)
         }
+        .listStyle(.plain)
+        .scrollContentBackground(.hidden)
+        .scrollIndicators(.hidden)
+        .alert("删除这条会话？", isPresented: Binding(get: { deletingRow != nil }, set: { if !$0 { deletingRow = nil } })) {
+            Button("删除", role: .destructive) {
+                if let row = deletingRow { deleteRow(row) }
+                deletingRow = nil
+            }
+            Button("取消", role: .cancel) { deletingRow = nil }
+        } message: { Text("会话将从消息列表移除。") }
         .background(Color.ddBackground.ignoresSafeArea())
         .foregroundStyle(Color.primary)
         .overlay { if opening != nil { ProgressView().tint(.primary) } }
         .task(id: isActive) { if isActive { await refresh() } else { await DYChatOpener.cancelStrangerScan() } }
+    }
+
+    /// 左滑置顶/免打扰：本地偏好先落盘立即生效；原生会话再同步服务端设置，失败不回滚本地。
+    private func togglePin(_ row: DYConversationRow) {
+        let next = row.isPinned != true
+        cache.setRowPref("conv:" + row.id) { $0.pinned = next }
+        syncSetting(row, pin: next, mute: nil)
+    }
+    private func toggleMute(_ row: DYConversationRow) {
+        let next = row.muted != true
+        cache.setRowPref("conv:" + row.id) { $0.muted = next }
+        syncSetting(row, pin: nil, mute: next)
+    }
+    private func syncSetting(_ row: DYConversationRow, pin: Bool?, mute: Bool?) {
+        guard DYNativeSwitch.conversationSetting.on, row.id.hasPrefix("conversation:") else { return }
+        Task {
+            try? await DYNativeIM.shared.setConversationSetting(
+                String(row.id.dropFirst("conversation:".count)), pin: pin, mute: mute)
+        }
+    }
+    /// 删除：本地先隐藏+墓碑挡住同步拉回；原生会话再走服务端删除接口，失败也只剩本地隐藏，不误删。
+    private func deleteRow(_ row: DYConversationRow) {
+        cache.setRowPref("conv:" + row.id) { $0.hidden = true }
+        cache.markDeleted(row.id)
+        cache.strangerRows.removeAll { $0.id == row.id }
+        cache.unfollowedRows.removeAll { $0.id == row.id }
+        if DYNativeChat.enabled, row.id.hasPrefix("conversation:") {
+            Task {
+                try? await DYNativeIM.shared.deleteConversation(
+                    String(row.id.dropFirst("conversation:".count)))
+            }
+        }
     }
 
     private func refresh() async {

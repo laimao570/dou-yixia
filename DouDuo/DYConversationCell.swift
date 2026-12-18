@@ -55,6 +55,7 @@ struct DYConversationCell: View, Equatable {
                     avatar
                     HStack(spacing: 3) {
                         Text(row.name).font(.caption).lineLimit(1)
+                        if row.isPinned == true { pinnedIcon }
                         if row.muted == true { mutedIcon }
                     }
                     if let streak = row.streak { DYStreakBadge(streak: streak) }
@@ -71,6 +72,7 @@ struct DYConversationCell: View, Equatable {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 5) {
                             Text(row.name).font(.system(size: 17, weight: .semibold)).lineLimit(1)
+                            if row.isPinned == true { pinnedIcon }
                             if row.muted == true { mutedIcon }
                             if let relation { DYRelationTag(label: relation) }
                             if let streak = row.streak { DYStreakBadge(streak: streak) }
@@ -115,6 +117,14 @@ struct DYConversationCell: View, Equatable {
             if followsMe { DYFollowingHeart().offset(x: 3, y: 3) }
         }
         .accessibilityHidden(!followsMe)
+    }
+
+    /// 置顶标识：名字旁一枚蓝灰图钉（左滑置顶后一眼能看出，行同时排最前）
+    private var pinnedIcon: some View {
+        Image(systemName: "pin.fill")
+            .font(.system(size: 11))
+            .foregroundStyle(DYWeChatSwipe.pin)
+            .accessibilityLabel("已置顶")
     }
 
     /// 免打扰标记：名字旁一枚灰色 bell.slash，一眼能看出这个会话开了免打扰

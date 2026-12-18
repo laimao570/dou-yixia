@@ -193,7 +193,6 @@ struct DYClassicBottomBar<More: View>: View {
     let immersive: Bool
     let onSelect: (DYMainTab) -> Void
     var onFriends: () -> Void = {}
-    var onPublish: () -> Void = {}
     var onSearch: () -> Void = {}
     let onImmersive: () -> Void
     @ViewBuilder let more: () -> More
@@ -207,7 +206,7 @@ struct DYClassicBottomBar<More: View>: View {
     var body: some View {
         Group {
             if immersive {
-                // 清屏沉浸：只留退出圆钮（播放时淡出），悬浮五项收起
+                // 清屏沉浸：只留退出圆钮（播放时淡出），悬浮四项收起
                 Button(action: onImmersive) {
                     Image(systemName: "arrow.down.right.and.arrow.up.left")
                         .font(.system(size: 20, weight: .semibold))
@@ -221,7 +220,7 @@ struct DYClassicBottomBar<More: View>: View {
                 .accessibilityIdentifier("douyin.immersive")
                 .frame(maxWidth: .infinity)
             } else {
-                // 第十二轮：与卡片主页图二同一悬浮功能区——液态玻璃胶囊五项 + 右侧搜索圆钮。
+                // 第十二轮：与卡片主页图二同一悬浮功能区——液态玻璃胶囊四项（第十三轮删中间加号发布）+ 右侧搜索圆钮。
                 // 原经典底栏「更多」菜单（静音/听书/连播/方向/设置等）改长按胶囊打开，功能不丢。
                 HStack(spacing: 10) {
                     HStack(spacing: 0) {
@@ -229,7 +228,6 @@ struct DYClassicBottomBar<More: View>: View {
                              selected: tab == .home && channel == .recommend) { onSelect(.home) }
                         item("朋友", symbol: tab == .home && channel == .follow ? "person.2.fill" : "person.2",
                              selected: tab == .home && channel == .follow) { onFriends() }
-                        publishButton
                         item("消息", symbol: tab == .messages ? "message.fill" : "message",
                              selected: tab == .messages, badge: unread) { onSelect(.messages) }
                         item("我的", symbol: tab == .mine ? "person.crop.circle.fill" : "person.crop.circle",
@@ -297,28 +295,6 @@ struct DYClassicBottomBar<More: View>: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    /// 抖音式发布钮（与卡片主页同款红青错位方块），打开抖音网页版发布
-    private var publishButton: some View {
-        Button(action: onPublish) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 9)
-                    .fill(Color(red: 0.10, green: 0.80, blue: 0.85))
-                    .frame(width: 38, height: 27).offset(x: -4)
-                RoundedRectangle(cornerRadius: 9)
-                    .fill(Color(red: 0.95, green: 0.18, blue: 0.35))
-                    .frame(width: 38, height: 27).offset(x: 4)
-                RoundedRectangle(cornerRadius: 9)
-                    .fill(ink).frame(width: 38, height: 27)
-                Image(systemName: "plus")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(overVideo ? Color.black : Color(uiColor: .systemBackground))
-            }
-            .frame(maxWidth: .infinity)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("发布")
-    }
 }
 
 /// The current video supplies its existing controls and callbacks; moving
@@ -588,14 +564,13 @@ struct DYClassicBottomBarHost<More: View>: View {
     let immersive: Bool
     let onSelect: (DYMainTab) -> Void
     var onFriends: () -> Void = {}
-    var onPublish: () -> Void = {}
     var onSearch: () -> Void = {}
     let onImmersive: () -> Void
     @ViewBuilder let more: () -> More
     var body: some View {
         GeometryReader { g in
             DYClassicBottomBar(tab: tab, channel: channel, unread: unread, immersive: immersive, onSelect: onSelect,
-                               onFriends: onFriends, onPublish: onPublish, onSearch: onSearch,
+                               onFriends: onFriends, onSearch: onSearch,
                                onImmersive: onImmersive, more: more)
                 .padding(.leading, g.safeAreaInsets.leading)
                 .frame(width: g.size.width + g.safeAreaInsets.leading + g.safeAreaInsets.trailing)

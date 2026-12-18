@@ -1563,7 +1563,6 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
     @State var lastFeedPull = Date.distantPast
     @State private var showMine = false
     /// 顶栏「我的」按钮用的账号头像
-    @State private var myUser: DYUser?
     @State private var authorTarget: DYAweme.Author?
     @Environment(\.horizontalSizeClass) private var hSize
     @Environment(\.verticalSizeClass) private var vSize
@@ -1788,7 +1787,6 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
                 }
             }
             #endif
-            Task { myUser = try? await bridge.selfProfile() }
             if tab == .live { return }   // 起手就是直播页（调试）时别把推荐流的播放器都拉起来
             if DYOfflineDownloads.shared.isOffline {
                 await updateOfflineFeed(true)
@@ -2271,9 +2269,8 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
 
     }
 
-    /// 顶部一排：左菜单，中间 关注/推荐/直播，右边 搜索 / 我的
-    /// 顶栏：只留「关注 / 推荐 / 直播」三个纯文字页签，不用胶囊，与状态栏时间/信号同一行。
-    /// 自适应仅收紧间距；消息与头像入口始终保留最小触摸区。
+    /// 第十三轮顶栏统一：左上角圆形界面模式按钮，中间推荐/直播纯文字页签居中（追加：关注/消息与底栏朋友/消息重合，顶栏去掉）
+    /// （与卡片主页图三同款；原右上角头像进我的去掉，我的在底栏）。自适应仅收紧间距。
     private var topBar: some View {
         ViewThatFits(in: .horizontal) {
             topBarRow(spacing: topNudge > 0 ? 5 : 14, hPad: 16)
@@ -2282,10 +2279,14 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
             topBarRow(spacing: 0, hPad: 5)
         }
         .themeShadow(.mediaLabel)
+        // 第十三轮：与卡片主页同一左上角圆形模式按钮；顶栏只留推荐/直播居中
+        .overlay(alignment: .leading) {
+            DDLayoutModeButton().padding(.leading, 14)
+        }
         .frame(maxWidth: .infinity, alignment: .center)
         // 整行可点区域随内容高度撑开，避免点在文字上方的极窄条带时落空
         .frame(minHeight: 54)
-        // 合屏避让：用右侧内缩把居中点推左（small move），绝不把左边的「关注」推出屏幕
+        // 合屏避让：用右侧内缩把居中点推左（small move），绝不把页签推出屏幕
         .padding(.trailing, topNudge)
         // 外屏（compact）状态区更深：外屏时间约 85pt，内屏（regular）约 39pt
         // 注意用 size class 判断，不能用容器宽度——评论栏打开时视频区会变窄。
@@ -2295,7 +2296,7 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
     private func topBarRow(spacing: CGFloat, hPad: CGFloat) -> some View {
         // 触摸区左右各扩 hPad、上下各扩 14（图标与字号不动）
         HStack(spacing: spacing) {
-            ForEach(DYTab.allCases, id: \.self) { t in
+            ForEach([DYTab.recommend, .live], id: \.self) { t in
                 Button { tapChannel(t, switchTab: selectTab) } label: {
                     VStack(spacing: 3) {
                         Text(t.title)
@@ -2316,55 +2317,6 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
                 .accessibilityIdentifier("douyin.channel.\(t == .follow ? "follow" : t == .recommend ? "recommend" : "live")")
                 .accessibilityValue(t == .recommend && refreshing ? "正在刷新" : tab == t ? "已选择" : "")
             }
-            // 「消息」：带字的入口，跟 tab 同款字体；未读红点独立显示
-            Button { showMessages = true } label: {
-                // 跟左边页签同一结构（文字 + 3pt 下划线位，这里不显示）：页签文字被下划线顶高了 3pt，
-                // 「消息」只有文字就会比「直播」低一截
-                VStack(spacing: 3) {
-                    Text("消息")
-                        .font(.headline.weight(.medium))
-                        .foregroundStyle(theme.media.onMedia.color(for: scheme).opacity(0.62))
-                        .lineLimit(1).fixedSize()
-                    Capsule().frame(width: 16, height: 3).opacity(0)
-                }
-                .padding(.horizontal, hPad)
-                .padding(.vertical, 14)
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
-                .overlay(alignment: .topTrailing) {
-                    if noticeUnread > 0 {
-                        Circle().fill(theme.status.danger.color(for: scheme))
-                            .frame(width: 7, height: 7)
-                            .offset(x: -(hPad - 2), y: 10)
-                            .allowsHitTesting(false)
-                    }
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("消息")
-            .accessibilityIdentifier("douyin.messages.top")
-
-            // 「我的」：独立按钮（不属于 tab 切换）
-            Button { showMine = true } label: {
-                HStack(spacing: 5) {
-                    CachedAsyncImage(url: myUser?.avatar.flatMap(URL.init(string:))) { img in
-                        img.resizable().scaledToFill()
-                    } placeholder: {
-                        Image(systemName: "person.crop.circle")
-                            .font(.system(size: 19))
-                            .foregroundStyle(theme.media.onMedia.color(for: scheme).opacity(0.62))
-                    }
-                    .frame(width: 22, height: 22)
-                    .clipShape(Circle())
-                }
-                .padding(.horizontal, max(hPad - 2, 4))
-                .padding(.vertical, 12)
-                .frame(minWidth: 44, minHeight: 44)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("我的")
-            .accessibilityIdentifier("douyin.mine.top")
         }
         .fixedSize()
     }
@@ -3913,7 +3865,6 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
                                        if mainTab != .home { mainTab = .home }
                                        tapChannel(.follow)
                                    },
-                                   onPublish: { web = DYWebTarget(url: URL(string: "https://www.douyin.com/")!) },
                                    onSearch: { openSearch() },
                                    onImmersive: {
                                        if mainTab != .home { mainTab = .home }
@@ -4286,10 +4237,11 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
         .accessibilityHidden(showSearch && searchIsSplit)
     }
 
-    /// 保留原版频道切换；两侧操作及安全区由系统导航栏管理。
+    /// 顶栏只留推荐/直播（第十三轮追加：关注走底栏「朋友」，与其它模式一致）+ 右侧搜索。
     private var topBar: some View {
-        HStack(spacing: 0) {
-            ForEach(DYClassicChannelDrag.order, id: \.self) { channel in
+        ZStack {
+          HStack(spacing: 0) {
+            ForEach([DYTab.recommend, .live], id: \.self) { channel in
                 Button { tapChannel(channel) } label: {
                     VStack(spacing: 3) {
                         Text(channel.title).font(.headline.weight(tab == channel ? .bold : .medium))
@@ -4305,7 +4257,9 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
                 .accessibilityValue(channel == .recommend && refreshing ? "正在刷新" : tab == channel ? "已选择" : "")
                 .accessibilityHint(channel == .recommend && tab == .recommend ? "再次点击刷新推荐" : "切换频道")
             }
-            headerSearch.frame(maxWidth: .infinity)
+          }
+          .frame(maxWidth: 220)
+          headerSearch.frame(maxWidth: .infinity, alignment: .trailing)
         }
         .frame(maxWidth: .infinity)
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("douduo.feed")) } action: { topChrome = $0 }

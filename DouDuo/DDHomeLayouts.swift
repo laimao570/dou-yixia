@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 首页界面排列（设置 → 界面模式）：主体始终是抖音（顶栏页签 + 五项底栏），
+/// 首页界面排列（设置 → 界面模式）：主体始终是抖音（顶栏页签 + 四项底栏），
 /// 三种布局只换主页刷视频区域的排列方式。
 /// 与播放页内部 chrome（DDChromeMode）解耦：点开视频后仍是原有全屏播放
 /// （DYListPlayer / 沉浸页），功能不丢。
@@ -68,8 +68,73 @@ enum DDHomeLayout: String, CaseIterable, Identifiable {
     }
 }
 
-/// 抖音顶栏频道：关注 / 推荐 / 直播（声明顺序即顶栏顺序）。
-/// 底栏「首页」= 推荐、「朋友」= 关注，与顶栏共用同一份频道状态。
+
+/// 第十三轮：界面模式切换入口——主界面左上角圆形液态玻璃按钮（当前模式图标），
+/// 点开大圆角玻璃下拉菜单（标题「界面模式」+ 三行图标/名称，选中打勾），
+/// 点选即切换并收起。与设置 → 界面模式共用同一份 AppStorage，天然同步。
+struct DDLayoutModeButton: View {
+    @AppStorage(DDHomeLayout.key) private var raw = DDHomeLayout.youtube.rawValue
+    @State private var open = false
+    private var current: DDHomeLayout { DDHomeLayout(rawValue: raw) ?? .youtube }
+
+    var body: some View {
+        Button { open = true } label: {
+            Image(systemName: current.symbol)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(current.accent)
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .circle)
+        .accessibilityLabel("界面模式，当前\(current.title)")
+        .accessibilityIdentifier("douyin.layoutMode")
+        .popover(isPresented: $open, arrowEdge: .top) {
+            menu.presentationCompactAdaptation(.popover)
+        }
+    }
+
+    private var menu: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("界面模式")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 18)
+                .padding(.top, 14)
+                .padding(.bottom, 6)
+            ForEach(DDHomeLayout.allCases) { m in
+                Button {
+                    raw = m.rawValue
+                    open = false
+                } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: m.symbol)
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(m.accent)
+                            .frame(width: 28)
+                        Text(m.title).font(.title3)
+                        Spacer()
+                        if m == current {
+                            Image(systemName: "checkmark")
+                                .font(.body.weight(.semibold))
+                        }
+                    }
+                    .padding(.horizontal, 18)
+                    .frame(height: 54)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(m.title)
+                .accessibilityAddTraits(m == current ? .isSelected : [])
+            }
+        }
+        .padding(.bottom, 10)
+        .frame(width: 300)
+    }
+}
+
+/// 频道：关注 / 推荐 / 直播。顶栏只显示推荐 / 直播（第十三轮追加：关注与底栏「朋友」、
+/// 消息与底栏「消息」重合，顶栏去掉）；底栏「首页」= 推荐、「朋友」= 关注，共用同一份频道状态。
 private enum DDHomeChannel: String, CaseIterable {
     case follow, recommend, live
     var title: String {
@@ -81,7 +146,7 @@ private enum DDHomeChannel: String, CaseIterable {
     }
 }
 
-/// 非抖音两种排列的首页：抖音框架（顶栏页签 + 五项底栏）+ 中间卡片排列。
+/// 非抖音两种排列的首页：抖音框架（顶栏页签 + 四项底栏）+ 中间卡片排列。
 /// 三个频道共用同一套排列，只换数据来源：推荐=DYFeedModel，
 /// 关注=DYPagedModelHolder 的关注流，直播=DYLiveModel 的直播间转卡片。
 /// 点视频卡直接进抖音沉浸页本体并定位该条（与抖音布局像素级同一播放页），返回主页滚动位置保留；点直播卡进沉浸页直播频道。
@@ -102,6 +167,9 @@ struct DDLayoutHomeView: View {
     /// 底栏主 tab：消息 / 我的直接在主框架内切换（像抖音 tab），不弹 sheet 跳转；
     /// 第一次切过去后常驻隐藏，状态保留，切回来不重建。
     @State private var mainTab: DYMainTab = .home
+    /// 第十三轮追加：消息页聊天打开时隐藏下方悬浮功能区，回复输入框不被挡
+    @State private var messagesChatOpen = false
+    private var hidesBottomBar: Bool { mainTab == .messages && messagesChatOpen }
     @State private var visitedTabs: Set<DYMainTab> = [.home]
     @State private var authorTarget: DYAweme.Author?
     @ObservedObject private var messageCache = DYMessageCache.shared
@@ -158,7 +226,8 @@ struct DDLayoutHomeView: View {
                     DYMessagesScreen(bridge: bridge,
                                      onMine: { selectMainTab(.mine) },
                                      onWeb: { u in web = DYWebTarget(url: u) },
-                                     bottomContentInset: Self.floatingBarClearance)
+                                     bottomContentInset: Self.floatingBarClearance,
+                                     onChatOpenChange: { messagesChatOpen = $0 })
                         .opacity(mainTab == .messages ? 1 : 0)
                         .allowsHitTesting(mainTab == .messages)
                         .accessibilityHidden(mainTab != .messages)
@@ -175,10 +244,14 @@ struct DDLayoutHomeView: View {
                         .accessibilityHidden(mainTab != .mine)
                 }
             }
-            bottomBar
-                .padding(.horizontal, 14)
-                .padding(.bottom, 22)
+            if !hidesBottomBar {
+                bottomBar
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, 22)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
+        .animation(.easeOut(duration: 0.22), value: hidesBottomBar)
         // 内容铺到屏幕底边，悬浮玻璃栏盖在内容上（Telegram 同款）；顶部安全区不动
         .ignoresSafeArea(.container, edges: .bottom)
         .onChange(of: mainTab) { old, selected in
@@ -330,15 +403,18 @@ struct DDLayoutHomeView: View {
         onImmersive(channel.rawValue, item.id)
     }
 
-    // MARK: 顶栏（第十二轮：只留关注/推荐/直播/消息居中一排；
-    // 右上角头像进我的、右下小胶囊都去掉，设置入口在「我的」页顶栏）
+    // MARK: 顶栏（第十三轮追加：只留推荐/直播居中，左上角模式切换按钮；
+    // 关注走底栏「朋友」、消息走底栏「消息」，顶栏不重复）
 
     private var topBar: some View {
-        HStack(spacing: 22) {
-            ForEach(DDHomeChannel.allCases, id: \.self) { c in
-                channelTab(c)
+        ZStack {
+            HStack(spacing: 22) {
+                ForEach([DDHomeChannel.recommend, .live], id: \.self) { c in
+                    channelTab(c)
+                }
             }
-            infoTab
+            DDLayoutModeButton()
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, 12)
@@ -350,26 +426,6 @@ struct DDLayoutHomeView: View {
         }
     }
 
-    /// 「消息」：与沉浸页同款文字入口，点进消息页；红点口径与底栏消息一致（免打扰不进）
-    private var infoTab: some View {
-        Button { selectMainTab(.messages) } label: {
-            VStack(spacing: 4) {
-                Text("消息").font(.body).foregroundStyle(subFg)
-                Capsule().fill(.clear).frame(width: 18, height: 3)
-            }
-            .frame(minWidth: 44)
-            .contentShape(.rect)
-            .overlay(alignment: .topTrailing) {
-                if messageBadge > 0 {
-                    Circle().fill(.red).frame(width: 7, height: 7)
-                        .offset(x: -2, y: 2).allowsHitTesting(false)
-                }
-            }
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("消息")
-        .accessibilityIdentifier("douyin.messages.top")
-    }
 
     private func channelTab(_ c: DDHomeChannel) -> some View {
         let selected = channel == c
@@ -494,7 +550,7 @@ struct DDLayoutHomeView: View {
         .padding(.bottom, Self.floatingBarClearance)
     }
 
-    // MARK: 底栏（Telegram 式悬浮功能区：液态玻璃胶囊五项 + 右侧独立圆形搜索钮）
+    // MARK: 底栏（Telegram 式悬浮功能区：液态玻璃胶囊四项 + 右侧独立圆形搜索钮）
 
     private var bottomBar: some View {
         HStack(spacing: 10) {
@@ -507,7 +563,6 @@ struct DDLayoutHomeView: View {
                           selected: mainTab == .home && channel == .follow) {
                     selectMainTab(.home); selectChannel(.follow)
                 }
-                publishButton
                 bottomTab("消息", symbol: mainTab == .messages ? "message.fill" : "message",
                           selected: mainTab == .messages, badge: messageBadge) { selectMainTab(.messages) }
                 bottomTab("我的", symbol: mainTab == .mine ? "person.crop.circle.fill" : "person.crop.circle",
@@ -584,34 +639,6 @@ struct DDLayoutHomeView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    /// 抖音式发布钮：红青错位圆角方块。App 内没有发布功能，
-    /// 打开抖音网页版（可登录发布），不做死按钮。
-    private var publishButton: some View {
-        Button {
-            web = DYWebTarget(url: URL(string: "https://www.douyin.com/")!)
-        } label: {
-            ZStack {
-                RoundedRectangle(cornerRadius: 9)
-                    .fill(Color(red: 0.10, green: 0.80, blue: 0.85))
-                    .frame(width: 38, height: 27)
-                    .offset(x: -4)
-                RoundedRectangle(cornerRadius: 9)
-                    .fill(Color(red: 0.95, green: 0.18, blue: 0.35))
-                    .frame(width: 38, height: 27)
-                    .offset(x: 4)
-                RoundedRectangle(cornerRadius: 9)
-                    .fill(fg)
-                    .frame(width: 38, height: 27)
-                Image(systemName: "plus")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(bg)
-            }
-            .frame(maxWidth: .infinity)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("发布")
-    }
 }
 
 // MARK: - 直播间转卡片
@@ -679,27 +706,33 @@ private struct DDLayoutCover: View {
     @State private var failedAll = false
 
     var body: some View {
-        ZStack {
-            // 占位不用近黑灰：渐变底 + 播放图标，加载中/失败都不出现纯黑块
-            LinearGradient(colors: [Color(red: 0.16, green: 0.18, blue: 0.26),
-                                    Color(red: 0.30, green: 0.20, blue: 0.34)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing)
-            if let uiImage {
-                Image(uiImage: uiImage).resizable().scaledToFill()
-            } else {
-                VStack(spacing: 6) {
-                    Image(systemName: "play.circle.fill")
-                        .font(.system(size: 34)).foregroundStyle(.white.opacity(0.85))
-                    if failedAll {
-                        Text(item.author.name).font(.caption).foregroundStyle(.white.opacity(0.75))
-                            .lineLimit(1).padding(.horizontal, 10)
+        // 定高底板：宽高比由 Color.clear 决定，封面只做 overlay 裁切填充。
+        // 视频封面与图文首图原始比例不同，若让图片参与定高，同列卡片会一高一低。
+        Color.clear
+            .frame(maxWidth: .infinity)
+            .aspectRatio(aspect, contentMode: .fit)
+            .overlay {
+                ZStack {
+                    // 占位不用近黑灰：渐变底 + 播放图标，加载中/失败都不出现纯黑块
+                    LinearGradient(colors: [Color(red: 0.16, green: 0.18, blue: 0.26),
+                                            Color(red: 0.30, green: 0.20, blue: 0.34)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                    if let uiImage {
+                        Image(uiImage: uiImage).resizable().scaledToFill()
+                    } else {
+                        VStack(spacing: 6) {
+                            Image(systemName: "play.circle.fill")
+                                .font(.system(size: 34)).foregroundStyle(.white.opacity(0.85))
+                            if failedAll {
+                                Text(item.author.name).font(.caption).foregroundStyle(.white.opacity(0.75))
+                                    .lineLimit(1).padding(.horizontal, 10)
+                            }
+                        }
                     }
                 }
             }
-        }
-        .aspectRatio(aspect, contentMode: .fit)
-        .clipped()
-        .task(id: item.id) { await load() }
+            .clipped()
+            .task(id: item.id) { await load() }
     }
 
     /// 依次试候选封面：加载失败或整图近黑（首帧黑图）就换下一张；
@@ -779,7 +812,7 @@ private struct DDYouTubeCard: View {
                     DDLayoutAvatar(url: item.author.avatar)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(item.cardTitle).font(.body.weight(.semibold)).foregroundStyle(fg)
-                            .lineLimit(2).multilineTextAlignment(.leading)
+                            .lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
                         Text(metaText).font(.footnote).foregroundStyle(subFg).lineLimit(1)
                     }
                     Spacer(minLength: 0)
@@ -819,7 +852,7 @@ private struct DDBilibiliCard: View {
                     }
                     .overlay(alignment: .bottomTrailing) { DDDurationBadge(item: item).padding(6) }
                 Text(item.cardTitle).font(.subheadline).foregroundStyle(fg)
-                    .lineLimit(2).multilineTextAlignment(.leading)
+                    .lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 HStack(spacing: 5) {
                     DDLayoutAvatar(url: item.author.avatar, size: 18)

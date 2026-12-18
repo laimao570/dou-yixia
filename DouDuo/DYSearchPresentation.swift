@@ -136,31 +136,6 @@ extension EnvironmentValues {
     @Entry var dySearchInSplitPane = false
 }
 
-/// The system places this independent item in Duo's native vertical toolbar.
-struct DYSearchBackToolbar: ViewModifier {
-    let onBack: () -> Void
-
-    func body(content: Content) -> some View {
-        content.toolbar {
-            if #available(iOS 27.1, *) {
-                ToolbarItem(placement: .primaryAction) { back }
-                    .axisBehavior(.verticalPreferred)
-                    .visibilityPriority(.high)
-            } else {
-                ToolbarItem(placement: .cancellationAction) { back }
-            }
-        }
-    }
-
-    private var back: some View {
-        Button("返回", systemImage: "chevron.backward", action: onBack)
-            .labelStyle(.iconOnly)
-            .foregroundStyle(.primary)
-            .frame(minWidth: 44, minHeight: 44)
-            .accessibilityIdentifier("douyin.search.back")
-    }
-}
-
 struct DYHotSearchRow: View {
     let item: DYHot
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -591,7 +566,7 @@ struct DYSearchLiveList: View {
         .task { if pager.items.isEmpty { await pager.loadMore() } }
     }
     private func cell(_ room: DYLiveRoom) -> some View {
-        Color.black.aspectRatio(3/4, contentMode: .fit)
+        Color.black.frame(maxWidth: .infinity).aspectRatio(3/4, contentMode: .fit)
             .overlay { CachedAsyncImage(url: room.cover.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() } placeholder: { Color.white.opacity(0.06) } }
             .clipped()
             .overlay(alignment: .topLeading) {
@@ -601,7 +576,7 @@ struct DYSearchLiveList: View {
             }
             .overlay(alignment: .bottomLeading) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(room.title.isEmpty ? room.owner : room.title).font(.caption.weight(.semibold)).lineLimit(2)
+                    Text(room.title.isEmpty ? room.owner : room.title).font(.caption.weight(.semibold)).lineLimit(2, reservesSpace: true)
                     Text(room.viewers.isEmpty ? room.owner : "\(room.owner) · \(room.viewers)人在看").font(.caption2).opacity(0.8).lineLimit(1)
                 }
                 .foregroundStyle(.white).padding(8)

@@ -36,7 +36,7 @@ struct DYUser: Decodable, Equatable {
     let likes: Int
     let works: Int
     let ip: String?
-    /// 仅「我的」页使用。作者页不读取，避免把别人的封面画进当前资料卡。
+    /// 主页顶部虚化封面（自己的「我的」页与作者主页共用）。
     let cover: String?
 }
 
@@ -166,10 +166,25 @@ extension DouyinBridge {
     }
 
     func userProfile(_ sec: String) async throws -> DYUser {
-        let d = try await call(Self.otherJS, args: ["sec": sec])
-        let r = try JSONDecoder().decode(DYUserResp.self, from: d)
-        guard let u = r.user else { throw DYError.bad(r.msg ?? "读取作者信息失败") }
-        return u
+        // 原生引擎优先（profile/other 不再列 pageOnly），拿不到 call() 自动回落签名网页；
+        // 两边都失败只抛人话，JS 原始错误只记日志、绝不进界面
+        do {
+            let d = try await call(Self.otherJS, args: ["sec": sec])
+            let r = try JSONDecoder().decode(DYUserResp.self, from: d)
+            if let u = r.user, !u.secUid.isEmpty || !u.name.isEmpty { return u }
+            DYLiveModel.log("DDPROFILE empty status=\(r.status) code=\(r.code ?? -1) msg=\(r.msg ?? "-")")
+            throw DYError.bad("主页资料没加载出来")
+        } catch let e as DYError {
+            throw e
+        } catch {
+            DYLiveModel.log("DDPROFILE err \(error.localizedDescription)")
+            throw DYError.bad("主页资料没加载出来")
+        }
+    }
+
+    /// 对方喜欢列表（多数人私密，拿不到由界面显示不可见）
+    func userLikes(_ sec: String, cursor: String) async throws -> (items: [DYAweme], cursor: String, hasMore: Bool) {
+        try await list(Self.likeJS, ["sec": sec, "cursor": cursor])
     }
 
     func myList(_ kind: DYListKind, cursor: String) async throws -> (items: [DYAweme], cursor: String, hasMore: Bool) {
@@ -707,7 +722,7 @@ extension DouyinBridge {
     static let otherJS = userMap + #"""
     const r = await req('GET', '/aweme/v1/web/user/profile/other/?' + q({ sec_user_id: sec, publish_video_strategy_type: '2', personal_center_strategy: '1' }));
     const d = parse(r.t) || {};
-    return JSON.stringify({ status: r.s, user: umap(d.user), msg: d.status_msg || null });
+    return JSON.stringify({ status: r.s, user: umap(d.user), msg: d.status_msg || null, code: typeof d.status_code === 'number' ? d.status_code : null });
     """#
 
     static let postJS = listTail + #"""
@@ -1291,10 +1306,13 @@ struct DYGrid: View {
     }
 
     private func cell(_ a: DYAweme) -> some View {
+        // 定高 3:4：视频封面与图文首图同宽高比裁切填充，不参与定高，同行等高不错位。
+        // 图文常没有 cover，回退首图/备用封面，避免图文格子是空占位。
         Color.black.opacity(0.4)
+            .frame(maxWidth: .infinity)
             .aspectRatio(3/4, contentMode: .fit)
             .overlay {
-                CachedAsyncImage(url: a.cover.flatMap(URL.init(string:))) { img in img.resizable().scaledToFill() }
+                CachedAsyncImage(url: (a.cover ?? a.images.first ?? a.coverAlt).flatMap(URL.init(string:))) { img in img.resizable().scaledToFill() }
                     placeholder: { Color.white.opacity(0.06) }
             }
             .clipped()
@@ -1322,9 +1340,8 @@ struct DYGrid: View {
             }
             .overlay(alignment: .bottomLeading) {
                 VStack(alignment: .leading, spacing: 2) {
-                    if !a.desc.isEmpty {
-                        Text(a.desc).font(.caption2).lineLimit(2)
-                    }
+                    // 标题区预留两行等高：短标题/无标题的格子底部信息也对齐
+                    Text(a.desc.isEmpty ? " " : a.desc).font(.caption2).lineLimit(2, reservesSpace: true)
                     Label(showsPlayCount ? a.stats.play.map(DYFormat.count) ?? "—" : DYFormat.count(a.stats.digg),
                           systemImage: showsPlayCount ? "play" : "heart")
                         .font(.caption2.weight(.semibold))
@@ -2125,8 +2142,7 @@ struct DYSearchScreen: View {
     var body: some View {
         NavigationStack {
             searchContent
-                .modifier(DYSearchBackToolbar(onBack: { if let onClose { onClose() } else { dismiss() } }))
-                .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
+                .toolbar(.hidden, for: .navigationBar)
         }
         // 左缘右滑返回；Duo 内屏左右分栏时搜索在右半屏，左缘是分界线，不挂
         .dyEdgeBack(enabled: !edgeIsSplitDivider) { if let onClose { onClose() } else { dismiss() } }
@@ -2134,7 +2150,19 @@ struct DYSearchScreen: View {
 
     private var searchContent: some View {
         VStack(spacing: 0) {
+            // 返回圆钮与搜索框同一行平齐（第十三轮追加：原在右上角工具栏）
             HStack(spacing: 10) {
+                Button { if let onClose { onClose() } else { dismiss() } } label: {
+                    Image(systemName: "chevron.backward")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Color.primary)
+                        .frame(width: 38, height: 38)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .accessibilityLabel("返回")
+                .accessibilityIdentifier("douyin.search.back")
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").foregroundStyle(Color.primary.opacity(0.6))
                         .fixedSize().accessibilityHidden(true)
@@ -2159,7 +2187,7 @@ struct DYSearchScreen: View {
                     .accessibilityIdentifier("douyin.search.submit")
                     .fixedSize(horizontal: true, vertical: false)
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 16)
             .padding(.top, 18).padding(.bottom, 12)
 
             if state.model != nil {
@@ -3094,7 +3122,7 @@ private struct DYMineList: View {
 }
 
 /// 「我的」页顶部封面。没有 URL、URL 无效或图片失败时不画这层，页面仍是原来的黑底。
-private struct DYSelfProfileBackdrop: View {
+struct DYSelfProfileBackdrop: View {
     let cover: String?
     @Environment(\.dyTrailingColumnClaimed) private var trailingClaimed
 
@@ -3116,6 +3144,8 @@ private struct DYSelfProfileBackdrop: View {
                 let width = max(0, geo.size.width - inset.leading - (trailingClaimed ? 0 : inset.trailing))
                 CachedAsyncImage(url: url, thumbnailMaxPixel: 1600) { image in
                     image.resizable().scaledToFill()
+                        .blur(radius: 24)
+                        .scaleEffect(1.15)
                         .frame(width: width, height: 240)
                         .clipped()
                         .overlay {
@@ -3217,17 +3247,26 @@ struct DYAuthorScreen: View {
     let onWeb: (URL) -> Void
     var onClose: (() -> Void)? = nil
     var onWorkPresentationChange: ((Bool) -> Void)? = nil
+    /// 私信：宿主给了才显示按钮（聊天里点头像进来时，点私信就是关掉主页回到聊天）
+    var onMessage: (() -> Void)? = nil
     /// 刚刚看过的作品 ID；不传就取打开主页那一刻正在播的视频（只有它确实是这个作者的作品才会标出来）
     var focusAwemeID: String? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var recentID: String?
     @State private var user: DYUser?
     @State private var err: String?
+    @State private var tab: Tab = .posts
     @State private var posts: [DYAweme] = []
     @State private var cursor = "0"
     @State private var hasMore = true
     @State private var loading = false
     @State private var postErr: String?
+    @State private var likes: [DYAweme] = []
+    @State private var likeCursor = "0"
+    @State private var likeHasMore = true
+    @State private var likeLoading = false
+    @State private var likeErr: String?
+    @State private var likesStarted = false
     @State private var followed = false
     @State private var followUID: String?
     @State private var followBusy = false
@@ -3237,76 +3276,80 @@ struct DYAuthorScreen: View {
     @State private var selfSec: String?
     @State private var blockBusy = false
     @State private var confirmBlock = false
+    @State private var showUpload = false
     @State private var player: DYAuthorPlay?
+
+    enum Tab: String, CaseIterable { case posts = "作品", likes = "喜欢" }
+
+    private var displayName: String {
+        if let n = user?.name, !n.isEmpty { return n }
+        return author.name.isEmpty ? "抖音用户" : author.name
+    }
+    private var displayAvatar: String? { user?.avatar ?? author.avatar }
+    private var isSelf: Bool {
+        guard let sec = author.secUid, let me = selfSec else { return false }
+        return sec == me
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let u = user {
-                DYUserHeader(user: u)
-            } else if let err {
-                Text(err).foregroundStyle(Color.primary.opacity(0.7)).font(.footnote)
-            } else {
-                ProgressView().tint(.primary).frame(maxWidth: .infinity, minHeight: 72)
-            }
-            if let s = author.secUid, let u = URL(string: "https://www.douyin.com/user/\(s)") {
-                Button {
-                    close()
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { onWeb(u) }
-                } label: {
-                    Text("网页版")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Color.primary.opacity(0.7))
+            topBar
+            header
+            if let err {
+                HStack(spacing: 10) {
+                    Text(err).font(.footnote).foregroundStyle(Color.primary.opacity(0.7))
+                    Button("重试") { retryProfile() }
+                        .font(.footnote.weight(.semibold))
+                        .accessibilityIdentifier("douyin.author.retry")
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("douyin.author.web")
             }
+            actionButtons
             if let followMsg {
                 Text(followMsg).font(.caption2).foregroundStyle(.orange)
             }
-            DYGrid(items: posts, hasMore: hasMore, loading: loading, error: postErr, onLoadMore: { requestMore() }, onOpen: { i in
-                onWorkPresentationChange?(true)
-                player = DYAuthorPlay(playback: DYListPlayback(items: posts, start: i))
-            }, focusID: recentID)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .accessibilityIdentifier("douyin.author.works")
+            tabBar
+            if tab == .posts {
+                DYGrid(items: posts, hasMore: hasMore, loading: loading, error: postErr, onLoadMore: { requestMore() }, onOpen: { i in
+                    openPlayer(items: posts, index: i, tab: .posts)
+                }, focusID: recentID)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityIdentifier("douyin.author.works")
+            } else {
+                DYGrid(items: likes, hasMore: likeHasMore, loading: likeLoading, error: likeErr, onLoadMore: { requestMore() }, onOpen: { i in
+                    openPlayer(items: likes, index: i, tab: .likes)
+                })
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityIdentifier("douyin.author.likes")
+            }
         }
         .padding(.horizontal, 16)
         .padding(.top, 8)
+        .background(alignment: .top) {
+            // 图一样式：封面（没有就用头像）虚化铺在顶部，往下渐隐到背景色
+            DYSelfProfileBackdrop(cover: user?.cover ?? displayAvatar)
+        }
         .background(Color.ddBackground)
         .dyEdgeBack(enabled: edgeBackEnabled) { close() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("douyin.author.panel")
         .navigationBarBackButtonHidden()
         .toolbar(.hidden, for: .tabBar)
-        .toolbar(.visible, for: .navigationBar)
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbar {
-            ToolbarItem(placement: .navigation) {
-                Button("返回", systemImage: "chevron.backward", action: close)
-                    .accessibilityIdentifier("douyin.author.back")
-            }
-            .dyVerticalPreferred()
-            ToolbarItem(placement: .primaryAction) { followButton }
-                .dyVerticalPreferred()
-            if canBlock {
-                ToolbarItem(placement: .primaryAction) { blockMenu }
-                    .dyVerticalPreferred()
-            }
-        }
+        .toolbar(.hidden, for: .navigationBar)
         .alert(blocked ? "解除拉黑？" : "拉黑这个人？", isPresented: $confirmBlock) {
             Button(blocked ? "解除拉黑" : "拉黑", role: blocked ? nil : .destructive) { Task { await toggleBlock() } }
             Button("取消", role: .cancel) {}
         } message: {
             Text(blocked ? "解除拉黑后，对方可以搜索到你，可以给你发私信" : "拉黑后，对方将无法搜索到你，也不能给你发私信")
         }
+        .sheet(isPresented: $showUpload) { DYUploadScreen() }
         .fullScreenCover(item: $player, onDismiss: {
             onWorkPresentationChange?(false)
             // 从主页点开作品看完回来：「刚刚看过」换成最后停留的那条
             let last = DDNowPlaying.id
             if !last.isEmpty, posts.contains(where: { $0.id == last }) { recentID = last }
         }) { p in
-            DYListPlayer(bridge: bridge, title: author.name.isEmpty ? "作品" : author.name, playback: p.playback,
-                         loadMore: { await loadPosts() }, onAuthor: { _ in })
+            DYListPlayer(bridge: bridge, title: displayName, playback: p.playback,
+                         loadMore: { if p.tab == .posts { return await loadPosts() }; return await loadLikes() }, onAuthor: { _ in })
         }
         .task {
             guard let s = author.secUid, s.trimmingCharacters(in: .whitespacesAndNewlines).count >= 20 else { err = "没有作者信息"; hasMore = false; return }
@@ -3328,6 +3371,156 @@ struct DYAuthorScreen: View {
             _ = await loadPosts()
             await locateRecent(s)
         }
+    }
+
+    // MARK: 图一式页头
+
+    private var topBar: some View {
+        HStack {
+            Button(action: close) {
+                Image(systemName: "chevron.backward")
+                    .font(.body.weight(.semibold))
+                    .frame(width: 44, height: 44)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .overlay(Circle().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("返回")
+            .accessibilityIdentifier("douyin.author.back")
+            Spacer(minLength: 0)
+            Text(displayName).font(.headline).lineLimit(1)
+            Spacer(minLength: 0)
+            Menu {
+                if let s = author.secUid, let u = URL(string: "https://www.douyin.com/user/\(s)") {
+                    Button("网页版", systemImage: "safari") {
+                        close()
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { onWeb(u) }
+                    }
+                    .accessibilityIdentifier("douyin.author.web")
+                }
+                if canBlock {
+                    Button(blocked ? "解除拉黑" : "拉黑", systemImage: blocked ? "hand.raised.slash" : "hand.raised") { confirmBlock = true }
+                        .disabled(blockBusy)
+                        .accessibilityIdentifier("douyin.author.block")
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.body.weight(.semibold))
+                    .frame(width: 44, height: 44)
+                    .background(.ultraThinMaterial, in: Circle())
+                    .overlay(Circle().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
+                    .contentShape(Circle())
+            }
+            .accessibilityLabel("更多")
+            .accessibilityIdentifier("douyin.author.more")
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 14) {
+                CachedAsyncImage(url: displayAvatar.flatMap(URL.init(string:))) { img in img.resizable().scaledToFill() }
+                    placeholder: { Color.primary.opacity(0.1) }
+                    .frame(width: 84, height: 84).clipShape(Circle())
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(displayName).font(.title2.weight(.bold)).foregroundStyle(Color.primary).lineLimit(1)
+                    if let ip = user?.ip, !ip.isEmpty {
+                        Text(ip).font(.caption).foregroundStyle(Color.primary.opacity(0.55))
+                    } else if user == nil && err == nil {
+                        Text("加载中…").font(.caption).foregroundStyle(Color.primary.opacity(0.55))
+                    }
+                }
+            }
+            HStack(spacing: 20) {
+                stat(user?.likes, "获赞")
+                stat(user?.following, "关注")
+                stat(user?.followers, "粉丝")
+                stat(user?.works, "作品")
+            }
+            if let sig = user?.signature, !sig.isEmpty {
+                Text(sig).font(.footnote).foregroundStyle(Color.primary.opacity(0.75)).lineLimit(3)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func stat(_ n: Int?, _ t: String) -> some View {
+        HStack(spacing: 4) {
+            Text(n.map(DYFormat.count) ?? "—").font(.subheadline.weight(.bold)).foregroundStyle(Color.primary)
+            Text(t).font(.caption).foregroundStyle(Color.primary.opacity(0.6))
+        }
+    }
+
+    @ViewBuilder
+    private var actionButtons: some View {
+        if isSelf {
+            Button { showUpload = true } label: {
+                Label("发布作品", systemImage: "plus.circle.fill")
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.primary)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background(Color.pink.opacity(0.22), in: .rect(cornerRadius: 14))
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("douyin.author.publish")
+        } else {
+            HStack(spacing: 12) {
+                Button {
+                    Task { await toggleFollow() }
+                } label: {
+                    Text(followBusy ? "处理中" : (followed ? "已关注" : "关注"))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(followed ? Color.primary : Color.white)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background(followed ? Color.primary.opacity(0.1) : Color.pink, in: .rect(cornerRadius: 14))
+                }
+                .buttonStyle(.plain)
+                .disabled(followBusy || (followUID ?? author.uid)?.isEmpty != false)
+                .accessibilityIdentifier("douyin.author.follow")
+                if let onMessage {
+                    Button(action: onMessage) {
+                        Text("私信")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color.primary)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .background(Color.primary.opacity(0.1), in: .rect(cornerRadius: 14))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("douyin.author.message")
+                }
+            }
+        }
+    }
+
+    private var tabBar: some View {
+        HStack(spacing: 28) {
+            ForEach(Tab.allCases, id: \.self) { t in
+                Button {
+                    tab = t
+                    if t == .likes, !likesStarted {
+                        likesStarted = true
+                        Task { _ = await loadLikes() }
+                    }
+                } label: {
+                    VStack(spacing: 5) {
+                        Text(t.rawValue)
+                            .font(.subheadline.weight(tab == t ? .bold : .medium))
+                            .foregroundStyle(Color.primary.opacity(tab == t ? 1 : 0.55))
+                        Capsule().fill(Color.primary).frame(width: 18, height: 2.5).opacity(tab == t ? 1 : 0)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier(t == .posts ? "douyin.author.tab.posts" : "douyin.author.tab.likes")
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private func openPlayer(items: [DYAweme], index: Int, tab: Tab) {
+        onWorkPresentationChange?(true)
+        player = DYAuthorPlay(playback: DYListPlayback(items: items, start: index), tab: tab)
     }
 
     /// 同抖音：刚刚看过的作品不在第一页时继续往下翻，直到翻到它（先核实它确实是这个作者的，别白翻）
@@ -3359,16 +3552,10 @@ struct DYAuthorScreen: View {
         return sec != me
     }
 
-    private var blockMenu: some View {
-        Menu {
-            Button(blocked ? "解除拉黑" : "拉黑", systemImage: blocked ? "hand.raised.slash" : "hand.raised") { confirmBlock = true }
-                .disabled(blockBusy)
-                .accessibilityIdentifier("douyin.author.block")
-        } label: {
-            Image(systemName: "ellipsis")
-        }
-        .accessibilityLabel("更多")
-        .accessibilityIdentifier("douyin.author.more")
+    /// 界面只显示人话：JS / HTTP 原始错误只记日志，不外露
+    private func friendly(_ raw: String, fallback: String) -> String {
+        let bad = ["JavaScript", "unsupported type", "HTTP ", "WKError", "Error Domain", "原生接口失败"]
+        return bad.contains(where: { raw.contains($0) }) || raw.isEmpty ? fallback : raw
     }
 
     private func toggleBlock() async {
@@ -3390,42 +3577,51 @@ struct DYAuthorScreen: View {
             case .notLoggedIn:
                 followMsg = "抖音未登录"
             case .failed(let why):
-                followMsg = (want ? "没拉黑：" : "没解除：") + why
+                followMsg = (want ? "没拉黑：" : "没解除：") + friendly(why, fallback: "请稍后再试")
             }
         } catch {
-            followMsg = (want ? "没拉黑：" : "没解除：") + error.localizedDescription
+            DYLiveModel.log("DDAUTHOR block err \(error.localizedDescription)")
+            followMsg = (want ? "没拉黑" : "没解除") + "，请稍后再试"
         }
-    }
-
-    @ViewBuilder
-    private var followButton: some View {
-        let uid = followUID ?? author.uid
-        Button(followBusy ? "处理中" : (followed ? "已关注" : "关注"),
-               systemImage: followed ? "person.badge.minus" : "person.badge.plus") {
-            Task { await toggleFollow() }
-        }
-        .disabled(followBusy || uid == nil || uid?.isEmpty == true)
-        .accessibilityIdentifier("douyin.author.follow")
     }
 
     private func loadProfile(_ sec: String) async {
-        do { user = try await bridge.userProfile(sec) } catch { err = error.localizedDescription }
+        do {
+            user = try await bridge.userProfile(sec)
+            err = nil
+        } catch {
+            // 头像名字先用打开主页时已知的（聊天行/作者信息），资料失败只给重试，不露原始错误
+            DYLiveModel.log("DDAUTHOR profile err \(error.localizedDescription)")
+            err = "主页资料没加载出来"
+        }
+    }
+
+    private func retryProfile() {
+        guard let s = author.secUid else { return }
+        err = nil
+        Task { await loadProfile(s) }
     }
 
     private func loadFollow(_ sec: String) async {
+        if selfSec == nil { selfSec = try? await bridge.selfSecUid() }
         if let s = try? await bridge.followState(sec: sec) {
             followed = s.followed
             blocked = s.blocked
-            if selfSec == nil { selfSec = try? await bridge.selfSecUid() }
             bridge.rememberFollow(author, followed: s.followed)
             if let uid = s.uid, !uid.isEmpty { followUID = uid }
         }
     }
 
     private func requestMore() {
-        guard !loading, hasMore, author.secUid != nil else { return }
-        loading = true
-        Task { _ = await loadPosts(alreadyLocked: true) }
+        if tab == .posts {
+            guard !loading, hasMore, author.secUid != nil else { return }
+            loading = true
+            Task { _ = await loadPosts(alreadyLocked: true) }
+        } else {
+            guard !likeLoading, likeHasMore, author.secUid != nil else { return }
+            likeLoading = true
+            Task { _ = await loadLikes(alreadyLocked: true) }
+        }
     }
 
     private func loadPosts(alreadyLocked: Bool = false) async -> [DYAweme] {
@@ -3446,9 +3642,34 @@ struct DYAuthorScreen: View {
             DYLiveModel.log("DDPOST sec=\(sec.prefix(8)) n=\(fresh.count) more=\(hasMore)")
             return fresh
         } catch {
-            postErr = error.localizedDescription
-            hasMore = false
             DYLiveModel.log("DDPOST error \(error.localizedDescription)")
+            postErr = posts.isEmpty ? "作品没加载出来，稍后再试" : nil
+            hasMore = false
+            return []
+        }
+    }
+
+    private func loadLikes(alreadyLocked: Bool = false) async -> [DYAweme] {
+        guard likeHasMore, let sec = author.secUid else { return [] }
+        if !alreadyLocked {
+            guard !likeLoading else { return [] }
+            likeLoading = true
+        }
+        defer { likeLoading = false }
+        do {
+            let r = try await bridge.userLikes(sec, cursor: likeCursor)
+            let seen = Set(likes.map(\.id))
+            let fresh = r.items.filter { !seen.contains($0.id) }
+            likes.append(contentsOf: fresh)
+            likeHasMore = r.hasMore && !r.items.isEmpty && r.cursor != likeCursor
+            likeCursor = r.cursor
+            likeErr = nil
+            return fresh
+        } catch {
+            // 喜欢列表多数人设了私密，拿不到就照实说不可见，不露原始错误
+            DYLiveModel.log("DDLIKE error \(error.localizedDescription)")
+            likeErr = likes.isEmpty ? "喜欢列表不可见" : nil
+            likeHasMore = false
             return []
         }
     }
@@ -3468,10 +3689,11 @@ struct DYAuthorScreen: View {
             case .notLoggedIn:
                 followMsg = "抖音未登录"
             case .failed(let why):
-                followMsg = why
+                followMsg = friendly(why, fallback: "关注失败，请稍后再试")
             }
         } catch {
-            followMsg = error.localizedDescription
+            DYLiveModel.log("DDAUTHOR follow err \(error.localizedDescription)")
+            followMsg = "关注失败，请稍后再试"
         }
     }
 }
@@ -3479,6 +3701,7 @@ struct DYAuthorScreen: View {
 private struct DYAuthorPlay: Identifiable {
     let id = UUID()
     let playback: DYListPlayback
+    var tab: DYAuthorScreen.Tab = .posts
 }
 
 // MARK: - 关注流

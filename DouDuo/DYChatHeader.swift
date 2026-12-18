@@ -17,7 +17,8 @@ struct DYChatHeader: View {
             }
         }
         .frame(maxWidth: maximumWidth, alignment: .leading)
-        .fixedSize(horizontal: true, vertical: true)
+        // 标题可截断，不许把右侧「更多」挤窄（原来 fixedSize 横向定宽，长群名会顶满整行）
+        .fixedSize(horizontal: false, vertical: true)
         .accessibilityIdentifier("douyin.messages.chat.header")
     }
 
@@ -30,7 +31,7 @@ struct DYChatHeader: View {
             }
             .frame(width: 36, height: 36).clipShape(.circle)
             .accessibilityHidden(true)
-            Text(row.name).font(.headline).lineLimit(1)
+            Text(row.name).font(.headline).lineLimit(1).truncationMode(.tail)
             if let streak = row.streak { DYStreakBadge(streak: streak) }
         }
         .padding(.leading, 2).padding(.trailing, 8).padding(.vertical, 6)

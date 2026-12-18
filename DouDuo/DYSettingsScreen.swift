@@ -64,7 +64,7 @@ struct DYSettingsScreen: View {
                         .accessibilityIdentifier("settings.appearance")
                     }
                     DDSettingRow(icon: "rectangle.3.group.fill", tint: DDSettingTint.gray, title: "界面模式",
-                                 subtitle: (DDHomeLayout(rawValue: homeLayout) ?? .youtube).subtitle) {
+                                 subtitle: (DDHomeLayout(rawValue: homeLayout) ?? .youtube).subtitle + " · 主页左上角也可切换") {
                         Picker("界面模式", selection: $homeLayout) {
                             ForEach(DDHomeLayout.allCases) { m in
                                 Label(m.title, systemImage: m.symbol).tag(m.rawValue)

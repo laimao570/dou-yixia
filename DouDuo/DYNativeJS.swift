@@ -18,8 +18,10 @@ final class DYNativeJS {
     /// 返回用于日志的短名（脚本首行的接口路径），nil = 必须走网页。结果按脚本文本缓存。
     private static var nameCache: [Int: String?] = [:]
     static func isPageOnly(_ body: String) -> Bool {
+        // 作者主页资料 profile/other 原来只走网页，网页 JS 返回不支持的类型时整页只剩原始错误；
+        // 改原生引擎优先、网页兜底（call() 已有回落），跟自己的资料 profile/self 同口径
         ["/web/search/item/", "/web/general/search/", "/web/discover/search/", "/web/live/search/",
-         "/web/aweme/detail/", "/web/user/profile/other/"].contains(where: { body.contains($0) })
+         "/web/aweme/detail/"].contains(where: { body.contains($0) })
     }
 
     /// 形式上是 POST、实际只读数据的接口（原生开关「POST 形式的读接口」打开时按读接口走原生）
