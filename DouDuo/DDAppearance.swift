@@ -37,8 +37,15 @@ extension DDAppearance {
     @MainActor static func applyToWindows(_ raw: String) {
         let style = (DDAppearance(rawValue: raw) ?? .system).interfaceStyle
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
-            for window in scene.windows where window.overrideUserInterfaceStyle != style {
-                window.overrideUserInterfaceStyle = style
+            for window in scene.windows {
+                if window.overrideUserInterfaceStyle != style {
+                    window.overrideUserInterfaceStyle = style
+                }
+                // 第二十轮（Kai：退出后重进短暂黑屏）：窗口底色默认黑，首帧/恢复帧
+                // 内容还没画出来时露的就是黑。窗口与根控制器底色统一色板背景
+                // （浅浅灰/深深蓝，跟随外观），任何一帧都不露黑。
+                window.backgroundColor = DDPalette.uiBackground
+                window.rootViewController?.view.backgroundColor = DDPalette.uiBackground
             }
         }
     }

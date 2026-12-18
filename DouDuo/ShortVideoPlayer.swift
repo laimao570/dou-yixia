@@ -521,6 +521,9 @@ struct PlayerPage: View {
     @State private var seeking = false
     @State private var seekPreview: Double = 0
     @State private var seekDelta: Double = 0
+    /// 第二十轮追加：拖进度条时手指在进度条坐标系的 x，预览气泡（时间+缩略图）跟随手指；
+    /// 横滑快进没有落点坐标时为 nil，气泡居中显示
+    @State private var seekFingerX: CGFloat?
     @State private var previewImage: UIImage?
     @State private var lastPreviewAt: Double = 0
     /// 预览图请求代号：旧请求晚回来不许盖掉新位置的图（拖动时预览停在 0:00 的主因之一）
@@ -762,7 +765,17 @@ struct PlayerPage: View {
             #endif
             // 沉浸模式下横滑快进也要有预览和目标时间，否则不知道拖到哪了
             if seeking {
-                seekHUD
+                if let fx = seekFingerX {
+                    // 预览气泡跟随手指：x 钳在屏内不探出，y 固定在进度条上方
+                    GeometryReader { g in
+                        seekHUD
+                            .position(x: min(max(fx, 124 * ui), max(124 * ui, g.size.width - 124 * ui)),
+                                      y: max(120 * ui, g.size.height - 190 * ui))
+                    }
+                    .allowsHitTesting(false)
+                } else {
+                    seekHUD
+                }
             }
             if !usesClassicVideoLayout && !cleanScreen && isActive && !isPlaying && (player != nil || vlc != nil) && !seeking {
                 Image(systemName: "play.fill").font(.system(size: 52 * ui)).foregroundStyle(DDPalette.onMedia.opacity(0.9))
@@ -1221,6 +1234,7 @@ struct PlayerPage: View {
         holdAnchor = current
         seekPreview = current
         seekDelta = 0
+        seekFingerX = nil
         previewImage = nil
         seeking = true
         requestPreview(seekPreview)
@@ -1243,7 +1257,7 @@ struct PlayerPage: View {
         previewGen &+= 1; pendingPreviewTime = nil
         let target = seekPreview
         let probe = DDSeekProbe.drain()
-        seekTo(target); seeking = false; previewImage = nil
+        seekTo(target); seeking = false; previewImage = nil; seekFingerX = nil
         guard let p = player, vlc == nil else { return }
         let t0 = Date(), gen = seekGen
         func check(_ n: Int) {
@@ -1404,10 +1418,12 @@ struct PlayerPage: View {
             }
             .frame(height: 16 * ui)
             .padding(.horizontal, 16 * ui)
-            // 拖动区：进度条往上多 20pt 好按，不往下占空白
-            .padding(.top, 20 * ui)
+            // 拖动区：往上多 24pt、往下多 14pt 好按（原热区太薄贴底边，
+            // 又被底部边缘手势条盖住，真机拖不动）
+            .padding(.top, 24 * ui)
+            .padding(.bottom, 14 * ui)
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 0)
+            .highPriorityGesture(DragGesture(minimumDistance: 0)
                     .onChanged { v in
                         guard duration > 0 else { return }
                         if !seeking {
@@ -1420,6 +1436,7 @@ struct PlayerPage: View {
                         // 绝对定位：手指在哪进度到哪（以前是相对位移，
                         // 按在进度条后段拖，预览还停在当前时间附近，滑块与手对不上）
                         let usable = max(barWidth - knobR * 2, 1)
+                        seekFingerX = v.location.x
                         let x = v.location.x - 16 * ui - knobR
                         seekPreview = max(0, min(duration, Double(x / usable) * duration))
                         seekDelta = seekPreview - holdAnchor

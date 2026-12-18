@@ -94,7 +94,8 @@ struct DYActionHUDView: View {
                 }
                 .foregroundStyle(theme.media.onMedia.color(for: scheme))
                 .padding(.horizontal, 18).padding(.vertical, 11)
-                .background(Capsule().fill(.black.opacity(0.72)))
+                // HUD 只闪 1.6 秒、一块玻璃；深色 tint 保白字对比（压视频也看得清）
+                .ddLiquidGlass(in: .capsule, interactive: false, tint: Color.black.opacity(0.55))
                 .themeShadow(.mediaLabel)
                 .id(model.tick)
                 .transition(.scale(scale: 0.6).combined(with: .opacity))

@@ -29,20 +29,19 @@ assert 'DYFloatingSearch.immersiveKey' in feed
 # 消息页：整簇拖动、轻点搜索、长按扇形展开、方向自适应镜像
 assert 'onTap: fanMainTap' in msgs and 'onLongPress: fanMainLongPress' in msgs
 assert 'fanExpandsLeft' in msgs and 'fanExpandsUp' in msgs
-assert '(fanExpandsLeft ? 1 : -1)' in msgs and '(fanExpandsUp ? 1 : -1)' in msgs
+assert '(expandsLeft ? 1 : -1)' in dock and '(expandsUp ? 1 : -1)' in dock  # 共用扇形镜像
 assert 'douyin.messages.search.toggle' in msgs
 # 扇形五项不互相遮挡：半径 156、180°~90° 每 22.5°，相邻圆心距 > 54pt 直径
 import math
-assert 'cos(rad) * 156' in msgs and 'sin(rad) * 156' in msgs
+assert 'radius: 156' in msgs and 'DYFanItemModifier' in msgs
 for a in ['angle: 180', 'angle: 157.5', 'angle: 135', 'angle: 112.5', 'angle: 90']:
     assert a in msgs, a
 assert 2 * 156 * math.sin(math.radians(22.5 / 2)) > 54 + 6  # 留角标间隙
 assert 'w * 0.5' in msgs  # 半屏为界镜像，183pt 外缘窄屏不出屏
 
-# 沉浸页：整簇拖动、拖到上半屏胶囊朝下展开
-assert 'railExpandsUp' in feed
-assert 'if railExpanded, railExpandsUp { railCapsule(fg) }' in feed
-assert 'if railExpanded, !railExpandsUp { railCapsule(fg) }' in feed
+# 沉浸页：整簇拖动、包围扇形方向自适应（第二十轮）
+assert 'railExpandsUp' in feed and 'railExpandsLeft' in feed
+assert 'railFanItem' in feed and '.frame(width: 304, height: 304)' in feed
 assert 'douyin.rail.searchToggle' in feed
 
 # 主页两处（卡片主页 + 经典底栏）共用 home 位置、轻点仍开搜索

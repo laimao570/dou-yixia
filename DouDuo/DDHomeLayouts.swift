@@ -16,8 +16,8 @@ enum DDHomeLayout: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .douyin: "抖音"
-        case .bilibili: "哔哩哔哩"
+        case .douyin: "Netflix"
+        case .bilibili: "Bilibili"
         case .youtube: "YouTube"
         }
     }
@@ -84,7 +84,7 @@ struct DDLayoutModeButton: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .glassEffect(.regular.interactive(), in: .circle)
+            .ddLiquidGlassCircle()
             .accessibilityLabel("界面模式，当前\(current.title)")
             .accessibilityIdentifier("douyin.layoutMode")
             .popover(isPresented: $open, arrowEdge: .top) {
@@ -154,7 +154,7 @@ struct DDLayoutModeButton: View {
 }
 
 /// 第十四轮追加：「发现」板块（微信发现页排列）：浅灰底、标题居中、白底圆角行
-/// （彩色图标 + 名称 + 右箭头）。「朋友流」（关注流）与「直播流」并入这里，点行进各自原有内容，
+/// （彩色图标 + 名称 + 右箭头）。「朋友」（关注）与「直播」并入这里，点行进各自原有内容，
 /// 底栏点「发现」回本页。三种界面模式共用同一页。
 struct DYDiscoverScreen: View {
     let onFriends: () -> Void
@@ -170,10 +170,10 @@ struct DYDiscoverScreen: View {
                 .padding(.top, 14)
                 .padding(.bottom, 18)
             VStack(spacing: 14) {
-                row("朋友流", symbol: "person.2.fill",
+                row("朋友", symbol: "person.2.fill",
                     colors: [Color(red: 0.35, green: 0.65, blue: 1.0), Color(red: 0.55, green: 0.45, blue: 1.0)],
                     id: "douyin.discover.friends", action: onFriends)
-                row("直播流", symbol: "dot.radiowaves.left.and.right",
+                row("直播", symbol: "dot.radiowaves.left.and.right",
                     colors: [Color(red: 1.0, green: 0.35, blue: 0.45), Color(red: 1.0, green: 0.55, blue: 0.35)],
                     id: "douyin.discover.live", action: onLive)
             }
@@ -205,9 +205,8 @@ struct DYDiscoverScreen: View {
             }
             .padding(.horizontal, 16)
             .frame(height: 64)
-            .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(DDPalette.card))
             .contentShape(.rect)
+            .ddLiquidGlassCard(cornerRadius: 20, interactive: true)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
@@ -399,9 +398,12 @@ struct DDLayoutHomeView: View {
             if feed.items.isEmpty {
                 _ = feed.restoreForLaunch()
             }
-            // 卡片一屏多张：首批补到 18 条，别只给沉浸页的 6 条
-            if feed.items.count < 18 {
-                await feed.loadMore(bridge, want: 18 - feed.items.count)
+            // 卡片一屏多张：首批补到 18 条，别只给沉浸页的 6 条。
+            // 第二十轮：抖音一级主页全局去重后每日推荐+全部+11 分类分食同一批，
+            // 首批补到 36 条，行不至于被去重掏空（后台补，不挡首帧）
+            let firstBatch = layout == .douyin ? 36 : 18
+            if feed.items.count < firstBatch {
+                await feed.loadMore(bridge, want: firstBatch - feed.items.count)
             }
             prefetchCovers()
         }
@@ -563,8 +565,39 @@ struct DDLayoutHomeView: View {
 
     // MARK: 内容
 
+    /// 第二十轮追加（Kai：发现页点朋友/直播显示的是主页效果）：发现详情顶部标题栏，
+    /// 返回发现列表 + 当前频道名（朋友/直播），不再和主页长得一模一样分不清。
+    private var discoverDetailHeader: some View {
+        HStack(spacing: 10) {
+            Button { discoverDetail = nil } label: {
+                Image(systemName: "chevron.backward")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(fg)
+                    .frame(width: 38, height: 38)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .ddLiquidGlassCircle()
+            .accessibilityLabel("返回发现")
+            .accessibilityIdentifier("douyin.discover.detail.back")
+            Text(channel == .live ? "直播" : "朋友")
+                .font(.headline.weight(.semibold)).foregroundStyle(fg)
+            Spacer()
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+    }
+
     @ViewBuilder
     private var content: some View {
+        VStack(spacing: 0) {
+            if discoverDetail != nil { discoverDetailHeader }
+            channelContent
+        }
+    }
+
+    @ViewBuilder
+    private var channelContent: some View {
         if displayItems.isEmpty {
             VStack(spacing: 12) {
                 if channelLoading {
@@ -615,7 +648,11 @@ struct DDLayoutHomeView: View {
         switch layout {
         case .youtube: youtubeList
         case .bilibili: bilibiliGrid
-        case .douyin: ncatHome
+        case .douyin:
+            // 第二十轮追加：ncat 主页只属于推荐频道。以前朋友/直播也走 ncatHome，
+            // 它只读推荐流 feed.items，点开发现的朋友/直播看到的还是主页。
+            // 朋友=关注流卡片、直播=直播间卡片，走双列频道列表（displayItems 按频道取数）。
+            if channel == .recommend { ncatHome } else { bilibiliGrid }
         }
     }
 
@@ -722,7 +759,7 @@ struct DDLayoutHomeView: View {
 
     /// 数据签名：条数 + 首尾 id + 各分类搜索结果条数。签名不变不重算分类。
     private var rowSignature: String {
-        let search = Self.homeCategories.map { "\(categorySearchItems[$0.id]?.count ?? 0)" }.joined(separator: ",")
+        let search = Self.homeCategories.map { "\(categorySearchItems[$0.id]?.count ?? 0):\(categorySearchItems[$0.id]?.first?.id ?? "")" }.joined(separator: ",")
         return "\(feed.items.count)|\(feed.items.first?.id ?? "")|\(feed.items.last?.id ?? "")|\(search)"
     }
 
@@ -730,46 +767,69 @@ struct DDLayoutHomeView: View {
         let sig = rowSignature
         guard rowCache.signature != sig else { return }
         rowCache.signature = sig
-        // 每日推荐：按日期轮转取 5 条
-        let nonLive = feed.items.filter { $0.live == nil }
+        // 第二十轮（Kai：页面重复，同一视频出现在「全部」和分类行）：全局去重。
+        // 根因：以前每行独立取数——「全部」=推荐流前 18、分类=关键词命中+搜索兜底、
+        // 命中不足还拿推荐流轮转占位填充，同一 aweme 在每日推荐/全部/多个分类反复出现。
+        // 改：一个 claimed 集合全页认领，同一 id 只进一处。认领顺序：
+        // 每日推荐 →「全部」保底 6 条 → 分类轮流认领到每类 8 条（共享命中不被第一类独占）
+        // →「全部」补到 12 条 → 分类补到 18 条。占位轮转填充删除，行可短、不可重；
+        // 空分类行不显示（见 categorySection）。搜索补充同样走 claimed，不重复。
+        var feedSeen = Set<String>()
+        let uniqueFeed = feed.items.filter { feedSeen.insert($0.id).inserted }
+        var claimed = Set<String>()
+        func claim(_ candidates: [DYAweme], limit: Int, into: [DYAweme] = []) -> [DYAweme] {
+            var out = into
+            for item in candidates where out.count < limit {
+                if claimed.insert(item.id).inserted { out.append(item) }
+            }
+            return out
+        }
+        // 每日推荐：按日期轮转取 5 条，先认领
+        let nonLive = uniqueFeed.filter { $0.live == nil }
+        let dailyCandidates: [DYAweme]
         if nonLive.isEmpty {
-            rowCache.daily = Array(feed.items.prefix(5))
+            dailyCandidates = uniqueFeed
         } else {
             let day = Calendar.current.ordinality(of: .day, in: .year, for: Date()) ?? 1
             let start = (day * 7) % nonLive.count
-            rowCache.daily = (0..<min(5, nonLive.count)).map { nonLive[(start + $0) % nonLive.count] }
+            dailyCandidates = (0..<nonLive.count).map { nonLive[(start + $0) % nonLive.count] }
         }
+        rowCache.daily = claim(dailyCandidates, limit: 5)
         // haystack 每条只拼一次，11 个分类共用
-        let hays = feed.items.map {
+        let hays = uniqueFeed.map {
             ($0.desc + " " + $0.music + " " + ($0.hashtagNames ?? []).joined(separator: " ")).lowercased()
         }
-        var rows: [String: [DYAweme]] = [:]
-        var counts: [String: Int] = [:]
-        for (idx, cat) in Self.homeCategories.enumerated() {
-            let items: [DYAweme]
-            if cat.id == "all" {
-                items = feed.items
-            } else {
-                var matched: [DYAweme] = []
-                for (i, item) in feed.items.enumerated()
-                where cat.keywords.contains(where: { hays[i].contains($0) }) {
-                    matched.append(item)
-                }
-                var seen = Set(matched.map(\.id))
-                items = matched + (categorySearchItems[cat.id] ?? []).filter { seen.insert($0.id).inserted }
+        var candidates: [String: [DYAweme]] = [:]
+        for cat in Self.homeCategories where cat.id != "all" {
+            var matched: [DYAweme] = []
+            for (i, item) in uniqueFeed.enumerated()
+            where cat.keywords.contains(where: { hays[i].contains($0) }) {
+                matched.append(item)
             }
-            counts[cat.id] = items.count
-            if items.count >= 4 || feed.items.isEmpty {
-                rows[cat.id] = Array(items.prefix(18))
-            } else {
-                let offset = idx * 3 % feed.items.count
-                let rotated = Array(feed.items[offset...]) + Array(feed.items[..<offset])
-                var seen = Set(items.map(\.id))
-                rows[cat.id] = Array((items + rotated.filter { seen.insert($0.id).inserted }).prefix(18))
+            var seen = Set(matched.map(\.id))
+            candidates[cat.id] = matched + (categorySearchItems[cat.id] ?? []).filter { seen.insert($0.id).inserted }
+        }
+        var rows: [String: [DYAweme]] = [:]
+        // 「全部」保底：先认领 6 条，保证首行不被分类掏空
+        rows["all"] = claim(uniqueFeed, limit: 6)
+        // 分类轮流认领：每轮每类一条，到每类 limit 为止
+        func claimCategories(limit: Int) {
+            var progressed = true
+            while progressed {
+                progressed = false
+                for cat in Self.homeCategories where cat.id != "all" {
+                    let current = rows[cat.id] ?? []
+                    guard current.count < limit else { continue }
+                    let next = claim(candidates[cat.id] ?? [], limit: current.count + 1, into: current)
+                    if next.count > current.count { rows[cat.id] = next; progressed = true }
+                }
             }
         }
+        claimCategories(limit: 8)
+        rows["all"] = claim(uniqueFeed, limit: 12, into: rows["all"] ?? [])
+        claimCategories(limit: 18)
         rowCache.rows = rows
-        rowCache.counts = counts
+        rowCache.counts = rows.mapValues(\.count)
     }
 
     private var dailyPicks: [DYAweme] {
@@ -968,7 +1028,12 @@ struct DDLayoutHomeView: View {
         .scrollTargetBehavior(.viewAligned)
     }
 
+    @ViewBuilder
     private func categorySection(_ cat: DDHomeCategory) -> some View {
+        // 第二十轮全局去重后行可短不可重；空行整段不显示，不留空标题
+        if rowItems(cat).isEmpty {
+            EmptyView()
+        } else {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text(cat.title).font(.title3.weight(.bold)).foregroundStyle(fg)
@@ -992,6 +1057,7 @@ struct DDLayoutHomeView: View {
             .scrollTargetBehavior(.viewAligned)
         }
         .accessibilityIdentifier("douyin.home.section.\(cat.id)")
+        }
     }
 
     private func posterCard(_ item: DYAweme, width: CGFloat) -> some View {
@@ -1089,7 +1155,7 @@ struct DDLayoutHomeView: View {
             .padding(.horizontal, 4)
             .frame(maxWidth: 340)
             .frame(height: 62)
-            .glassEffect(.regular.tint(DDPalette.glassTint).interactive(), in: .capsule)
+            .ddLiquidGlassCapsule()
             .modifier(DYBottomBarCapsuleReveal(shown: barShown))
             .frame(maxWidth: .infinity)
             // 消息页有自己的悬浮功能区搜索圆钮，这里不重复放
@@ -1100,7 +1166,7 @@ struct DDLayoutHomeView: View {
                     .foregroundStyle(fg)
                     .frame(width: 62, height: 62)
                     .contentShape(Circle())
-                    .glassEffect(.regular.tint(DDPalette.glassTint).interactive(), in: .circle)
+                    .ddLiquidGlassCircle()
                     .modifier(DYDraggableSearchButton(storageKey: DYFloatingSearch.homeKey, diameter: 62, onTap: {
                         DYBottomBarReveal.shared.hide()
                         DYSearchSession.transition { searchSession = DYSearchSession() }

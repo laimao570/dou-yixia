@@ -242,7 +242,10 @@ struct DYBottomEdgeRevealArea: View {
                 .accessibilityIdentifier("douyin.bottomBar.grabber")
             }
         }
-        .highPriorityGesture(
+        // 第二十轮追加（Kai：视频进度条无法拖动）：原 highPriorityGesture 盖在底部
+        // 64pt 带上，横向拖进度条也被它先认领吃掉。改同时识别：纵向上滑照样唤出
+        // （onChanged 只认纵向为主），横向拖动同时交给进度条，互不拦截。
+        .simultaneousGesture(
             DragGesture(minimumDistance: 6)
                 .onChanged { value in
                     guard abs(value.translation.height) > abs(value.translation.width) else { return }
@@ -590,6 +593,47 @@ private final class DYSearchGestureView: UIView, UIGestureRecognizerDelegate {
     }
 }
 
+/// 第二十轮追加：视频页与消息页共用包围扇形动效。
+/// 外圈项常驻层级，从内圈中心以低阻尼弹簧逐项弹出/回收；收起态不吃触摸。
+/// 簇本身给足显式 frame（见两页），外圈按钮不再落在父容器布局边界外，
+/// 这是消息页外圈按钮此前无反应的根因。
+enum DYFanMotion {
+    static let expand = Animation.spring(response: 0.42, dampingFraction: 0.62)
+    static let collapse = Animation.spring(response: 0.34, dampingFraction: 0.78)
+}
+
+struct DYFanItemModifier: ViewModifier {
+    let expanded: Bool
+    let index: Int
+    let angle: Double
+    let radius: CGFloat
+    let expandsLeft: Bool
+    let expandsUp: Bool
+
+    func body(content: Content) -> some View {
+        let rad = angle * Double.pi / 180
+        let target = CGSize(width: CGFloat(cos(rad) * Double(radius)) * (expandsLeft ? 1 : -1),
+                            height: CGFloat(-sin(rad) * Double(radius)) * (expandsUp ? 1 : -1))
+        content
+            .scaleEffect(expanded ? 1 : 0.25)
+            .opacity(expanded ? 1 : 0)
+            .offset(expanded ? target : .zero)
+            .allowsHitTesting(expanded)
+            .accessibilityHidden(!expanded)
+            .animation((expanded ? DYFanMotion.expand : DYFanMotion.collapse)
+                .delay(Double(index) * 0.035), value: expanded)
+    }
+}
+
+/// 外圈按钮按压回弹：按下缩小、松手弹簧回弹。
+struct DYFanPressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.86 : 1)
+            .animation(.spring(response: 0.28, dampingFraction: 0.55), value: configuration.isPressed)
+    }
+}
+
 @available(iOS 27.1, *)
 struct DYClassicBottomBar<More: View>: View {
     static var height: CGFloat { DYClassicBottomBarHeight }
@@ -630,7 +674,7 @@ struct DYClassicBottomBar<More: View>: View {
                         .frame(width: 62, height: 62).contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.tint(DDPalette.glassTint).interactive(), in: .circle)
+                .ddLiquidGlassCircle()
                 .modifier(DYHiddenWhilePlaying(enabled: true))
                 .accessibilityLabel("退出沉浸")
                 .accessibilityIdentifier("douyin.immersive")
@@ -667,7 +711,7 @@ struct DYClassicBottomBar<More: View>: View {
                     .padding(.horizontal, 4)
                     .frame(maxWidth: 340)
                     .frame(height: 62)
-                    .glassEffect(.regular.tint(DDPalette.glassTint).interactive(), in: .capsule)
+                    .ddLiquidGlassCapsule()
                     .modifier(DYBottomBarCapsuleReveal(shown: barShown))
                     .contextMenu { more().onAppear { DYBottomBarReveal.shared.poke() } }
                     .accessibilityIdentifier("douyin.more")
@@ -678,7 +722,7 @@ struct DYClassicBottomBar<More: View>: View {
                             .font(.system(size: 22, weight: .semibold))
                             .foregroundStyle(ink)
                             .frame(width: 62, height: 62).contentShape(Circle())
-                            .glassEffect(.regular.tint(DDPalette.glassTint).interactive(), in: .circle)
+                            .ddLiquidGlassCircle()
                             .modifier(DYDraggableSearchButton(storageKey: DYFloatingSearch.homeKey,
                                                               diameter: 62, onTap: {
                                 DYBottomBarReveal.shared.hide(); onSearch()

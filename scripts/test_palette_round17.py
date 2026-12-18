@@ -26,6 +26,6 @@ check('无系统灰底写死', 'secondarySystemBackground' not in joined and 'sy
 check('强调红只在色板定义', joined.count('green: 0.17, blue: 0.33') <= 2)
 home = allswift['DDHomeLayouts.swift']
 check('三排列同一底色', 'private var bg: Color { DDPalette.background }' in home)
-check('底栏玻璃 tint 统一', 'tint(DDPalette.glassTint)' in allswift['DYNavigationDock.swift'])
+check('底栏玻璃 tint 统一', 'ddLiquidGlassCapsule()' in allswift['DYNavigationDock.swift'] and 'tint: Color? = DDPalette.glassTint' in allswift['Theme.swift'])
 check('色板被广泛套用', joined.count('DDPalette.') > 250)
 sys.exit(1 if fails else 0)

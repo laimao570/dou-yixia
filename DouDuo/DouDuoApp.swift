@@ -17,6 +17,8 @@ final class DouDuoAppDelegate: NSObject, UIApplicationDelegate {
     }
     func applicationWillResignActive(_ application: UIApplication) {
         DDPlayback.shared.pauseForInactivity()
+        // 第二十轮：退到后台前盖一层统一底色，系统快照与重进首帧都是底色不是黑
+        DDResumeCover.show()
     }
     func applicationDidEnterBackground(_ application: UIApplication) {
         DDPlayback.shared.pauseAll()
@@ -24,6 +26,8 @@ final class DouDuoAppDelegate: NSObject, UIApplicationDelegate {
     func applicationDidBecomeActive(_ application: UIApplication) {
         // 只有「之前真被切过后台」才恢复，避免启动时抢跑播放
         DDPlayback.shared.resumeAll()
+        // 内容在遮罩下先画一帧再揭开，重进不闪黑、也不闪半成品
+        DispatchQueue.main.async { DDResumeCover.hide() }
     }
 
     #if DEBUG
@@ -207,6 +211,9 @@ struct DouDuoApp: App {
 
     var body: some Scene {
         WindowGroup {
+            ZStack {
+                // 第二十轮：根底色先行，冷启动首帧就是统一背景，不露窗口黑
+                DDPalette.background.ignoresSafeArea()
             Group {
                 #if DEBUG
                 if ProcessInfo.processInfo.environment["DOUDUO_SETTINGS_PROBE"] == "1" {
@@ -271,6 +278,7 @@ struct DouDuoApp: App {
             .task {
                 await DYStreakKeeper.shared.bootstrap()
             }
+            }
         }
         // 退到后台 / 锁屏：短视频按「后台播放」停声。直播走同一条恢复，是否出声看「后台直播声音」。
         // 回到前台会先经过 inactive。这里如果当成后台，会把刚刚恢复的直播立刻停掉。
@@ -310,6 +318,40 @@ struct DouDuoApp: App {
             case .none: break
             }
         }
+    }
+}
+
+
+/// 第二十轮（Kai：退出后重进短暂黑屏）：回前台遮罩。
+/// 根因：退出时系统给 App 拍快照（常是视频黑画面/黑底窗口），重进先放快照、
+/// 内容首帧没画完又露窗口默认黑，于是短暂黑屏。改：willResignActive 时盖一层
+/// 统一色板底色（浅浅灰/深深蓝，跟随外观设置），快照拍到的是底色；
+/// didBecomeActive 后等一帧内容画好再揭开。遮罩不接触摸、不挡 PiP/后台音频。
+@MainActor enum DDResumeCover {
+    private static var window: UIWindow?
+
+    static func show() {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first else { return }
+        if window?.windowScene !== scene {
+            window?.isHidden = true
+            let w = DDShieldWindow(windowScene: scene)
+            w.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.alert.rawValue - 1)
+            w.isUserInteractionEnabled = false
+            w.accessibilityElementsHidden = true
+            let vc = UIViewController()
+            w.rootViewController = vc
+            window = w
+        }
+        let raw = UserDefaults.standard.string(forKey: DDAppearance.key) ?? DDAppearance.system.rawValue
+        window?.overrideUserInterfaceStyle = (DDAppearance(rawValue: raw) ?? .system).interfaceStyle
+        window?.backgroundColor = DDPalette.uiBackground
+        window?.rootViewController?.view.backgroundColor = DDPalette.uiBackground
+        window?.isHidden = false
+    }
+
+    static func hide() {
+        window?.isHidden = true
     }
 }
 

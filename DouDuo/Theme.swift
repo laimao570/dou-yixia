@@ -49,6 +49,76 @@ enum DDPalette {
         : UIColor(red: 0.961, green: 0.961, blue: 0.969, alpha: 1) }
 }
 
+
+// MARK: - 全局液态玻璃（第二十轮追加：iOS 26 Liquid Glass，chrome 层统一口径）
+
+/// 全 App 液态玻璃只走这里，流畅度口径（Kai 强调：不得拖慢滚动/滑动）：
+/// - 只上 chrome 层：悬浮胶囊、搜索圆钮/扇形、模式按钮、顶栏圆钮、弹窗/菜单、
+///   设置分组卡、聊天输入条。列表内容区（卡片/会话行/消息气泡/封面行）不玻璃化，
+///   保持实色卡片底，滚动时零实时采样。
+/// - 玻璃层数量受控：任一屏常驻玻璃面 ≤4（模式钮+胶囊+搜索钮+顶栏钮），
+///   扇形外圈只在展开时才是真玻璃（收起切 identity 不采样，见 ddLiquidGlassFan），
+///   展开的几颗小圆钮用 GlassEffectContainer 合并采样/形变，不逐颗堆模糊。
+/// - 盖在播放中视频上的常驻控件（沉浸内圈搜索钮收起态、右侧操作列）保持静态
+///   半透明材质（第五轮实测：真玻璃盖视频每帧重采样，下滑切条拖帧），展开态才转真玻璃。
+/// - 发热（serious/critical）或低电量模式时自动降级静态材质（elevated 实色底），
+///   下一次界面重绘即生效；不监听通知、不加常驻开销。
+/// - tint 统一走 DDPalette.glassTint，浅全浅、深全深跟随系统（第十七轮口径不变）。
+enum DDLiquidGlass {
+    /// 当前是否允许真玻璃采样。读两个系统状态，纯计算无副作用。
+    static var enabled: Bool {
+        let thermal = ProcessInfo.processInfo.thermalState
+        return thermal != .serious && thermal != .critical
+            && !ProcessInfo.processInfo.isLowPowerModeEnabled
+    }
+}
+
+extension View {
+    /// 统一液态玻璃：interactive 给可点控件（按压形变），纯容器传 false。
+    /// tint 传 nil 表示不带色（跟随系统玻璃本色）；降级时静态 elevated 底兜底不透明。
+    func ddLiquidGlass<S: Shape>(in shape: S, interactive: Bool = true,
+                                 tint: Color? = DDPalette.glassTint) -> some View {
+        let on = DDLiquidGlass.enabled
+        let glass: Glass = {
+            guard on else { return .identity }
+            var g = Glass.regular
+            if let tint { g = g.tint(tint) }
+            return g.interactive(interactive)
+        }()
+        return self
+            .background { if !on { shape.fill(DDPalette.elevated.opacity(0.94)) } }
+            .glassEffect(glass, in: shape)
+    }
+
+    /// 圆钮玻璃（模式按钮/搜索圆钮/顶栏返回钮）。
+    func ddLiquidGlassCircle(interactive: Bool = true) -> some View {
+        ddLiquidGlass(in: .circle, interactive: interactive)
+    }
+
+    /// 胶囊玻璃（悬浮胶囊/输入条/HUD）。
+    func ddLiquidGlassCapsule(interactive: Bool = true) -> some View {
+        ddLiquidGlass(in: .capsule, interactive: interactive)
+    }
+
+    /// 卡片/弹窗玻璃（设置分组、发现行、菜单面板）：整块一块，不逐行。
+    func ddLiquidGlassCard(cornerRadius: CGFloat = 26, interactive: Bool = false) -> some View {
+        ddLiquidGlass(in: .rect(cornerRadius: cornerRadius), interactive: interactive)
+    }
+
+    /// 扇形外圈/内圈专用：展开时真玻璃，收起切 identity 停止采样
+    /// （外圈常驻层级只为回弹动画，收起态 opacity 0 不该还占 GPU 采样）。
+    /// 收起/降级时静态半透明底托住回收动画，不闪透明。
+    func ddLiquidGlassFan(expanded: Bool) -> some View {
+        let on = expanded && DDLiquidGlass.enabled
+        return self
+            .background {
+                if !on { Circle().fill(DDPalette.elevated.opacity(0.88)) }
+            }
+            .glassEffect(on ? .regular.tint(DDPalette.glassTint).interactive() : .identity,
+                         in: .circle)
+    }
+}
+
 enum DDFontSize { case caption, body, headline, title, displayLarge, splash }
 
 struct DDTheme {

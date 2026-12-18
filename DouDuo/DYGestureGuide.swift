@@ -107,7 +107,7 @@ private struct DYGestureGuideCard: View {
             }
             .padding(22)
             .frame(maxWidth: 360)
-            .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.ultraThinMaterial))
+            .ddLiquidGlassCard(cornerRadius: 22)
             .padding(.horizontal, 28)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("douyin.gestureGuide")

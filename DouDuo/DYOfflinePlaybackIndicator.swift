@@ -65,7 +65,7 @@ struct DYPlaybackBadge: View {
 extension View {
     func dyPlaybackHintStyle() -> some View {
         padding(12)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .ddLiquidGlassCard(cornerRadius: 16)
             .allowsHitTesting(false)
     }
 }

@@ -1,5 +1,7 @@
-// 统一通知（远程通知与内置版本更新同一列表；第十九轮起更新内容发布在这里）。
-// 规则跟音多一致：新通知（popup 不为 false、没弹过、没读过）打开 App 时弹一次；设置 →「通知」看历史，未读有红点。
+// 通知页（第十九轮起更新内容发布在这里；第二十轮 Kai：把不属于他的删掉，只留 dou一下 更新内容）。
+// 第二十轮起断开远程通知源：以前拉共享通知源、apps 为空的通知全 App 都发，
+// 其他 App 的卡片（如音多 2.0）混进通知页。现在只展示内置 dou一下 版本更新，
+// 不再联网拉通知，旧缓存一并清掉。新版本条目没读过亮红点，popup=false 不弹窗。
 // 只在屏幕上没有别的弹窗 / 全屏页时才弹（不打断更新提示、播放），这次没弹成下次打开再弹。
 import SwiftUI
 import UIKit
@@ -27,11 +29,22 @@ struct ODNotice: Codable, Identifiable, Equatable {
 }
 
 /// 第十九轮（Kai：以后更新内容都发布在通知页）：历次版本更新内置进通知页，
-/// 卡片式标题 + 日期 + 更新条目，与远程通知同一列表展示。
+/// 卡片式标题 + 日期 + 更新条目，通知页只展示这些。
 /// 后续每发一版，在这里最前面加一条（与 docs/releases/v<版本>.md 同步），
 /// 新条目 id 没读过 → 通知入口亮红点；popup=false 不弹窗打扰。
 enum DDUpdateNotices {
     static let all: [ODNotice] = [
+        ODNotice(id: "update-1.1.7", title: "dou一下 1.1.7 更新",
+                 body: """
+本次更新：
+· 主页视频去重，退出重进不黑屏
+· 通知页只留 dou一下 更新
+· 悬浮按钮包围扇形，带回弹动效
+· 发现改朋友/直播，点开是真界面
+· 进度条可拖动，预览跟随手指
+· 全局液态玻璃，流畅优先
+· 布局改名 Netflix / Bilibili / YouTube
+""", date: "2026-12-19", popup: false),
         ODNotice(id: "update-1.1.6", title: "dou一下 1.1.6 更新",
                  body: """
 本次更新：
@@ -71,7 +84,7 @@ enum DDUpdateNotices {
 本次更新：
 · 右侧功能区并入搜索圆钮，点击向上展开；搜索圆钮长按可拖动，扇形展开不遮挡
 · 返回并入左上角模式菜单；打开默认抖音；设置里界面模式改开关
-· 底栏改首页/消息/发现/我的，默认隐藏、底部上滑唤出；顶栏只留模式按钮；朋友流/直播流并入发现
+· 底栏改首页/消息/发现/我的，默认隐藏、底部上滑唤出；顶栏只留模式按钮；朋友/直播并入发现
 · 互动封面修复；聊天乱码修复，聊天设置加查找/背景/清空，气泡收窄
 · 对方主页加收藏三按钮，右上角特别关注/拉黑
 · 所有沉浸画面垂直居中；全局流畅度优化
@@ -173,9 +186,6 @@ enum DDUpdateNotices {
 @MainActor
 final class ODNoticeStore: ObservableObject {
     static let shared = ODNoticeStore()
-    /// 本 App 在通知里的名字
-    static let app = "douduo"
-    static let url = URL(string: "https://dl.oneduo.app/oneduo/notices.json")!
     /// App 自己能打开的链接（dou一下：抖音视频 / 主页在dou一下里开），返回 false 再交给系统
     static var openInApp: ((URL) -> Bool)?
 
@@ -194,12 +204,10 @@ final class ODNoticeStore: ObservableObject {
 
     private init() {
         readIDs = UserDefaults.standard.stringArray(forKey: Self.readKey) ?? []
-        var cached: [ODNotice] = []
-        if let d = UserDefaults.standard.data(forKey: Self.cacheKey),
-           let list = try? JSONDecoder().decode([ODNotice].self, from: d) {
-            cached = list
-        }
-        items = Self.merged(remote: cached)
+        // 第二十轮：清掉旧远程通知缓存（里面混着其他 App 的卡片），只留内置更新
+        UserDefaults.standard.removeObject(forKey: Self.cacheKey)
+        UserDefaults.standard.removeObject(forKey: Self.fetchedKey)
+        items = Self.merged(remote: [])
         // 第十九轮：内置更新条目首次出现时先标已读，免得一次亮十几个红点；
         // 之后新版本加的条目没读过，照常亮红点提醒
         let seedKey = "od_update_notices_seeded_v1"
@@ -209,11 +217,11 @@ final class ODNoticeStore: ObservableObject {
         }
     }
 
-    /// 远程通知 + 内置版本更新合并（同 id 以远程为准），按日期新到旧
+    /// 只留 dou一下 内置版本更新，按日期新到旧。
+    /// remote 参数保留兼容旧调用，但一律忽略（第二十轮断开远程通知源）。
     static func merged(remote: [ODNotice]) -> [ODNotice] {
-        let remoteIDs = Set(remote.map(\.id))
-        let all = remote + DDUpdateNotices.all.filter { !remoteIDs.contains($0.id) }
-        return all.sorted { ($0.date ?? "") > ($1.date ?? "") }
+        _ = remote
+        return DDUpdateNotices.all.sorted { ($0.date ?? "") > ($1.date ?? "") }
     }
 
     func markRead(_ n: ODNotice) { markRead([n.id]) }
@@ -225,29 +233,12 @@ final class ODNoticeStore: ObservableObject {
         UserDefaults.standard.set(readIDs, forKey: Self.readKey)
     }
 
-    /// 拉一次（最多 10 分钟一次，force 不限）
+    /// 第二十轮：远程通知源已断开，不再联网拉通知；保留空实现兼容旧调用
+    /// （通知页下拉刷新/回前台检查调用它，什么都不做，列表恒为内置更新）。
     func refresh(force: Bool = false) async {
-        var source = Self.url
-        var force = force
-        #if DEBUG
-        // 调试：OD_NOTICE_URL 指到本机文件服务，每次都拉
-        if let s = ProcessInfo.processInfo.environment["OD_NOTICE_URL"], let u = URL(string: s) { source = u; force = true }
-        #endif
-        let last = UserDefaults.standard.double(forKey: Self.fetchedKey)
-        guard !loading, force || Date().timeIntervalSince1970 - last > 600 else { return }
-        loading = true
-        defer { loading = false }
-        var req = URLRequest(url: source, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
-        req.setValue("application/json", forHTTPHeaderField: "Accept")
-        guard let (data, resp) = try? await URLSession.shared.data(for: req),
-              let code = (resp as? HTTPURLResponse)?.statusCode else { return }
-        UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: Self.fetchedKey)
-        // 404 = 还没发过任何通知
-        let list = code == 200 ? Self.parse(data) : (code == 404 ? [] : nil)
-        guard let list else { return }
-        let mine = Self.merged(remote: list.filter { Self.applies($0, app: Self.app, version: Self.version) })
+        _ = force
+        let mine = Self.merged(remote: [])
         if mine != items { items = mine }
-        if let d = try? JSONEncoder().encode(mine) { UserDefaults.standard.set(d, forKey: Self.cacheKey) }
     }
 
     /// 该弹的下一条（没弹过、没读过、popup 不为 false）
@@ -413,7 +404,7 @@ struct ODNoticesScreen: View {
                     VStack(spacing: 10) {
                         Image(systemName: "bell.slash").font(.system(size: 30)).foregroundStyle(subtitleColor)
                         Text(loading ? "正在获取…" : "暂时没有通知").foregroundStyle(subtitleColor)
-                        Text("版本更新、新功能、使用教程会在这里发").font(.footnote).foregroundStyle(subtitleColor.opacity(0.8))
+                        Text("dou一下 的更新内容会在这里发").font(.footnote).foregroundStyle(subtitleColor.opacity(0.8))
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, 36)
                 }

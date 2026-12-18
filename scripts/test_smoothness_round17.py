@@ -8,7 +8,7 @@ cache = (root / "DouDuo/CachedAsyncImage.swift").read_text()
 checks = [
     ("分区懒加载", "LazyVStack(alignment: .leading, spacing: 20)" in home),
     ("分类结果缓存", "DDHomeRowCache" in home and "rowSignature" in home),
-    ("haystack只拼一次", "let hays = feed.items.map" in home),
+    ("haystack只拼一次", "let hays = uniqueFeed.map" in home),
     ("搜索兜底延迟间隔", "Task.sleep(for: .seconds(1.5))" in home and ".milliseconds(400)" in home),
     ("hero降图828", "maxPixel: 828, aspect: 1.28" in home),
     ("poster降图420", "maxPixel: 420, aspect: 3 / 4" in home),
@@ -26,7 +26,7 @@ checks = [
     ("前景系统主次色", "private var fg: Color { DDPalette.textPrimary }" in home and "layout == .douyin ? .white" not in home),
     ("发现页深字", home.count("foregroundStyle(DDPalette.textPrimary)") >= 3),
     ("分类分区标题深字", "Text(cat.title).font(.footnote.weight(.medium)).foregroundStyle(fg)" in home),
-    ("底栏玻璃带底色tint", home.count("tint(DDPalette.glassTint)") >= 2),
+    ("底栏玻璃带底色tint", home.count("ddLiquidGlass") >= 2),
     ("根底色跟随系统", "DDPalette.background" in feed or "ddBackground" in feed),
 ]
 failed = [n for n, ok in checks if not ok]

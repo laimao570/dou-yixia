@@ -66,8 +66,8 @@ struct DYSettingsScreen: View {
                     //（当前在哔哩哔哩/YouTube 时切回抖音，避免没有返回入口）。
                     DDSettingRow(icon: "rectangle.3.group.fill", tint: DDSettingTint.gray, title: "界面模式",
                                  subtitle: layoutSwitchEnabled
-                                     ? "允许切换 · 左上角显示模式按钮，每次打开默认抖音"
-                                     : "已关闭 · 左上角不显示，固定抖音模式") {
+                                     ? "允许切换 · 左上角显示模式按钮，每次打开默认 Netflix"
+                                     : "已关闭 · 左上角不显示，固定 Netflix 模式") {
                         Toggle("界面模式", isOn: Binding(
                             get: { layoutSwitchEnabled },
                             set: { on in
@@ -331,7 +331,7 @@ struct DYSettingsScreen: View {
                     .accessibilityIdentifier("settings.myFeedback")
                     NavigationLink { ODNoticesScreen(accent: accent) } label: {
                         DDSettingRow(icon: "bell.badge.fill", tint: DDSettingTint.blue, title: "通知",
-                                     subtitle: notices.unread > 0 ? "有 \(notices.unread) 条新通知" : "新功能、使用教程", showsChevron: true) {
+                                     subtitle: notices.unread > 0 ? "有 \(notices.unread) 条新通知" : "dou一下 更新内容", showsChevron: true) {
                             if notices.unread > 0 {
                                 Text("\(notices.unread)").font(.caption.weight(.bold).monospacedDigit()).foregroundStyle(DDPalette.onMedia)
                                     .frame(minWidth: 20, minHeight: 20).background(Color.red, in: Capsule())
@@ -360,7 +360,7 @@ struct DYSettingsScreen: View {
 }
 
 
-/// 设置分组液态玻璃卡：整个分组一块 glassEffect（不是每行一块），
+/// 设置分组液态玻璃卡：整个分组一块液态玻璃（不是每行一块），
 /// 设置页是静态页、背景是固定渐变，滚动时只采样可见的几块，不压视频不拖帧。
 struct DDGlassSection<Content: View>: View {
     let title: String?
@@ -382,7 +382,7 @@ struct DDGlassSection<Content: View>: View {
             VStack(spacing: 0) { content() }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 6)
-                .glassEffect(.regular, in: .rect(cornerRadius: 26))
+                .ddLiquidGlassCard(cornerRadius: 26)
                 // 第十二轮：不再叠 shadow——玻璃卡本身已有边缘高光，阴影在弹出/滚动时逐帧离屏合成
             if let footer {
                 Text(footer).font(.footnote).foregroundStyle(DDPalette.textSecondary)

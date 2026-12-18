@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""第十四轮追加：底栏 首页/消息/发现/我的 + 顶栏只留模式按钮 + 朋友流/直播流并入发现。"""
+"""第十四轮追加：底栏 首页/消息/发现/我的 + 顶栏只留模式按钮 + 朋友/直播并入发现。"""
 import pathlib
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 dock = (ROOT / 'DouDuo/DYNavigationDock.swift').read_text()
@@ -29,13 +29,13 @@ assert 'topBarRow' not in feed
 assert feed.count('顶栏除左上角界面模式按钮不动，其他全部去掉') >= 2
 assert 'headerSearch' not in feed  # 经典顶栏右上角搜索去掉，走底栏搜索圆钮
 
-# 发现页组件：微信排列两行 朋友流/直播流（无障碍标签随行标题）
+# 发现页组件：微信排列两行 朋友/直播（无障碍标签随行标题）
 assert 'struct DYDiscoverScreen: View' in home
-assert 'row("朋友流"' in home and 'row("直播流"' in home
-assert 'row("朋友"' not in home and 'row("直播"' not in home
+assert 'row("朋友"' in home and 'row("直播"' in home
+assert 'row("朋友流"' not in home and 'row("直播流"' not in home
 assert '.accessibilityLabel(title)' in home  # 无障碍标签同步行标题
 assert 'douyin.discover.friends' in home and 'douyin.discover.live' in home
-assert 'systemGroupedBackground' in home and 'chevron.right' in home
+assert 'DDPalette.background' in home and 'chevron.right' in home
 
 # 三种模式接线：卡片主页发现详情、经典发现 tab、上游模块菜单发现
 assert 'discoverDetail' in home and 'openDiscover(.follow)' in home and 'openDiscover(.live)' in home

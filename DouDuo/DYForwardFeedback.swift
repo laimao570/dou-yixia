@@ -104,12 +104,7 @@ struct DYForwardSuccessBanner: View {
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
         .foregroundStyle(DDPalette.onMedia)
-        .background {
-            if !DDChromeMode.isClassic(mode) {
-                RoundedRectangle(cornerRadius: 18).fill(DDPalette.card)
-            }
-        }
-        .glassEffect(DDChromeMode.isClassic(mode) ? .regular : .identity, in: .rect(cornerRadius: 18))
+        .ddLiquidGlassCard(cornerRadius: 18)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("douyin.forward.success")
         .accessibilityAction(.escape, onClose)

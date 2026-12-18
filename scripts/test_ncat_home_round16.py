@@ -18,7 +18,7 @@ checks = [
     ("推荐流关键词过滤", "refreshRowCacheIfNeeded" in home and "hashtagNames" in home),
     ("搜索兜底每类一次", "fillCategoriesBySearch" in home and "searchGeneral(cat.title" in home
         and "categorySearchAttempted" in home),
-    ("无数据不空白兜底", "rowItems" in home and "rotated" in home),
+    ("无数据不空白兜底", "rowItems" in home and "claimCategories" in home),  # 第二十轮:占位轮转删,全局去重认领
     ("深蓝底", "DDPalette.background" in home),
     ("模式按钮浮左上", "overlay(alignment: .topLeading)" in home and "DDLayoutModeButton()" in home),
     ("底栏搜索圆钮保留", "douyin.home.search" in home and "douyin.bottomBar" in home),

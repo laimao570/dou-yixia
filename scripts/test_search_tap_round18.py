@@ -25,12 +25,11 @@ assert 'searchSession = DYSearchSession()' in home
 assert 'onTap: {' in dock and 'onSearch()' in dock
 
 # 视频沉浸（第十九轮）：轻点搜索、长按展开/收起功能区
-assert 'onTap: { collapseRail(); onSearch() }' in feed
+assert 'onTap: railMainTap' in feed  # 第二十轮：展开点内圈回收，收起轻点搜索
 assert 'onLongPress: toggleRail' in feed
 for slot in ['douyin.like', 'douyin.comments', 'douyin.collect', 'douyin.search']:
     assert slot in feed, slot
-assert 'DYRailSlot.fit' in feed  # 全屏/铺满
-assert 'moreMenu(fg, inCapsule: true)' in feed  # 更多
+assert 'railFanItem' in feed and 'douyin.share' in feed  # 第二十轮包围扇形外圈
 
 # 消息页（第十九轮）：轻点搜索、长按扇形展开五项
 assert 'onTap: fanMainTap' in msgs and 'onLongPress: fanMainLongPress' in msgs

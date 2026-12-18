@@ -15,7 +15,7 @@ for item in ["外观","界面模式","Wi-Fi 清晰度","蜂窝数据清晰度","
     chk(f"设置项 {item}", item in settings)
 for grp in ["界面","清晰度","播放","手势","推荐","私信","存储","反馈与通知","关于"]:
     chk(f"分组 {grp}", f'DDGlassSection(title: "{grp}"' in settings)
-chk("界面模式开关语义保留", "layoutSwitchEnabled" in settings and "固定抖音" in settings)
+chk("界面模式开关语义保留", "layoutSwitchEnabled" in settings and "固定 Netflix" in settings)
 chk("无延迟分区", "deferredReady" not in settings)
 chk("我的整行入口已撤", "douyin.mine.settings.row" not in extras and "外观、界面模式、清晰度、播放、弹幕…" not in extras)
 for name, src, fn in [("卡片主页", home, "bottomTab"), ("经典底栏", dock, "item")]:

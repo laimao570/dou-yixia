@@ -984,9 +984,9 @@ extension View {
         if #available(iOS 27.1, *) { self.toolbarVerticalBehavior(.disabled) }
         else { self }
     }
-    @ViewBuilder func dyPanelGlass<S: Shape>(in shape: S) -> some View {
-        if #available(iOS 26.0, *) { self.glassEffect(.regular, in: shape) }
-        else { self.background(.ultraThinMaterial, in: shape) }
+    /// 面板玻璃统一走 DDLiquidGlass 口径（发热/低电量自动静态材质降级）。
+    func dyPanelGlass<S: Shape>(in shape: S) -> some View {
+        ddLiquidGlass(in: shape, interactive: false, tint: nil)
     }
 }
 

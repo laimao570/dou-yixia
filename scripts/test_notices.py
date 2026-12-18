@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""统一通知（ODNotices.swift）：解析、按 App / 版本过滤、版本比较；设置入口和根视图挂点。
+"""通知页（ODNotices.swift）：解析/过滤逻辑保留；第二十轮起断开远程源，只留内置更新。
 
 Run: python3 scripts/test_notices.py
 """
@@ -63,8 +63,11 @@ def logic():
 
 def wiring():
     src = SRC.read_text(encoding="utf-8")
-    assert f'static let app = "{APP_ID}"' in src, "通知里的 App 名"
-    assert "dl.oneduo.app/oneduo/notices.json" in src, "统一通知地址"
+    # 第二十轮：远程通知源断开，只留 dou一下 内置更新（其他 App 卡片不再混入）
+    assert "notices.json" not in src, "远程通知地址已移除"
+    assert "URLSession" not in src, "不再联网拉通知"
+    assert "DDUpdateNotices.all.sorted" in src, "只展示内置更新"
+    assert "removeObject(forKey: Self.cacheKey)" in src, "旧远程缓存清理"
     swift = "\n".join(p.read_text(encoding="utf-8") for p in SRC.parent.parent.rglob("*.swift") if p != SRC)
     assert ".modifier(ODNoticeHost(" in swift, "根视图挂上通知弹窗"
     assert "ODNoticesScreen(" in swift, "设置里有通知入口"

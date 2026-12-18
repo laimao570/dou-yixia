@@ -16,9 +16,9 @@ for v in ['1.0.0','1.0.1','1.0.2','1.0.3','1.0.4','1.0.5','1.0.6','1.0.7','1.0.8
     assert f'title: "dou一下 {v} 更新"' in notices, v
 assert notices.count('popup: false') >= 16
 assert '本次更新：' in notices and '· ' in notices
-# 与远程通知合并展示、首次标已读防红点风暴、后续新版自然未读
+# 第二十轮起断开远程源只留内置更新；首次标已读防红点风暴、后续新版自然未读
 assert 'static func merged(remote: [ODNotice])' in notices
-assert 'Self.merged(remote: cached)' in notices
+assert 'Self.merged(remote: [])' in notices and 'notices.json' not in notices
 assert 'od_update_notices_seeded_v1' in notices
 assert 'markRead(DDUpdateNotices.all.map(\\.id))' in notices
 # 设置入口仍在
@@ -55,7 +55,7 @@ assert 'confirmationDialog("频道"' in feed
 for ch in ['tapChannel(.recommend)', 'tapChannel(.follow)', 'tapChannel(.live)']:
     assert ch in feed, ch
 # 视频沉浸：轻点搜索 / 长按展开功能区
-assert 'onTap: { collapseRail(); onSearch() }' in feed
+assert 'onTap: railMainTap' in feed  # 第二十轮：展开点内圈回收，收起轻点搜索
 assert 'onLongPress: toggleRail' in feed
 # 消息页：轻点会话搜索 / 长按扇形五项
 assert 'onTap: fanMainTap' in msgs and 'onLongPress: fanMainLongPress' in msgs

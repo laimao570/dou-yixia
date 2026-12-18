@@ -3905,8 +3905,8 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
         // 第十九轮：搜索圆钮长按 = 频道二级菜单
         .confirmationDialog("频道", isPresented: $showChannelMenu, titleVisibility: .visible) {
             Button("推荐") { mainTab = .home; tapChannel(.recommend) }
-            Button("朋友流") { mainTab = .home; tapChannel(.follow) }
-            Button("直播流") { mainTab = .home; tapChannel(.live) }
+            Button("朋友") { mainTab = .home; tapChannel(.follow) }
+            Button("直播") { mainTab = .home; tapChannel(.live) }
             Button("取消", role: .cancel) {}
         }
         // 第十五轮追加：底部 120pt 内上滑同时识别兜底唤出（概念胶囊常显/清屏/整栏隐藏时不唤出）
@@ -4486,13 +4486,7 @@ struct DYUpstreamVideoPage: View {
     @State private var heart = false
     /// 第十四轮：右侧功能区统一并入搜索圆钮——默认只剩右下角搜索圆钮（原三个点位），点开纵向向上展开，再点/点空白收起
     @State private var railExpanded = false
-    /// 第十四轮追加：搜索圆钮长按拖动后的纵向偏移（与 DYDraggableSearchButton 同一份存储），
-    /// 功能区展开方向按拖到的位置自适应：拖到上半屏改朝下展开，不超出屏幕
-    @AppStorage(DYFloatingSearch.immersiveKey + "_y") private var railOffsetY = 0.0
-    private var railExpandsUp: Bool {
-        let h = UIScreen.main.bounds.height
-        return h - 170 + CGFloat(railOffsetY) > h * 0.5
-    }
+    /// 第二十轮追加：扇形不管拖到哪都按右下方口径朝左上展开，不再按位置镜像
     @State private var shareCoversOfflineVideo = false
     /// 概念简洁：转发对话框开着没有、分享键在屏幕上的位置（对话框的尖角指着它）
     @State private var showForwardBubble = false
@@ -4849,17 +4843,25 @@ struct DYUpstreamVideoPage: View {
         .animation(.easeOut(duration: 0.15), value: boost.boosting)
     }
 
-    /// 第十四轮：右侧功能区统一并入搜索圆钮——默认只显示右下角搜索圆钮（放大镜，
-    /// 下移代替原沉浸功能区三个点的位置，不挡作者信息/进度条）；点击向上纵向展开
-    /// 全部功能（点赞/评论/收藏/搜索/全屏/更多自上而下、图标+数字，更多在胶囊末尾），
-    /// 第十九轮：轻点圆钮 = 搜索，长按圆钮展开/收起功能区，点视频空白收起。单独三个点按钮去掉，更多菜单并入展开区。
+    /// 第二十轮追加：视频悬浮按钮改包围扇形（与消息页同口径）。
+    /// 内圈搜索圆钮；长按展开外圈点赞/收藏/评论/转发（带数字），
+    /// 展开态轻点内圈回收，收起态轻点搜索，短按拖动移动，点视频空白回收。
     private func toggleRail() {
         guard !boost.blocksTap else { return }
-        withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) { railExpanded.toggle() }
+        withAnimation(railExpanded ? DYFanMotion.collapse : DYFanMotion.expand) { railExpanded.toggle() }
     }
 
     private func collapseRail() {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { railExpanded = false }
+        guard railExpanded else { return }
+        withAnimation(DYFanMotion.collapse) { railExpanded = false }
+    }
+
+    private func railMainTap() {
+        if railExpanded {
+            collapseRail()
+        } else {
+            onSearch()
+        }
     }
 
     private func actions(_ fg: Color) -> some View {
@@ -4868,36 +4870,91 @@ struct DYUpstreamVideoPage: View {
             if immersed {
                 DYImmersiveExitButton(tint: fg) { withAnimation(.easeOut(duration: 0.2)) { immersive.on = false } }
             } else {
-                // 第十九轮：搜索圆钮 + 展开胶囊整簇短按拖动（放大+震动），
-                // 松手停住并记住位置（与消息页/主页分别记）；轻点搜索、长按展开/收起，
-                // 拖到上半屏后胶囊改朝下展开。展开区按钮落点不触发拖动。
-                VStack(spacing: theme.media.actionGroupSpacing) {
-                    if railExpanded, railExpandsUp { railCapsule(fg) }
-                    DYRailSearchLabel(tint: fg)
+                // 簇给足 304×304 显式 frame，外圈四项都在命中范围内；
+                // 负 padding 把布局占位收回内圈 58pt，位置不变。
+                // GlassEffectContainer 合并展开态玻璃采样，不逐颗堆实时模糊。
+                GlassEffectContainer(spacing: 18) {
+                ZStack {
+                    railFanItem(fg, index: 0, angle: 180, id: "douyin.like", name: "点赞",
+                                icon: liked ? "heart.fill" : "heart",
+                                tint: liked ? theme.status.danger.color(for: scheme) : fg,
+                                count: item.stats.digg + (liked ? 1 : 0)) { onLike() }
+                    railFanItem(fg, index: 1, angle: 150, id: "douyin.collect", name: "收藏",
+                                icon: collected ? "star.fill" : "star",
+                                tint: collected ? theme.status.warning.color(for: scheme) : fg,
+                                count: item.stats.collect + (collected ? 1 : 0)) { onCollect() }
+                    railFanItem(fg, index: 2, angle: 120, id: "douyin.comments", name: "评论",
+                                icon: "ellipsis.bubble", tint: fg,
+                                count: item.stats.comment) {
+                        collapseRail()
+                        onComments()
+                    }
+                    railFanItem(fg, index: 3, angle: 90, id: "douyin.share", name: "转发",
+                                icon: "arrowshape.turn.up.right.fill", tint: fg,
+                                count: item.stats.share) {
+                        collapseRail()
+                        DYForwardBubblePresentation.set($showForwardBubble, true)
+                    }
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { shareAnchor = $0 }
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 23, weight: .semibold, design: .rounded))
+                        .foregroundStyle(fg)
+                        .frame(width: 58, height: 58)
+                        .contentShape(Circle())
+                        // 内圈收起态静态材质（常驻压视频不采样），展开转真玻璃
+                        .ddLiquidGlassFan(expanded: railExpanded)
+                        .scaleEffect(railExpanded ? 1.06 : 1)
+                        .animation(DYFanMotion.expand, value: railExpanded)
                         .accessibilityAddTraits(.isButton)
-                        .accessibilityHint("轻点搜索，长按展开功能区，短按拖动移动")
-                        .accessibilityAction { collapseRail(); onSearch() }
-                        .accessibilityLabel("搜索")
+                        .accessibilityHint(railExpanded ? "轻点回收功能区" : "轻点搜索，长按展开功能区，短按拖动移动")
+                        .accessibilityAction { railMainTap() }
+                        .accessibilityLabel(railExpanded ? "收起功能区" : "搜索")
                         .accessibilityIdentifier("douyin.rail.searchToggle")
-                    if railExpanded, !railExpandsUp { railCapsule(fg) }
                 }
+                }
+                .frame(width: 304, height: 304)
+                .opacity(chromeHidden ? 0 : 1)
+                .allowsHitTesting(!chromeHidden)
+                .accessibilityHidden(chromeHidden)
                 .modifier(DYDraggableSearchButton(
-                    storageKey: DYFloatingSearch.immersiveKey, diameter: DYRailCapsule.width,
-                    anchor: railExpanded && !railExpandsUp ? .topCenter : .bottomCenter,
-                    onTap: { collapseRail(); onSearch() },
+                    storageKey: DYFloatingSearch.immersiveKey, diameter: 58,
+                    onTap: railMainTap,
                     onLongPress: toggleRail, onDragStart: { collapseRail() }))
+                .padding(-123)
             }
         }
         .themeShadow(.mediaLabel)
     }
 
-    private func railCapsule(_ fg: Color) -> some View {
-        DYRailCapsule(slots: railSlots(fg), blocksTap: { boost.blocksTap }, boost: boost,
-                      trailing: immersed ? nil : AnyView(moreMenu(fg, inCapsule: true)))
-            .opacity(chromeHidden ? 0 : 1)
-            .allowsHitTesting(!chromeHidden)
-            .accessibilityHidden(chromeHidden)
-            .transition(.scale(scale: 0.4, anchor: railExpandsUp ? .bottom : .top).combined(with: .opacity))
+    /// 外圈一项：56pt 玻璃圆钮（图标+数字），半径 124 绕内圈包围展开，
+    /// 相邻圆心距约 64pt > 直径 56pt，互不遮挡；按压回弹。
+    private func railFanItem(_ fg: Color, index: Int, angle: Double, id: String, name: String,
+                             icon: String, tint: Color, count: Int,
+                             action: @escaping () -> Void) -> some View {
+        Button {
+            guard !boost.blocksTap else { return }
+            action()
+        } label: {
+            VStack(spacing: 1) {
+                Image(systemName: icon)
+                    .font(.system(size: 21, weight: .semibold, design: .rounded))
+                    .foregroundStyle(tint)
+                Text(DYFormat.count(count))
+                    .font(.system(size: 10, weight: .medium).monospacedDigit())
+                    .foregroundStyle(theme.media.onMediaSecondary.color(for: scheme))
+                    .lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .frame(width: 56, height: 56)
+            .contentShape(Circle())
+            .ddLiquidGlassFan(expanded: railExpanded)
+        }
+        .buttonStyle(DYFanPressStyle())
+        .modifier(DYHoldBoost(control: boost))
+        .modifier(DYFanItemModifier(expanded: railExpanded, index: index, angle: angle,
+                                    radius: 124, expandsLeft: true, expandsUp: true))
+        .accessibilityLabel(name)
+        .accessibilityValue(DYFormat.count(count))
+        .accessibilityIdentifier(id)
     }
 
     /// 概念 / 概念简洁按钮列：点赞、收藏点完给一句提示（按点之前的状态说结果）
@@ -5063,6 +5120,7 @@ struct DYUpstreamVideoPage: View {
 
 }
 
+@available(iOS 27.1, *)
 @available(iOS 27.1, *)
 struct DYClassicVideoPage: View {
     @Environment(\.dyOfflineVideoPlayback) private var offlinePlayback

@@ -1370,7 +1370,7 @@ struct DYGrid: View {
                             .padding(.horizontal, 16).padding(.vertical, 10)
                     }
                     .buttonStyle(.plain)
-                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .ddLiquidGlassCapsule()
                     .padding(.bottom, 20)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .accessibilityIdentifier("douyin.author.jumpRecent")
@@ -2253,7 +2253,7 @@ struct DYSearchScreen: View {
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .circle)
+                .ddLiquidGlassCircle()
                 .accessibilityLabel("返回")
                 .accessibilityIdentifier("douyin.search.back")
                 HStack(spacing: 6) {
@@ -3486,8 +3486,7 @@ struct DYAuthorScreen: View {
                 Image(systemName: "chevron.backward")
                     .font(.body.weight(.semibold))
                     .frame(width: 44, height: 44)
-                    .background(.ultraThinMaterial, in: Circle())
-                    .overlay(Circle().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
+                    .ddLiquidGlassCircle()
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
@@ -3510,8 +3509,7 @@ struct DYAuthorScreen: View {
                 Image(systemName: "ellipsis")
                     .font(.body.weight(.semibold))
                     .frame(width: 44, height: 44)
-                    .background(.ultraThinMaterial, in: Circle())
-                    .overlay(Circle().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
+                    .ddLiquidGlassCircle()
                     .contentShape(Circle())
             }
             .accessibilityLabel("更多")

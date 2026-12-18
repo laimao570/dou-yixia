@@ -172,7 +172,7 @@ struct DYOfflineDownloadScreen: View {
                 }
                 .frame(height: downloadButtonHeight)
                 .clipShape(.capsule)
-                .glassEffect(.regular.interactive(downloadButtonEnabled), in: .capsule)
+                .ddLiquidGlassCapsule(interactive: downloadButtonEnabled)
                 .contentShape(.capsule)
                 .opacity(downloadButtonEnabled ? 1 : 0.45)
                 .animation(reduceMotion || !downloading ? nil : .easeInOut(duration: 0.28), value: downloads.progress?.saved)

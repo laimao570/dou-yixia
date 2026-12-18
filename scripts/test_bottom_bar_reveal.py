@@ -14,7 +14,7 @@ ck("capsule slides down hidden", "offset(y: shown ? 0 : 96)" in dock and "allows
 ck("item stagger", "DYBottomBarItemReveal" in dock and "Double(index) * 0.05" in dock)
 ck("edge strip 64 swipe up reveal onChanged", "DYBottomEdgeRevealArea" in dock and "static let height: CGFloat = 64" in dock
    and "static let threshold: CGFloat = 14" in dock and "value.translation.height < -Self.threshold" in dock
-   and "DYBottomBarReveal.shared.reveal()" in dock and ".highPriorityGesture(" in dock)
+   and "DYBottomBarReveal.shared.reveal()" in dock and ".simultaneousGesture(" in dock)  # 第二十轮：不再吃横向进度条拖动
 ck("edge swipe down hide", "value.translation.height > Self.threshold" in dock)
 ck("grabber indicator tap reveal", "douyin.bottomBar.grabber" in dock and "Capsule()" in dock)
 ck("root simultaneous swipe fallback", "struct DYBottomRevealSwipe" in dock
