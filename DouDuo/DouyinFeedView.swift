@@ -1890,7 +1890,8 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
             DYSwipeProbe.mark("curID(\(new?.suffix(4) ?? "-"))")
             focusCurrent()
             let t1 = CACurrentMediaTime()
-            saveSession()
+            // 第十一轮：存档挪到滑动动画落定后，不占上滑退出/换条那一帧（读的是最新 currentID）
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { saveSession() }
             let t2 = CACurrentMediaTime()
             reportWatch(old: old, new: new)
             let t3 = CACurrentMediaTime()
@@ -1935,8 +1936,12 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
         .modifier(DYOfflineAutomaticDownload(ready: initialized && !feed.items.isEmpty && !feed.offlinePlayback) { try await offlineCandidates($0) })
         .task(id: blockedHashtags + (feedLiveOn ? "|live" : "|nolive") + (feedAdsOn ? "|ad" : "|noad")) { await applyHashtagFilter() }
         .onDisappear {
-            live.stop()
-            preloader.clear()
+            // 退出动画已结束才走到这；直播/预热拆解再延后一拍，不和主页首帧抢主线程
+            let liveModel = live, preloaderRef = preloader
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                liveModel.stop()
+                preloaderRef.clear()
+            }
             DDPlayback.shared.endSettingsCover(settingsCoverID)
         }
     }
@@ -2310,12 +2315,12 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
                 .accessibilityIdentifier("douyin.channel.\(t == .follow ? "follow" : t == .recommend ? "recommend" : "live")")
                 .accessibilityValue(t == .recommend && refreshing ? "正在刷新" : tab == t ? "已选择" : "")
             }
-            // 「信息」：带字的入口，跟 tab 同款字体；未读红点独立显示
+            // 「消息」：带字的入口，跟 tab 同款字体；未读红点独立显示
             Button { showMessages = true } label: {
                 // 跟左边页签同一结构（文字 + 3pt 下划线位，这里不显示）：页签文字被下划线顶高了 3pt，
-                // 「信息」只有文字就会比「直播」低一截
+                // 「消息」只有文字就会比「直播」低一截
                 VStack(spacing: 3) {
-                    Text("信息")
+                    Text("消息")
                         .font(.headline.weight(.medium))
                         .foregroundStyle(theme.media.onMedia.color(for: scheme).opacity(0.62))
                         .lineLimit(1).fixedSize()
@@ -2335,7 +2340,7 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
                 }
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("信息")
+            .accessibilityLabel("消息")
             .accessibilityIdentifier("douyin.messages.top")
 
             // 「我的」：独立按钮（不属于 tab 切换）
@@ -3181,6 +3186,26 @@ final class DYFeedShared: ObservableObject {
     let feed = DYFeedModel()
 }
 
+/// 主页常驻层冻结：被沉浸页盖住期间 Equatable 恒等，SwiftUI 跳过 body 重算；
+/// 揭开（covered 变 false）时不等、正常重绘一次。
+struct DDFrozenWhenCovered<Content: View>: View, Equatable {
+    let covered: Bool
+    @ViewBuilder let content: () -> Content
+    static func == (a: Self, b: Self) -> Bool { a.covered && b.covered }
+    var body: some View { content() }
+}
+
+/// 退出滑出：上滑方向位移 + 淡出（只动合成层，不触发布局/解码）
+struct DDImmersiveExitModifier: ViewModifier {
+    let exiting: Bool
+    func body(content: Content) -> some View {
+        content
+            .offset(y: exiting ? 72 : 0)
+            .opacity(exiting ? 0 : 1)
+            .allowsHitTesting(!exiting)
+    }
+}
+
 struct DouyinFeedScreen: View {
     @AppStorage(DDChromeMode.key) private var chromeModeRaw = DDChromeMode.classic.rawValue
     /// 首页界面排列（设置 → 界面模式）：抖音=沉浸页，其余三种=信息流首页，默认 YouTube
@@ -3189,34 +3214,59 @@ struct DouyinFeedScreen: View {
     /// 信息流首页底栏跳沉浸页（Shorts/订阅/直播…）时的临时覆盖，返回钮回信息流；
     /// 不改用户的布局设置，沉浸页与信息流共用同一份 feed/bridge，不换一批视频。
     @State private var immersiveOverride = false
+    /// 第十一轮退出分段：先停解码/弹幕再滑出，动画后才拆播放器，避免同帧全拆+主页重绘卡顿
+    @State private var immersiveExiting = false
     private var homeLayout: DDHomeLayout { DDHomeLayout(rawValue: homeLayoutRaw) ?? .youtube }
+
+    /// 分段退出：①立刻停全部播放器解码/音频（弹幕随播放停）②沉浸页滑出+主页淡入
+    /// ③动画结束后才移除沉浸页拆播放器/预热/直播，最后释放 cover 恢复播放闸门。
+    /// 以前是同帧瞬间移除：拆解+主页整表重绘挤在一帧，上滑退出特别卡。
+    private func exitImmersive() {
+        guard immersiveOverride, !immersiveExiting else { return }
+        DDPlayback.shared.pauseAll(reason: .cover)
+        withAnimation(.easeIn(duration: 0.22)) { immersiveExiting = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) {
+            immersiveOverride = false
+            immersiveExiting = false
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
+                DDPlayback.shared.releaseCover()
+            }
+        }
+    }
+
     var body: some View {
         ZStack {
             // 卡片主页常驻底层：进沉浸播放页再返回，滚动位置不丢
             if homeLayout != .douyin {
-                DDLayoutHomeView(bridge: shared.bridge, feed: shared.feed, layout: homeLayout) { channel, itemID in
-                    if let itemID { shared.feed.handoffCurrentID = itemID }
-                    immersiveOverride = true
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                        DDHomeLayout.openChannel(channel, itemID: itemID)
+                // 沉浸页盖着时冻结主页 body：feed 更新不再触发整表卡片重算，退出那帧也不整表重绘
+                DDFrozenWhenCovered(covered: immersiveOverride && !immersiveExiting) {
+                    DDLayoutHomeView(bridge: shared.bridge, feed: shared.feed, layout: homeLayout) { channel, itemID in
+                        if let itemID { shared.feed.handoffCurrentID = itemID }
+                        immersiveExiting = false
+                        immersiveOverride = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
+                            DDHomeLayout.openChannel(channel, itemID: itemID)
+                        }
                     }
                 }
-                .opacity(immersiveOverride ? 0 : 1)
+                .opacity(immersiveOverride && !immersiveExiting ? 0 : 1)
                 .allowsHitTesting(!immersiveOverride)
                 .accessibilityHidden(immersiveOverride)
             }
             if homeLayout == .douyin || immersiveOverride {
                 if #available(iOS 27.1, *), DDChromeMode.isClassic(chromeModeRaw) {
                     DYClassicFeedScreen(bridge: shared.bridge, feed: shared.feed)
+                        .modifier(DDImmersiveExitModifier(exiting: immersiveExiting))
                 } else {
                     DYUpstreamFeedScreen(bridge: shared.bridge, feed: shared.feed)
+                        .modifier(DDImmersiveExitModifier(exiting: immersiveExiting))
                 }
             }
         }
         .overlay(alignment: .topLeading) {
             if homeLayout != .douyin && immersiveOverride {
                 Button {
-                    immersiveOverride = false
+                    exitImmersive()
                 } label: {
                     Image(systemName: "chevron.backward")
                         .font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
@@ -3607,7 +3657,8 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
             DYSwipeProbe.mark("curID(\(new?.suffix(4) ?? "-"))")
             focusCurrent()
             let t1 = CACurrentMediaTime()
-            saveSession()
+            // 第十一轮：存档挪到滑动动画落定后，不占上滑退出/换条那一帧（读的是最新 currentID）
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { saveSession() }
             let t2 = CACurrentMediaTime()
             reportWatch(old: old, new: new)
             let t3 = CACurrentMediaTime()
@@ -3645,8 +3696,12 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
         .modifier(DYOfflineAutomaticDownload(ready: initialized && !feed.items.isEmpty && !feed.offlinePlayback) { try await offlineCandidates($0) })
         .task(id: blockedHashtags + (feedLiveOn ? "|live" : "|nolive") + (feedAdsOn ? "|ad" : "|noad")) { await applyHashtagFilter() }
         .onDisappear {
-            live.stop()
-            preloader.clear()
+            // 退出动画已结束才走到这；直播/预热拆解再延后一拍，不和主页首帧抢主线程
+            let liveModel = live, preloaderRef = preloader
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                liveModel.stop()
+                preloaderRef.clear()
+            }
             DDPlayback.shared.endSettingsCover(settingsCoverID)
         }
         .environment(\.dyOpenCommentAuthor, { a in showComments = false; authorTarget = a })
