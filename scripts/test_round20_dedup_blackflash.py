@@ -53,11 +53,11 @@ checks = [
     ("模拟:搜索补充不重复", everything.count("s1") == 1),
     ("模拟:每日推荐不与行重复", not set(daily) & {i for r in rows.values() for i in r}),
     # --- Swift 静态断言 ---
-    ("全局claimed认领", "var claimed = Set<String>()" in home and "claimed.insert(item.id).inserted" in home),
+    # 第二十一轮追加：分类行全删，去重改为每日推荐先认领、全部缩略图拿其余
+    ("全局claimed认领", "var claimed = Set<String>()" in home and "claimed.formUnion(rowCache.daily.map" in home),
     ("占位轮转填充删除", "rotated.filter" not in home and "offset = idx * 3" not in home),
-    ("全部保底6补12", "claim(uniqueFeed, limit: 6)" in home and "claim(uniqueFeed, limit: 12" in home),
-    ("分类轮流认领8/18", "claimCategories(limit: 8)" in home and "claimCategories(limit: 18)" in home),
-    ("空分类行不显示", "if rowItems(cat).isEmpty" in home),
+    ("全部拿其余推荐", "rowCache.all = uniqueFeed.filter" in home),
+    ("分类行全删", "homeCategories" not in home and "categorySection" not in home),
     ("抖音首批36", "layout == .douyin ? 36 : 18" in home),
     ("启动屏底色project", "INFOPLIST_KEY_UILaunchScreen_BackgroundColor: AppBackground" in project
      and "UIColorName: AppBackground" in project),

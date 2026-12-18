@@ -121,10 +121,20 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
         return try await context.call(body, args: args, attempts: 1)
     }
 
+    // WebKit 在后台回收页面后可以自行载入新文档，未必经过 reload()。
+    // 新文档实际提交、替换旧页面时才把就绪状态失效（取消导航不影响仍在用的页面），
+    // 旧页面的延迟回调靠 signGen 代次比对忽略，不再串扰新页。
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        guard startURL.host == "www.douyin.com" else { return }
+        ready = false
+        markSignPending()
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        let gen = signGen
         // 安全 SDK 在 load 之后还要初始化一小会儿
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
-            guard let self else { return }
+            guard let self, self.signGen == gen else { return }
             self.ready = true
             self.pageFailCount = 0
             self.releaseReadyWaiters()
@@ -141,10 +151,12 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
                     }
                 }
                 #endif
-                let gen = self.signGen
+                guard gen == self.signGen else { return }
                 let hooked = await self.waitWriteHooks(seconds: 10)
+                guard gen == self.signGen else { return }
                 let state = await self.writeHookState()
                 if hooked { await self.finishSigning(gen: gen) }
+                guard gen == self.signGen else { return }
                 self.web.evaluateJavaScript(Self.quietPageJS) { r, _ in
                     DYLiveModel.log("DDQUIET \(r.map { String(describing: $0) } ?? "nil") hooked=\(hooked) \(state) \(self.startURL.host ?? "")")
                 }
@@ -193,7 +205,7 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
 
     /// 签名 SDK 挂好后，再等本页登录凭证刷新完（最多 12 秒，没等到也放行并记日志）
     private func finishSigning(gen: Int) async {
-        guard startURL.host == "www.douyin.com", gen == signGen, !signReady else { return }
+        guard startURL.host == "www.douyin.com", ready, gen == signGen, !signReady else { return }
         let t0 = Date()
         var beat = false
         while Date().timeIntervalSince(t0) < 12, gen == signGen {
@@ -1436,7 +1448,9 @@ final class DYFeedModel: ObservableObject {
     /// want = 本次至少补几条进列表（沉浸页 6 条够用；卡片主页一屏多张，要更大批量）
     /// 返回实际新增条数，卡片主页据此判断是否到底/失败停自动加载。
     @discardableResult
-    func loadMore(_ bridge: DouyinBridge, want: Int = 6) async -> Int {
+    /// onFirstPlayable：列表从空到有第一条能播的就立刻回调（不等凑满 want 条），
+    /// 首屏拿到第一条就起播，后面的批次在后台接着补。
+    func loadMore(_ bridge: DouyinBridge, want: Int = 6, onFirstPlayable: (() -> Void)? = nil) async -> Int {
         guard !offlinePlayback else { return 0 }
         #if DEBUG
         if ProcessInfo.processInfo.environment["DOUDUO_HASHTAG_FIXTURE"] == "1" {
@@ -1452,7 +1466,14 @@ final class DYFeedModel: ObservableObject {
         loading = true
         defer { loading = false }
         let epoch = offlineEpoch
+        var announcedFirst = !items.isEmpty
+        func announceFirstIfNeeded() {
+            guard !announcedFirst, !items.isEmpty else { return }
+            announcedFirst = true
+            onFirstPlayable?()
+        }
         var added = fill(want)
+        announceFirstIfNeeded()
         do {
             var pages = 0
             while added < want && pages < 8 && (hasMore || items.isEmpty) {
@@ -1471,9 +1492,10 @@ final class DYFeedModel: ObservableObject {
                 pool.append(contentsOf: DDRecommendRanker.shared.rerank(fresh, recent: Array(items.suffix(12))))
                 hasMore = r.hasMore || !r.items.isEmpty
                 added += fill(want - added)
+                announceFirstIfNeeded()
             }
             // 竖横凑不齐（如接口连着几页没竖屏）时按原顺序补，横屏限定不放宽
-            if added == 0, !landscapeOnlyActive { added += fill(want, relaxed: true) }
+            if added == 0, !landscapeOnlyActive { added += fill(want, relaxed: true); announceFirstIfNeeded() }
             trimPool()
             DYLiveModel.log("DDMIX added=\(added) pool=\(pool.count) ratio=\(targetRatio.map { String(format: "%.2f", $0) } ?? "off") landscapeOnly=\(landscapeOnlyActive) wide=\(screenWide) recent=\(items.suffix(20).filter(Self.isPortrait).count)/\(min(20, items.count))")
             error = (items.isEmpty && added == 0) ? (DYHashtagFilter(rawValue: defaults.string(forKey: DYHashtagFilter.storageKey) ?? "").tags.isEmpty
@@ -1836,7 +1858,14 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
                 if currentID == nil { currentID = feed.items.first?.id }
                 focusCurrent()
                 Task { @MainActor in
-                    await feed.loadMore(bridge)
+                    // 首屏第一条能播就起播，不等凑满一批；其余在后台接着补
+                    await feed.loadMore(bridge, onFirstPlayable: {
+                        if currentID == nil {
+                            currentID = feed.items.first?.id
+                            scrollID = currentID
+                            focusCurrent()
+                        }
+                    })
                     if currentID == nil { currentID = feed.items.first?.id }
                 }
             }
@@ -3124,13 +3153,11 @@ struct DYVideoPage: View {
         .modifier(DYForwardFeedbackPresentation(bottomInset: insets.bottom, isCurrent: isCurrent))
         .onAppear {
             if isCurrent { DYTwoFingerCurrentVideo.author = item.author; DYTwoFingerCurrentVideo.video = item }
-            if isCurrent, bridge != nil { DYForwardWebModel.cachedNative.preload(item.webURL) }
         }
         .onChange(of: isCurrent) { _, on in
             if on { DYTwoFingerCurrentVideo.author = item.author; DYTwoFingerCurrentVideo.video = item }
-            // 转发朋友提前备好：停在这条 3 秒后后台把官网分享页和朋友名单准备好，点转发直接出
-            if on, bridge != nil { DYForwardWebModel.cachedNative.preload(item.webURL) }
-            else if !on { DYForwardWebModel.cachedNative.cancelPreload(item.webURL) }
+            // 转发不再预加载分享网页：刷视频时不为每条作品白加载官网页，
+            // 点发送时才现建网页加载当前作品（省流量/电量，也不跟起播抢资源）
         }
     }
 }
@@ -3187,6 +3214,8 @@ struct DouyinFeedScreen: View {
     private var immersiveVisible: Bool { immersiveOverride }
 
     private func enterImmersive(channel: String, itemID: String?) {
+        // 主页被沉浸页盖住：停掉 Netflix 下方静音预览，不在底下白解码
+        NotificationCenter.default.post(name: DDHomeLayout.homeCoveredNotification, object: nil)
         if let itemID { shared.feed.handoffCurrentID = itemID }
         let firstMount = !immersiveMounted
         immersiveMounted = true
@@ -3214,6 +3243,8 @@ struct DouyinFeedScreen: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) {
             immersiveOverride = false
             immersiveExiting = false
+            // 主页重新露出来：恢复下方静音预览（选中项还在时）
+            NotificationCenter.default.post(name: DDHomeLayout.homeRevealedNotification, object: nil)
             // 常驻隐藏不会触发沉浸页 onDisappear，状态栏策略手动复位，免得主页时间/信号一直藏着
             DDStatusBarPolicy.shared.immersive = false
             DDStatusBarPolicy.shared.concept = false
@@ -3583,7 +3614,14 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
                 if currentID == nil { currentID = feed.items.first?.id }
                 focusCurrent()
                 Task { @MainActor in
-                    await feed.loadMore(bridge)
+                    // 首屏第一条能播就起播，不等凑满一批；其余在后台接着补
+                    await feed.loadMore(bridge, onFirstPlayable: {
+                        if currentID == nil {
+                            currentID = feed.items.first?.id
+                            scrollID = currentID
+                            focusCurrent()
+                        }
+                    })
                     if currentID == nil { currentID = feed.items.first?.id }
                 }
             }
@@ -4762,7 +4800,7 @@ struct DYUpstreamVideoPage: View {
             }
             DYWorkMetadataText(item: item, active: isCurrent)
                 .font(.subheadline)
-                .foregroundStyle(theme.media.onMediaSecondary.color(for: scheme))
+                .foregroundStyle(fg.opacity(0.78))
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
             if !item.desc.isEmpty {
@@ -4870,10 +4908,10 @@ struct DYUpstreamVideoPage: View {
             if immersed {
                 DYImmersiveExitButton(tint: fg) { withAnimation(.easeOut(duration: 0.2)) { immersive.on = false } }
             } else {
-                // 簇给足 304×304 显式 frame，外圈四项都在命中范围内；
+                // 簇给足 340×340 显式 frame，外圈四项都在命中范围内；
                 // 负 padding 把布局占位收回内圈 58pt，位置不变。
-                // GlassEffectContainer 合并展开态玻璃采样，不逐颗堆实时模糊。
-                GlassEffectContainer(spacing: 18) {
+                // 第二十一轮追加：去掉 GlassEffectContainer 融合，每颗独立清透
+                // 玻璃（图一口径），半径拉开不糊成一团；收起切 identity 不采样。
                 ZStack {
                     railFanItem(fg, index: 0, angle: 180, id: "douyin.like", name: "点赞",
                                 icon: liked ? "heart.fill" : "heart",
@@ -4911,8 +4949,7 @@ struct DYUpstreamVideoPage: View {
                         .accessibilityLabel(railExpanded ? "收起功能区" : "搜索")
                         .accessibilityIdentifier("douyin.rail.searchToggle")
                 }
-                }
-                .frame(width: 304, height: 304)
+                .frame(width: 340, height: 340)
                 .opacity(chromeHidden ? 0 : 1)
                 .allowsHitTesting(!chromeHidden)
                 .accessibilityHidden(chromeHidden)
@@ -4920,14 +4957,14 @@ struct DYUpstreamVideoPage: View {
                     storageKey: DYFloatingSearch.immersiveKey, diameter: 58,
                     onTap: railMainTap,
                     onLongPress: toggleRail, onDragStart: { collapseRail() }))
-                .padding(-123)
+                .padding(-141)
             }
         }
         .themeShadow(.mediaLabel)
     }
 
-    /// 外圈一项：56pt 玻璃圆钮（图标+数字），半径 124 绕内圈包围展开，
-    /// 相邻圆心距约 64pt > 直径 56pt，互不遮挡；按压回弹。
+    /// 外圈一项：56pt 独立清透玻璃圆钮（图标+数字），半径 142 绕内圈包围展开，
+    /// 相邻圆心距约 73pt > 直径 56pt，颗颗分开不融合；按压回弹。
     private func railFanItem(_ fg: Color, index: Int, angle: Double, id: String, name: String,
                              icon: String, tint: Color, count: Int,
                              action: @escaping () -> Void) -> some View {
@@ -4951,7 +4988,7 @@ struct DYUpstreamVideoPage: View {
         .buttonStyle(DYFanPressStyle())
         .modifier(DYHoldBoost(control: boost))
         .modifier(DYFanItemModifier(expanded: railExpanded, index: index, angle: angle,
-                                    radius: 124, expandsLeft: true, expandsUp: true))
+                                    radius: 142, expandsLeft: true, expandsUp: true))
         .accessibilityLabel(name)
         .accessibilityValue(DYFormat.count(count))
         .accessibilityIdentifier(id)

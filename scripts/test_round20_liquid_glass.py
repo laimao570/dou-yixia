@@ -22,8 +22,8 @@ checks = [
     ("模式按钮玻璃", src["DDHomeLayouts.swift"].count("ddLiquidGlassCircle()") >= 2),
     ("视频扇形展开才玻璃", src["DouyinFeedView.swift"].count("ddLiquidGlassFan(expanded: railExpanded)") == 2),
     ("消息扇形展开才玻璃", "ddLiquidGlassFan(expanded: showCategoryFan)" in src["DouyinMessages.swift"]),
-    ("扇形容器合并采样", "GlassEffectContainer(spacing: 18)" in src["DouyinFeedView.swift"]
-     and "GlassEffectContainer(spacing: 18)" in src["DouyinMessages.swift"]),
+    # 第二十一轮追加：去掉融合容器，每颗独立清透玻璃（图一口径）
+    ("扇形无融合容器", "GlassEffectContainer(spacing" not in all_src),
     ("设置分组整卡一块", "ddLiquidGlassCard(cornerRadius: 26)" in src["DYSettingsScreen.swift"]),
     ("发现行玻璃卡", "ddLiquidGlassCard(cornerRadius: 20, interactive: true)" in src["DDHomeLayouts.swift"]),
     ("HUD/横幅/引导玻璃", "ddLiquidGlass(in: .capsule" in src["DYActionHUD.swift"]

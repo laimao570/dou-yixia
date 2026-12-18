@@ -1,4 +1,5 @@
 import SwiftUI
+import AVFoundation
 
 /// 首页界面排列（设置 → 界面模式）：主体始终是抖音（顶栏页签 + 四项底栏），
 /// 三种布局只换主页刷视频区域的排列方式。
@@ -13,6 +14,10 @@ enum DDHomeLayout: String, CaseIterable, Identifiable {
     static let switchEnabledKey = "douduo_layout_switch_enabled_v1"
     /// 点直播卡跳沉浸页直播频道时发的通知（userInfo["channel"] = follow/live/recommend）
     static let channelNotification = Notification.Name("douduo.homeLayout.channel")
+    /// 第二十一轮追加：沉浸页盖住/揭开一级主页时通知主页，静音预览随之停/恢复，
+    /// 不在沉浸页底下白白解码（主页常驻底层，onAppear/onDisappear 不触发）。
+    static let homeCoveredNotification = Notification.Name("douduo.homeLayout.covered")
+    static let homeRevealedNotification = Notification.Name("douduo.homeLayout.revealed")
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -227,12 +232,117 @@ private enum DDHomeChannel: String, CaseIterable {
     }
 }
 
+
+/// 第二十一轮追加（洋洋：视频预览是要动的，也就是视频开始播放）：
+/// Netflix 缩略图点选后，下方预览静音自动播放、循环。保流畅口径：
+/// 全页只播一条（选中项唯一）、优先低码率地址
+/// （playFast → playSaver → play → playAlt）、前向缓冲只留 4 秒；
+/// 收起/切选/切 tab/进沉浸/退后台都 stop() 释放解码与缓冲。
+/// 图文/直播没有可播地址时不建播放器，预览保持静态封面。
+@MainActor
+final class DDNetflixPreviewPlayer: ObservableObject {
+    let player = AVQueuePlayer()
+    @Published private(set) var ready = false
+    @Published private(set) var currentID: String?
+    private var looper: AVPlayerLooper?
+
+    init() {
+        player.isMuted = true
+        player.volume = 0
+        player.preventsDisplaySleepDuringVideoPlayback = false
+    }
+
+    static func url(for item: DYAweme) -> URL? {
+        guard item.live == nil else { return nil }
+        for candidate in [item.playFast, item.playSaver, item.play, item.playAlt] {
+            if let candidate, let url = URL(string: candidate),
+               url.scheme == "http" || url.scheme == "https" {
+                return url
+            }
+        }
+        return nil
+    }
+
+    func start(_ item: DYAweme) {
+        guard let url = Self.url(for: item) else { stop(); return }
+        if currentID == item.id, player.currentItem != nil {
+            player.isMuted = true
+            player.volume = 0
+            player.play()
+            return
+        }
+        stop()
+        currentID = item.id
+        let avItem = AVPlayerItem(asset: DYMedia.asset(url))
+        avItem.preferredForwardBufferDuration = 4
+        looper = AVPlayerLooper(player: player, templateItem: avItem)
+        player.isMuted = true
+        player.volume = 0
+        player.play()
+    }
+
+    func stop() {
+        player.pause()
+        looper?.disableLooping()
+        looper = nil
+        player.removeAllItems()
+        ready = false
+        currentID = nil
+    }
+
+    func markReady(id: String) {
+        guard currentID == id else { return }
+        ready = true
+    }
+}
+
+/// 预览画面层：封面垫底，首帧就绪（isReadyForDisplay）才淡入，不闪黑。
+private struct DDNetflixPreviewLayer: UIViewRepresentable {
+    let player: AVPlayer
+    let onReady: () -> Void
+
+    func makeUIView(context: Context) -> DDNetflixPreviewUIView {
+        let view = DDNetflixPreviewUIView()
+        view.playerLayer.player = player
+        view.playerLayer.videoGravity = .resizeAspectFill
+        view.onReady = onReady
+        return view
+    }
+
+    func updateUIView(_ uiView: DDNetflixPreviewUIView, context: Context) {
+        uiView.onReady = onReady
+        if uiView.playerLayer.player !== player {
+            uiView.playerLayer.player = player
+        }
+    }
+}
+
+private final class DDNetflixPreviewUIView: UIView {
+    override static var layerClass: AnyClass { AVPlayerLayer.self }
+    var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
+    var onReady: (() -> Void)?
+    private var readyObservation: NSKeyValueObservation?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isUserInteractionEnabled = false
+        readyObservation = playerLayer.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak self] layer, _ in
+            guard layer.isReadyForDisplay else { return }
+            DispatchQueue.main.async { self?.onReady?() }
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+}
+
 /// 非抖音两种排列的首页：抖音框架（顶栏页签 + 四项底栏）+ 中间卡片排列。
 /// 三个频道共用同一套排列，只换数据来源：推荐=DYFeedModel，
 /// 关注=DYPagedModelHolder 的关注流，直播=DYLiveModel 的直播间转卡片。
 /// 点视频卡直接进抖音沉浸页本体并定位该条（与抖音布局像素级同一播放页），返回主页滚动位置保留；点直播卡进沉浸页直播频道。
 struct DDLayoutHomeView: View {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.scenePhase) private var scenePhase
     let bridge: DouyinBridge
     @ObservedObject var feed: DYFeedModel
     let layout: DDHomeLayout
@@ -246,9 +356,6 @@ struct DDLayoutHomeView: View {
     @State private var lastPlayedID: String?
     @State private var searchSession: DYSearchSession?
     @State private var searchIsSplit = false
-    /// 第十八轮修正：设置进下方悬浮胶囊（我的后面），点开原设置页
-    @State private var showSettings = false
-    @State private var settingsCoverID = UUID()
     /// 底栏主 tab：消息 / 我的直接在主框架内切换（像抖音 tab），不弹 sheet 跳转；
     /// 第一次切过去后常驻隐藏，状态保留，切回来不重建。
     @State private var mainTab: DYMainTab = .home
@@ -270,15 +377,12 @@ struct DDLayoutHomeView: View {
     @State private var heroIndex = 0
     @State private var heroScrollID: Int? = 0
     @State private var homeAppeared = false
-    @State private var selectedCategoryID: String?
-    /// 第十九轮：搜索圆钮长按调出的分类菜单
-    @State private var showCategoryMenu = false
-    @State private var categorySearchItems: [String: [DYAweme]] = [:]
-    @State private var categorySearchAttempted: Set<String> = []
-    @State private var categorySearching: Set<String> = []
-    /// 第十七轮：分类行/每日推荐计算缓存。以前每次 body 求值都对 11 个分类
-    /// 全量过滤推荐流并逐条拼小写字符串，滚动/角标/轮播翻页都拖整页重算。
-    /// 数据签名不变直接复用；签名变才重算一次，haystack 每条只拼一次。
+    /// 第二十一轮追加：缩略图点选后在该行下方生成的预览（nil=未选）
+    @State private var selectedPreviewID: String?
+    /// 下方预览静音自动播放（只播选中这一条）；沉浸页盖住主页时停，揭开恢复
+    @StateObject private var previewPlayer = DDNetflixPreviewPlayer()
+    @State private var homeCovered = false
+    /// 每日推荐/全部计算缓存：数据签名不变直接复用，签名变才重算一次。
     @State private var rowCache = DDHomeRowCache()
 
     /// 第十七轮追加：抖音一级主页跟随系统浅/深——深色深蓝底（贴参考图），
@@ -383,6 +487,16 @@ struct DDLayoutHomeView: View {
                 DDPlayback.shared.pauseAll(reason: .cover)
             } else if old != .home { DDPlayback.shared.releaseCover() }
         }
+        .onChange(of: selectedPreviewID) { _, _ in syncPreviewPlayback() }
+        .onChange(of: previewActive) { _, _ in syncPreviewPlayback() }
+        .onReceive(NotificationCenter.default.publisher(for: DDHomeLayout.homeCoveredNotification)) { _ in
+            homeCovered = true
+            previewPlayer.stop()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: DDHomeLayout.homeRevealedNotification)) { _ in
+            homeCovered = false
+            syncPreviewPlayback()
+        }
         .background(bg.ignoresSafeArea())
         .foregroundStyle(fg)
         .overlay {
@@ -399,8 +513,8 @@ struct DDLayoutHomeView: View {
                 _ = feed.restoreForLaunch()
             }
             // 卡片一屏多张：首批补到 18 条，别只给沉浸页的 6 条。
-            // 第二十轮：抖音一级主页全局去重后每日推荐+全部+11 分类分食同一批，
-            // 首批补到 36 条，行不至于被去重掏空（后台补，不挡首帧）
+            // 第二十一轮：每日推荐 5 条 + 全部缩略图共用同一批并全局去重，
+            // 首批补到 36 条，缩略图不至于被去重掏空（后台补，不挡首帧）
             let firstBatch = layout == .douyin ? 36 : 18
             if feed.items.count < firstBatch {
                 await feed.loadMore(bridge, want: firstBatch - feed.items.count)
@@ -408,11 +522,6 @@ struct DDLayoutHomeView: View {
             prefetchCovers()
         }
         .modifier(DYSearchPresentation(bridge: bridge, session: $searchSession, isSplit: $searchIsSplit))
-        .sheet(isPresented: $showSettings) { DYSettingsScreen() }
-        .onChange(of: showSettings) { _, open in
-            if open { DDPlayback.shared.beginSettingsCover(settingsCoverID) }
-            else { DDPlayback.shared.endSettingsCover(settingsCoverID) }
-        }
         .sheet(item: $authorTarget) { author in
             NavigationStack { DYAuthorScreen(bridge: bridge, author: author, onWeb: { u in web = DYWebTarget(url: u) }) }
         }
@@ -623,6 +732,13 @@ struct DDLayoutHomeView: View {
                 .onChange(of: lastPlayedID) { _, id in
                     if let id, layout != .douyin { withAnimation { proxy.scrollTo(id, anchor: .center) } }
                 }
+                .onChange(of: selectedPreviewID) { _, id in
+                    if id != nil {
+                        withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) {
+                            proxy.scrollTo("netflix.preview", anchor: .center)
+                        }
+                    }
+                }
             }
         }
     }
@@ -712,7 +828,7 @@ struct DDLayoutHomeView: View {
 
     // MARK: 第十六轮追加动效（只用 transform/opacity，不触发重排，保第十五轮流畅度）
 
-    /// 封面/分类图标按压缩放回弹
+    /// 封面/缩略图按压缩放回弹
     private struct DDPressScaleButtonStyle: ButtonStyle {
         func makeBody(configuration: Configuration) -> some View {
             configuration.label
@@ -722,69 +838,42 @@ struct DDLayoutHomeView: View {
         }
     }
 
-    // MARK: 第十六轮抖音一级界面（ncat 式：每日推荐大图轮播 + 分类图标行 + 分类横向封面行）
+    // MARK: Netflix 一级界面（第二十一轮追加重排）
 
-    private struct DDHomeCategory: Identifiable {
-        let id: String
-        let title: String
-        let symbol: String
-        let keywords: [String]
+    /// 第二十一轮追加（洋洋图四）：每日推荐下方所有内容删掉（分类图标行/分类行全删），
+    /// 仅保留「全部」及推荐内容：每日推荐轮播 + 全部缩略图网格。
+    /// 点缩略图封面在该行下方生成对应视频预览（封面/标题/作者/数据），
+    /// 下方预览静音自动播放循环，点下方预览进入全屏沉浸；再点同一缩略图收起并停播。
+    /// 预览只在 Netflix 主页露在最上面时播：切 tab/频道/布局、搜索/作者/网页
+    /// 盖住、沉浸页盖住、退后台，任一发生都停并释放，不后台白解码。
+    private var previewActive: Bool {
+        layout == .douyin && channel == .recommend && mainTab == .home
+            && discoverDetail == nil && !homeCovered && scenePhase == .active
+            && searchSession == nil && authorTarget == nil && web == nil
     }
 
-    private static let homeCategories: [DDHomeCategory] = [
-        .init(id: "all", title: "全部", symbol: "square.grid.2x2.fill", keywords: []),
-        .init(id: "funny", title: "搞笑", symbol: "face.smiling.fill",
-              keywords: ["搞笑", "沙雕", "段子", "笑死", "整活", "幽默", "逗"]),
-        .init(id: "food", title: "美食", symbol: "fork.knife",
-              keywords: ["美食", "吃播", "探店", "做饭", "菜谱", "火锅", "烧烤", "小吃", "厨师", "好吃"]),
-        .init(id: "game", title: "游戏", symbol: "gamecontroller.fill",
-              keywords: ["游戏", "王者", "吃鸡", "原神", "电竞", "主机", "手游", "攻略", "副本"]),
-        .init(id: "music", title: "音乐", symbol: "music.note",
-              keywords: ["音乐", "翻唱", "唱歌", "歌曲", "钢琴", "吉他", "演唱会", "歌手", "bgm"]),
-        .init(id: "film", title: "影视", symbol: "film.fill",
-              keywords: ["电影", "电视剧", "影视", "解说", "影评", "短剧", "追剧", "演员", "综艺"]),
-        .init(id: "tech", title: "科技", symbol: "cpu.fill",
-              keywords: ["科技", "手机", "数码", "电脑", "ai", "人工智能", "芯片", "机器人", "测评"]),
-        .init(id: "sport", title: "体育", symbol: "sportscourt.fill",
-              keywords: ["体育", "足球", "篮球", "健身", "跑步", "比赛", "球星", "运动", "游泳"]),
-        .init(id: "life", title: "生活", symbol: "house.fill",
-              keywords: ["生活", "日常", "vlog", "记录", "农村", "城市", "上班", "家庭", "手工"]),
-        .init(id: "pet", title: "萌宠", symbol: "pawprint.fill",
-              keywords: ["猫", "狗", "萌宠", "宠物", "柴犬", "橘猫", "鹦鹉"]),
-        .init(id: "travel", title: "旅行", symbol: "airplane",
-              keywords: ["旅行", "旅游", "风景", "自驾", "景点", "海边", "山水", "打卡"]),
-        .init(id: "knowledge", title: "知识", symbol: "book.fill",
-              keywords: ["知识", "科普", "历史", "学习", "教程", "讲解", "文化", "读书"]),
-    ]
+    private func syncPreviewPlayback() {
+        guard previewActive, let id = selectedPreviewID,
+              let item = allThumbs.first(where: { $0.id == id }) else {
+            previewPlayer.stop()
+            return
+        }
+        previewPlayer.start(item)
+    }
 
-    /// 数据签名：条数 + 首尾 id + 各分类搜索结果条数。签名不变不重算分类。
     private var rowSignature: String {
-        let search = Self.homeCategories.map { "\(categorySearchItems[$0.id]?.count ?? 0):\(categorySearchItems[$0.id]?.first?.id ?? "")" }.joined(separator: ",")
-        return "\(feed.items.count)|\(feed.items.first?.id ?? "")|\(feed.items.last?.id ?? "")|\(search)"
+        "\(feed.items.count)|\(feed.items.first?.id ?? "")|\(feed.items.last?.id ?? "")"
     }
 
     private func refreshRowCacheIfNeeded() {
         let sig = rowSignature
         guard rowCache.signature != sig else { return }
         rowCache.signature = sig
-        // 第二十轮（Kai：页面重复，同一视频出现在「全部」和分类行）：全局去重。
-        // 根因：以前每行独立取数——「全部」=推荐流前 18、分类=关键词命中+搜索兜底、
-        // 命中不足还拿推荐流轮转占位填充，同一 aweme 在每日推荐/全部/多个分类反复出现。
-        // 改：一个 claimed 集合全页认领，同一 id 只进一处。认领顺序：
-        // 每日推荐 →「全部」保底 6 条 → 分类轮流认领到每类 8 条（共享命中不被第一类独占）
-        // →「全部」补到 12 条 → 分类补到 18 条。占位轮转填充删除，行可短、不可重；
-        // 空分类行不显示（见 categorySection）。搜索补充同样走 claimed，不重复。
-        var feedSeen = Set<String>()
-        let uniqueFeed = feed.items.filter { feedSeen.insert($0.id).inserted }
+        // 全局去重（第二十轮口径保留）：同一 aweme 只出现一次，
+        // 每日推荐先认领 5 条，全部缩略图拿其余推荐，不重复。
+        var seen = Set<String>()
+        let uniqueFeed = feed.items.filter { seen.insert($0.id).inserted }
         var claimed = Set<String>()
-        func claim(_ candidates: [DYAweme], limit: Int, into: [DYAweme] = []) -> [DYAweme] {
-            var out = into
-            for item in candidates where out.count < limit {
-                if claimed.insert(item.id).inserted { out.append(item) }
-            }
-            return out
-        }
-        // 每日推荐：按日期轮转取 5 条，先认领
         let nonLive = uniqueFeed.filter { $0.live == nil }
         let dailyCandidates: [DYAweme]
         if nonLive.isEmpty {
@@ -794,42 +883,9 @@ struct DDLayoutHomeView: View {
             let start = (day * 7) % nonLive.count
             dailyCandidates = (0..<nonLive.count).map { nonLive[(start + $0) % nonLive.count] }
         }
-        rowCache.daily = claim(dailyCandidates, limit: 5)
-        // haystack 每条只拼一次，11 个分类共用
-        let hays = uniqueFeed.map {
-            ($0.desc + " " + $0.music + " " + ($0.hashtagNames ?? []).joined(separator: " ")).lowercased()
-        }
-        var candidates: [String: [DYAweme]] = [:]
-        for cat in Self.homeCategories where cat.id != "all" {
-            var matched: [DYAweme] = []
-            for (i, item) in uniqueFeed.enumerated()
-            where cat.keywords.contains(where: { hays[i].contains($0) }) {
-                matched.append(item)
-            }
-            var seen = Set(matched.map(\.id))
-            candidates[cat.id] = matched + (categorySearchItems[cat.id] ?? []).filter { seen.insert($0.id).inserted }
-        }
-        var rows: [String: [DYAweme]] = [:]
-        // 「全部」保底：先认领 6 条，保证首行不被分类掏空
-        rows["all"] = claim(uniqueFeed, limit: 6)
-        // 分类轮流认领：每轮每类一条，到每类 limit 为止
-        func claimCategories(limit: Int) {
-            var progressed = true
-            while progressed {
-                progressed = false
-                for cat in Self.homeCategories where cat.id != "all" {
-                    let current = rows[cat.id] ?? []
-                    guard current.count < limit else { continue }
-                    let next = claim(candidates[cat.id] ?? [], limit: current.count + 1, into: current)
-                    if next.count > current.count { rows[cat.id] = next; progressed = true }
-                }
-            }
-        }
-        claimCategories(limit: 8)
-        rows["all"] = claim(uniqueFeed, limit: 12, into: rows["all"] ?? [])
-        claimCategories(limit: 18)
-        rowCache.rows = rows
-        rowCache.counts = rows.mapValues(\.count)
+        rowCache.daily = Array(dailyCandidates.prefix(5))
+        claimed.formUnion(rowCache.daily.map(\.id))
+        rowCache.all = uniqueFeed.filter { !claimed.contains($0.id) }
     }
 
     private var dailyPicks: [DYAweme] {
@@ -837,51 +893,25 @@ struct DDLayoutHomeView: View {
         return rowCache.daily
     }
 
-    private func rowItems(_ cat: DDHomeCategory) -> [DYAweme] {
+    private var allThumbs: [DYAweme] {
         refreshRowCacheIfNeeded()
-        return rowCache.rows[cat.id] ?? []
-    }
-
-    /// 分类命中不足时按分类名搜索兜底（每类只搜一次，顺序执行不并发打接口）
-    private func fillCategoriesBySearch() async {
-        // 第十七轮：等首屏滚动/轮播先稳住再顺序补搜，类间留间隔，
-        // 不在主页刚出现、用户正滑动时连发 11 个搜索抢主线程与网络
-        try? await Task.sleep(for: .seconds(1.5))
-        for cat in Self.homeCategories where cat.id != "all" {
-            if Task.isCancelled { return }
-            refreshRowCacheIfNeeded()
-            guard (rowCache.counts[cat.id] ?? 0) < 4, !categorySearchAttempted.contains(cat.id) else { continue }
-            categorySearchAttempted.insert(cat.id)
-            categorySearching.insert(cat.id)
-            if let page = try? await bridge.searchGeneral(cat.title, offset: "0") {
-                categorySearchItems[cat.id] = page.items
-            }
-            categorySearching.remove(cat.id)
-            try? await Task.sleep(for: .milliseconds(400))
-        }
+        return rowCache.all
     }
 
     @ViewBuilder
     private var ncatHome: some View {
         ZStack(alignment: .top) {
-            if let id = selectedCategoryID,
-               let cat = Self.homeCategories.first(where: { $0.id == id }) {
-                categoryPage(cat)
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
-            } else {
-                LazyVStack(alignment: .leading, spacing: 20) {
-                    heroCarousel
-                    categoryIconRow
-                    categorySection(Self.homeCategories[0])
-                    ForEach(Array(Self.homeCategories.dropFirst())) { cat in
-                        categorySection(cat)
-                    }
+            LazyVStack(alignment: .leading, spacing: 16) {
+                heroCarousel
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("全部").font(.title3.weight(.bold)).foregroundStyle(fg)
+                    Text("推荐").font(.subheadline).foregroundStyle(subFg)
+                    Spacer()
                 }
-                .padding(.bottom, Self.floatingBarClearance)
-                .transition(.opacity.combined(with: .scale(scale: 0.985, anchor: .top)))
-                .task { await fillCategoriesBySearch() }
+                .padding(.horizontal, 16)
+                thumbRows
             }
-            // 下拉刷新动画：顶部胶囊转圈+淡入上滑（原生 refreshable 触发）
+            .padding(.bottom, Self.floatingBarClearance)
             if refreshing {
                 HStack(spacing: 8) {
                     ProgressView().tint(DDPalette.onMedia).controlSize(.small)
@@ -893,8 +923,8 @@ struct DDLayoutHomeView: View {
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
-        .animation(.spring(response: 0.42, dampingFraction: 0.86), value: selectedCategoryID)
         .animation(.easeOut(duration: 0.25), value: refreshing)
+        .animation(.spring(response: 0.45, dampingFraction: 0.86), value: selectedPreviewID)
         .onAppear {
             if !homeAppeared {
                 withAnimation(.spring(response: 0.55, dampingFraction: 0.85)) { homeAppeared = true }
@@ -902,8 +932,154 @@ struct DDLayoutHomeView: View {
         }
     }
 
-    private func selectCategory(_ id: String?) {
-        withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { selectedCategoryID = id }
+    /// 缩略图按行排（手机 3 列）：选中项所在行下方插入预览卡。
+    private var thumbRows: some View {
+        let columns = contentWidth > 900 ? 6 : (contentWidth > 640 ? 5 : 3)
+        let items = allThumbs
+        let rows: [[DYAweme]] = stride(from: 0, to: items.count, by: columns).map {
+            Array(items[$0..<min($0 + columns, items.count)])
+        }
+        return LazyVStack(alignment: .leading, spacing: 14) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { rowIndex, row in
+                HStack(alignment: .top, spacing: 10) {
+                    ForEach(row) { item in thumbCell(item) }
+                    if row.count < columns {
+                        ForEach(0..<(columns - row.count), id: \.self) { _ in
+                            Color.clear.frame(maxWidth: .infinity)
+                        }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .onAppear {
+                    if rowIndex >= rows.count - 2 { Task { await loadMoreCurrent() } }
+                }
+                if let selected = row.first(where: { $0.id == selectedPreviewID }) {
+                    previewCard(selected)
+                        .padding(.horizontal, 16)
+                        .id("netflix.preview")
+                        .transition(.move(edge: .top).combined(with: .opacity))
+                }
+            }
+        }
+        .accessibilityIdentifier("douyin.home.thumbs")
+    }
+
+    private func thumbCell(_ item: DYAweme) -> some View {
+        let selected = item.id == selectedPreviewID
+        return Button {
+            withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) {
+                selectedPreviewID = selected ? nil : item.id
+            }
+        } label: {
+            VStack(alignment: .leading, spacing: 5) {
+                DDLayoutCover(item: item, maxPixel: 420, aspect: 3 / 4)
+                    .clipShape(.rect(cornerRadius: 10))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 10)
+                            .stroke(selected ? Color.red : .clear, lineWidth: 2.5)
+                    }
+                    .overlay(alignment: .bottomTrailing) { DDDurationBadge(item: item).padding(5) }
+                Text(item.cardTitle)
+                    .font(.caption.weight(.medium)).foregroundStyle(fg)
+                    .lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(DDPressScaleButtonStyle())
+        .accessibilityLabel(item.cardTitle)
+        .accessibilityHint(selected ? "已选中，下方预览点开全屏" : "点选在下方生成预览")
+        .accessibilityIdentifier("douyin.home.thumb.\(item.id)")
+    }
+
+    /// 下方预览：视频静音自动播放（循环）+ 标题/作者/官方数据，
+    /// 整卡点开进全屏沉浸（带声音，按原静音设置），点开前先停预览释放解码。
+    private func previewCard(_ item: DYAweme) -> some View {
+        let playable = DDNetflixPreviewPlayer.url(for: item) != nil
+        return Button {
+            previewPlayer.stop()
+            open(item)
+        } label: {
+            HStack(alignment: .top, spacing: 12) {
+                ZStack {
+                    DDLayoutCover(item: item, maxPixel: 600, aspect: 3 / 4)
+                    if playable {
+                        DDNetflixPreviewLayer(player: previewPlayer.player) {
+                            previewPlayer.markReady(id: item.id)
+                        }
+                        .opacity(previewPlayer.ready && previewPlayer.currentID == item.id ? 1 : 0)
+                        .animation(.easeIn(duration: 0.2), value: previewPlayer.ready)
+                    }
+                }
+                .frame(width: 128, height: 171)
+                .clipShape(.rect(cornerRadius: 12))
+                .overlay(alignment: .topLeading) {
+                    if playable {
+                        Label("静音预览", systemImage: "speaker.slash.fill")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(DDPalette.onMedia)
+                            .padding(.horizontal, 7).padding(.vertical, 3)
+                            .background(Capsule().fill(.black.opacity(0.5)))
+                            .padding(6)
+                    }
+                }
+                .overlay(alignment: .center) {
+                    if !playable {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 20, weight: .bold))
+                            .foregroundStyle(DDPalette.onMedia)
+                            .frame(width: 44, height: 44)
+                            .background(Circle().fill(.black.opacity(0.45)))
+                    }
+                }
+                .overlay(alignment: .bottomTrailing) { DDDurationBadge(item: item).padding(5) }
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(item.cardTitle)
+                        .font(.headline).foregroundStyle(fg)
+                        .lineLimit(3).multilineTextAlignment(.leading)
+                    HStack(spacing: 6) {
+                        DDLayoutAvatar(url: item.author.avatar, size: 22)
+                        Text(item.author.name).font(.subheadline).foregroundStyle(subFg).lineLimit(1)
+                        if let t = item.publicationText() {
+                            Text("· \(t)").font(.footnote).foregroundStyle(subFg).lineLimit(1)
+                        }
+                    }
+                    // 官方数据符号口径（第十八轮）：只显示真实值，0 隐藏不编造
+                    HStack(spacing: 12) {
+                        if item.stats.digg > 0 {
+                            Label(DYFormat.count(item.stats.digg), systemImage: "heart.fill")
+                        }
+                        if item.stats.comment > 0 {
+                            Label(DYFormat.count(item.stats.comment), systemImage: "ellipsis.bubble.fill")
+                        }
+                        if item.stats.collect > 0 {
+                            Label(DYFormat.count(item.stats.collect), systemImage: "star.fill")
+                        }
+                        if item.stats.share > 0 {
+                            Label(DYFormat.count(item.stats.share), systemImage: "arrowshape.turn.up.right.fill")
+                        }
+                    }
+                    .font(.footnote.weight(.medium)).foregroundStyle(subFg)
+                    Text("点开全屏播放")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(DDPalette.onMedia)
+                        .padding(.horizontal, 16).frame(height: 34)
+                        .background(Capsule().fill(Color.red))
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(DDPressScaleButtonStyle())
+        .ddLiquidGlassCard(cornerRadius: 20, interactive: true)
+        .accessibilityLabel("预览静音播放中，\(item.cardTitle)，点开全屏")
+        .accessibilityIdentifier("douyin.home.preview")
+        .onAppear { syncPreviewPlayback() }
+        .onDisappear {
+            // 收起/切选/刷新换掉这条时释放；切选后新条已起播则不误停新条
+            if previewPlayer.currentID == item.id { previewPlayer.stop() }
+        }
     }
 
     private var heroCarousel: some View {
@@ -984,9 +1160,9 @@ struct DDLayoutHomeView: View {
             if heroIndex >= count { heroIndex = 0; heroScrollID = 0 }
         }
         // 自动轮播：停留 4 秒翻下一张；手动滑动会改 heroIndex 重置计时；
-        // 分类页/切 tab 时不翻。只动 transform，不重拉数据。
-        .task(id: "\(heroIndex)-\(mainTab)-\(selectedCategoryID ?? "")-\(picks.count)") {
-            guard picks.count > 1, mainTab == .home, selectedCategoryID == nil else { return }
+        // 切 tab 时不翻。只动 transform，不重拉数据。
+        .task(id: "\(heroIndex)-\(mainTab)-\(picks.count)") {
+            guard picks.count > 1, mainTab == .home else { return }
             try? await Task.sleep(for: .seconds(4))
             guard !Task.isCancelled else { return }
             withAnimation(.spring(response: 0.55, dampingFraction: 0.88)) {
@@ -996,135 +1172,14 @@ struct DDLayoutHomeView: View {
         .accessibilityIdentifier("douyin.home.hero")
     }
 
-    private var categoryIconRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 18) {
-                ForEach(Array(Self.homeCategories.enumerated()), id: \.element.id) { index, cat in
-                    Button {
-                        selectCategory(cat.id == "all" ? nil : cat.id)
-                    } label: {
-                        VStack(spacing: 7) {
-                            Image(systemName: cat.symbol)
-                                .font(.system(size: 21, weight: .semibold))
-                                .foregroundStyle(DDPalette.onMedia)
-                                .frame(width: 50, height: 50)
-                                .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(Color.red))
-                            Text(cat.title).font(.footnote.weight(.medium)).foregroundStyle(fg)
-                        }
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(DDPressScaleButtonStyle())
-                    .opacity(homeAppeared ? 1 : 0)
-                    .offset(y: homeAppeared ? 0 : 18)
-                    .animation(.spring(response: 0.5, dampingFraction: 0.82)
-                        .delay(Double(min(index, 8)) * 0.045), value: homeAppeared)
-                    .accessibilityLabel("分类\(cat.title)")
-                    .accessibilityIdentifier("douyin.home.category.\(cat.id)")
-                }
-            }
-            .padding(.horizontal, 16)
-            .scrollTargetLayout()
-        }
-        .scrollTargetBehavior(.viewAligned)
-    }
 
-    @ViewBuilder
-    private func categorySection(_ cat: DDHomeCategory) -> some View {
-        // 第二十轮全局去重后行可短不可重；空行整段不显示，不留空标题
-        if rowItems(cat).isEmpty {
-            EmptyView()
-        } else {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(cat.title).font(.title3.weight(.bold)).foregroundStyle(fg)
-                Spacer()
-                if cat.id != "all" {
-                    Button("更多") { selectCategory(cat.id) }
-                        .font(.subheadline).foregroundStyle(subFg)
-                        .accessibilityLabel("\(cat.title)更多")
-                }
-            }
-            .padding(.horizontal, 16)
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 12) {
-                    ForEach(rowItems(cat)) { item in
-                        posterCard(item, width: 128)
-                    }
-                }
-                .padding(.horizontal, 16)
-                .scrollTargetLayout()
-            }
-            .scrollTargetBehavior(.viewAligned)
-        }
-        .accessibilityIdentifier("douyin.home.section.\(cat.id)")
-        }
-    }
-
-    private func posterCard(_ item: DYAweme, width: CGFloat) -> some View {
-        Button { open(item) } label: {
-            VStack(alignment: .leading, spacing: 7) {
-                DDLayoutCover(item: item, maxPixel: 420, aspect: 3 / 4)
-                    .clipShape(.rect(cornerRadius: 10))
-                    .overlay(alignment: .bottomTrailing) { DDDurationBadge(item: item).padding(6) }
-                Text(item.cardTitle)
-                    .font(.subheadline.weight(.medium)).foregroundStyle(fg)
-                    .lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
-                Text(item.author.name)
-                    .font(.caption).foregroundStyle(subFg).lineLimit(1)
-                Text(item.live != nil ? "进入直播" : "播放")
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(DDPalette.onMedia)
-                    .frame(maxWidth: .infinity).frame(height: 34)
-                    .background(Capsule().fill(Color.red))
-            }
-            .frame(width: width)
-            .contentShape(.rect)
-        }
-        .buttonStyle(DDPressScaleButtonStyle())
-        .accessibilityLabel(item.cardTitle)
-    }
-
-    private func categoryPage(_ cat: DDHomeCategory) -> some View {
-        let items = rowItems(cat)
-        let columns = contentWidth > 900 ? 5 : (contentWidth > 640 ? 4 : 3)
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 10) {
-                Button { selectCategory(nil) } label: {
-                    Image(systemName: "chevron.backward")
-                        .font(.system(size: 16, weight: .semibold)).foregroundStyle(fg)
-                        .frame(width: 38, height: 38)
-                        .background(Circle().fill(fg.opacity(0.08)))
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("返回全部")
-                Text(cat.title).font(.title3.weight(.bold)).foregroundStyle(fg)
-                if categorySearching.contains(cat.id) {
-                    ProgressView().tint(fg)
-                }
-                Spacer()
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 56)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: columns),
-                      alignment: .leading, spacing: 18) {
-                ForEach(items) { item in
-                    posterCard(item, width: (contentWidth - 32 - CGFloat(columns - 1) * 12) / CGFloat(columns))
-                }
-            }
-            .padding(.horizontal, 16)
-        }
-        .padding(.bottom, Self.floatingBarClearance)
-        .task { await fillCategoriesBySearch() }
-        .accessibilityIdentifier("douyin.home.categoryPage.\(cat.id)")
-    }
-
-    // MARK: 底栏（Telegram 式悬浮功能区：液态玻璃胶囊五项居中 + 右侧独立圆形搜索钮）
+    // MARK: 底栏（Telegram 式悬浮功能区：液态玻璃胶囊四项居中 + 右侧独立圆形搜索钮）
 
     private var bottomBar: some View {
         // 第十四轮追加：胶囊默认隐藏（底部边缘上滑唤出），搜索圆钮一直保留。
-        // 第十八轮修正（Kai：别瞎改，设置加到悬浮胶囊、放在我的后面，胶囊居中）：
-        // 胶囊五项 首页/消息/发现/我的/设置，水平居中；搜索圆钮不再占胶囊一行，
-        // 胶囊出现时浮到胶囊上方右侧（不压住「设置」），隐藏时回右下，短按拖动不变。
+        // 第二十一轮追加（洋洋：去掉胶囊设置按钮）：胶囊四项 首页/消息/发现/我的
+        // 水平居中；设置走「我的」页右上齿轮。搜索圆钮不占胶囊一行，
+        // 胶囊出现时浮到胶囊上方右侧，隐藏时回右下，短按拖动不变。
         let barShown = DYBottomBarReveal.shared.shown
         return ZStack(alignment: .bottom) {
             HStack(spacing: 0) {
@@ -1147,13 +1202,9 @@ struct DDLayoutHomeView: View {
                           selected: mainTab == .mine, index: 3) {
                     DYBottomBarReveal.shared.hide(); selectMainTab(.mine)
                 }
-                bottomTab("设置", symbol: "gearshape", selected: false, index: 4) {
-                    DYBottomBarReveal.shared.hide(); showSettings = true
-                }
-                .accessibilityIdentifier("douyin.bottomBar.settings")
             }
             .padding(.horizontal, 4)
-            .frame(maxWidth: 340)
+            .frame(maxWidth: 288)
             .frame(height: 62)
             .ddLiquidGlassCapsule()
             .modifier(DYBottomBarCapsuleReveal(shown: barShown))
@@ -1170,12 +1221,9 @@ struct DDLayoutHomeView: View {
                     .modifier(DYDraggableSearchButton(storageKey: DYFloatingSearch.homeKey, diameter: 62, onTap: {
                         DYBottomBarReveal.shared.hide()
                         DYSearchSession.transition { searchSession = DYSearchSession() }
-                    }, onLongPress: {
-                        DYBottomBarReveal.shared.hide()
-                        showCategoryMenu = true
                     }))
                     .accessibilityAddTraits(.isButton)
-                    .accessibilityHint("轻点搜索，长按分类菜单，短按拖动移动")
+                    .accessibilityHint("轻点搜索，短按拖动移动")
                     .accessibilityAction {
                         DYBottomBarReveal.shared.hide()
                         DYSearchSession.transition { searchSession = DYSearchSession() }
@@ -1192,16 +1240,6 @@ struct DDLayoutHomeView: View {
         .animation(.easeOut(duration: 0.22), value: mainTab)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("douyin.bottomBar")
-        // 第十九轮：搜索圆钮长按 = 分类二级菜单，点分类进该分类页
-        .confirmationDialog("分类", isPresented: $showCategoryMenu, titleVisibility: .visible) {
-            ForEach(Self.homeCategories) { cat in
-                Button(cat.title) {
-                    if mainTab != .home { selectMainTab(.home) }
-                    selectCategory(cat.id == "all" ? nil : cat.id)
-                }
-            }
-            Button("取消", role: .cancel) {}
-        }
     }
 
     /// 消息红点与沉浸页同口径：互动通知未读 + 私信会话未读（免打扰不进）
@@ -1308,12 +1346,11 @@ private extension DYAweme {
     }
 }
 
-/// 第十七轮分类行计算缓存盒（引用类型，写入不触发 SwiftUI 更新）
+/// 每日推荐/全部计算缓存盒（引用类型，写入不触发 SwiftUI 更新）
 private final class DDHomeRowCache {
     var signature = ""
     var daily: [DYAweme] = []
-    var rows: [String: [DYAweme]] = [:]
-    var counts: [String: Int] = [:]
+    var all: [DYAweme] = []
 }
 
 private struct DDLayoutCover: View {

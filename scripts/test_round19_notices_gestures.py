@@ -43,11 +43,11 @@ assert 'guard !dragging, !longPressed, Date() > suppressTapUntil' in dock
 assert dock.count('suppressTapUntil = Date().addingTimeInterval(0.35)') >= 2
 
 # 3) 逐界面：轻点任何界面=搜索，长按=本界面二级菜单
-# 卡片主页：轻点搜索 / 长按分类菜单
+# 卡片主页：轻点搜索（长按分类菜单第二十一轮随分类删除）
 assert 'searchSession = DYSearchSession()' in home
-assert 'onLongPress: {' in home and 'showCategoryMenu = true' in home
-assert 'confirmationDialog("分类"' in home
-assert 'selectCategory(cat.id == "all" ? nil : cat.id)' in home
+# 第二十一轮追加：分类全删，主页搜索圆钮长按分类菜单随之删除
+assert 'showCategoryMenu' not in home
+assert 'confirmationDialog("分类"' not in home
 # 经典底栏：轻点搜索 / 长按频道菜单
 assert 'onSearchLongPress' in dock
 assert 'onSearchLongPress: { showChannelMenu = true }' in feed

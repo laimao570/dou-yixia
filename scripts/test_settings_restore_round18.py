@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""第十八轮：原本的设置恢复可见（胶囊设置项居中 + 全部分区立即出现 + 外观默认跟随系统）。"""
+"""第十八轮设置恢复 + 第二十一轮追加：胶囊去设置四项居中，右上齿轮进设置。"""
 import pathlib, sys
 root = pathlib.Path(__file__).resolve().parent.parent
 settings = (root/"DouDuo/DYSettingsScreen.swift").read_text()
@@ -19,12 +19,10 @@ chk("界面模式开关语义保留", "layoutSwitchEnabled" in settings and "固
 chk("无延迟分区", "deferredReady" not in settings)
 chk("我的整行入口已撤", "douyin.mine.settings.row" not in extras and "外观、界面模式、清晰度、播放、弹幕…" not in extras)
 for name, src, fn in [("卡片主页", home, "bottomTab"), ("经典底栏", dock, "item")]:
-    titles = [src.index(f'{fn}("{t}"') for t in ["首页","消息","发现","我的","设置"]]
-    chk(f"{name}胶囊顺序 首页/消息/发现/我的/设置", titles == sorted(titles))
-    chk(f"{name}胶囊居中 maxWidth340", "frame(maxWidth: 340)" in src and "ZStack(alignment: .bottom)" in src)
-    chk(f"{name}胶囊设置标识", "douyin.bottomBar.settings" in src)
-chk("卡片主页点设置开原设置页", "showSettings = true" in home and ".sheet(isPresented: $showSettings) { DYSettingsScreen() }" in home)
-chk("经典底栏设置回调接通", "onSettings()" in dock and "onSettings: { showSettings = true }" in feed)
+    titles = [src.index(f'{fn}("{t}"') for t in ["首页","消息","发现","我的"]]
+    chk(f"{name}胶囊顺序 首页/消息/发现/我的", titles == sorted(titles))
+    chk(f"{name}胶囊四项居中 maxWidth288", "frame(maxWidth: 288)" in src and "ZStack(alignment: .bottom)" in src)
+    chk(f"{name}胶囊无设置项", "douyin.bottomBar.settings" not in src)
 chk("右上角齿轮保留", "douyin.mine.settings\"" in extras)
 for f in ["DouDuo/DYSettingsScreen.swift","DouDuo/DouDuoApp.swift","DouDuo/DDAppearanceProbe.swift"]:
     chk(f"{f} 外观默认跟随系统", "DDAppearance.system.rawValue" in (root/f).read_text())

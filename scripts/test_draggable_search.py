@@ -33,7 +33,7 @@ assert '(expandsLeft ? 1 : -1)' in dock and '(expandsUp ? 1 : -1)' in dock  # �
 assert 'douyin.messages.search.toggle' in msgs
 # 扇形五项不互相遮挡：半径 156、180°~90° 每 22.5°，相邻圆心距 > 54pt 直径
 import math
-assert 'radius: 156' in msgs and 'DYFanItemModifier' in msgs
+assert 'radius: 174' in msgs and 'DYFanItemModifier' in msgs
 for a in ['angle: 180', 'angle: 157.5', 'angle: 135', 'angle: 112.5', 'angle: 90']:
     assert a in msgs, a
 assert 2 * 156 * math.sin(math.radians(22.5 / 2)) > 54 + 6  # 留角标间隙

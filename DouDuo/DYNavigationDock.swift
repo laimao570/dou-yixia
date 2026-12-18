@@ -126,7 +126,7 @@ final class DYClassicBarState {
 /// 视频信息/进度条与消息/我的内容都按这个高度上移避让。
 let DYClassicBottomBarHeight: CGFloat = 100
 
-/// 第十四轮追加：下方功能栏（底栏胶囊 首页/消息/发现/我的/设置）默认不展示，
+/// 第十四轮追加：下方功能栏（底栏胶囊 首页/消息/发现/我的）默认不展示，
 /// 从屏幕下方边缘上滑出现（弹簧上浮 + 淡入，图标依次浮现）；出现后几秒无操作
 /// 自动下滑隐藏，下滑手势也可隐藏；切页/点选后隐藏。搜索圆钮不参与隐藏、一直保留；
 /// 聊天页原本整栏隐藏不变（边缘手势条随整栏一起不挂，不会把胶囊唤到输入框上）。
@@ -681,9 +681,9 @@ struct DYClassicBottomBar<More: View>: View {
                 .frame(maxWidth: .infinity)
             } else {
                 // 第十二轮：与卡片主页同一悬浮功能区——液态玻璃胶囊 + 右侧搜索圆钮。
-                // 第十八轮修正（Kai：设置加到悬浮胶囊、放在我的后面，胶囊居中）：
-                // 胶囊五项 首页/消息/发现/我的/设置 水平居中；搜索圆钮不占胶囊一行，
-                // 胶囊出现时浮到胶囊上方右侧（不压住「设置」），隐藏时回右下。
+                // 第二十一轮追加（洋洋：去掉胶囊设置按钮）：胶囊四项
+                // 首页/消息/发现/我的 水平居中；设置走「我的」页右上齿轮。
+                // 搜索圆钮不占胶囊一行，胶囊出现时浮到上方右侧，隐藏时回右下。
                 // 原经典底栏「更多」菜单改长按胶囊打开，功能不丢。
                 ZStack(alignment: .bottom) {
                     HStack(spacing: 0) {
@@ -703,13 +703,9 @@ struct DYClassicBottomBar<More: View>: View {
                              selected: tab == .mine, index: 3) {
                             DYBottomBarReveal.shared.hide(); onSelect(.mine)
                         }
-                        item("设置", symbol: "gearshape", selected: false, index: 4) {
-                            DYBottomBarReveal.shared.hide(); onSettings()
-                        }
-                        .accessibilityIdentifier("douyin.bottomBar.settings")
                     }
                     .padding(.horizontal, 4)
-                    .frame(maxWidth: 340)
+                    .frame(maxWidth: 288)
                     .frame(height: 62)
                     .ddLiquidGlassCapsule()
                     .modifier(DYBottomBarCapsuleReveal(shown: barShown))

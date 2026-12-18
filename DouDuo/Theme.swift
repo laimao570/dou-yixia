@@ -36,8 +36,14 @@ enum DDPalette {
     /// 强调红（全 App 唯一强调色）
     static let accent = Color(red: 1.0, green: 0.17, blue: 0.33)
     static let accentSoft = accent.opacity(0.12)
-    /// 玻璃/胶囊 tint：跟随浅深，底栏/搜索钮/弹窗共用
-    static let glassTint = dyn(rgb(1, 1, 1, 0.72), rgb(0.078, 0.102, 0.212, 0.72))
+    /// 玻璃/胶囊 tint：跟随浅深，底栏/搜索钮/弹窗共用。
+    /// 第二十一轮追加（洋洋图一口径）：清透独立玻璃——tint 大幅降不透明度，
+    /// 不再糊成一团；细描边+顶部高光勾出独立胶囊/圆钮轮廓，图标文字清晰。
+    static let glassTint = dyn(rgb(1, 1, 1, 0.30), rgb(0.078, 0.102, 0.212, 0.38))
+    /// 玻璃细描边（图一：浅灰细边 / 深色白细边）
+    static let glassStroke = dyn(rgb(0, 0, 0, 0.14), rgb(1, 1, 1, 0.28))
+    /// 玻璃顶部高光
+    static let glassHighlight = dyn(rgb(1, 1, 1, 0.85), rgb(1, 1, 1, 0.45))
     /// 压在视频/封面/红底上的字与图标
     static let onMedia = Color.white
     static let onAccent = Color.white
@@ -58,7 +64,8 @@ enum DDPalette {
 ///   保持实色卡片底，滚动时零实时采样。
 /// - 玻璃层数量受控：任一屏常驻玻璃面 ≤4（模式钮+胶囊+搜索钮+顶栏钮），
 ///   扇形外圈只在展开时才是真玻璃（收起切 identity 不采样，见 ddLiquidGlassFan），
-///   展开的几颗小圆钮用 GlassEffectContainer 合并采样/形变，不逐颗堆模糊。
+///   第二十一轮追加：扇形去掉 GlassEffectContainer 融合（洋洋：糊成一团），
+///   每颗独立清透玻璃+细描边高光、拉开间距；收起仍切 identity 不采样保流畅。
 /// - 盖在播放中视频上的常驻控件（沉浸内圈搜索钮收起态、右侧操作列）保持静态
 ///   半透明材质（第五轮实测：真玻璃盖视频每帧重采样，下滑切条拖帧），展开态才转真玻璃。
 /// - 发热（serious/critical）或低电量模式时自动降级静态材质（elevated 实色底），
@@ -88,6 +95,11 @@ extension View {
         return self
             .background { if !on { shape.fill(DDPalette.elevated.opacity(0.94)) } }
             .glassEffect(glass, in: shape)
+            .overlay {
+                shape.stroke(LinearGradient(colors: [DDPalette.glassHighlight, DDPalette.glassStroke],
+                                            startPoint: .top, endPoint: .bottom),
+                             lineWidth: 0.7)
+            }
     }
 
     /// 圆钮玻璃（模式按钮/搜索圆钮/顶栏返回钮）。
@@ -116,6 +128,11 @@ extension View {
             }
             .glassEffect(on ? .regular.tint(DDPalette.glassTint).interactive() : .identity,
                          in: .circle)
+            .overlay {
+                Circle().stroke(LinearGradient(colors: [DDPalette.glassHighlight, DDPalette.glassStroke],
+                                               startPoint: .top, endPoint: .bottom),
+                                lineWidth: 0.7)
+            }
     }
 }
 
