@@ -9,6 +9,37 @@ struct DYConversationCell: View, Equatable {
             && lhs.relation == rhs.relation && lhs.followsMe == rhs.followsMe
     }
     let row: DYConversationRow
+    /// 预览/角标文案在 init 预计算（去空白、数字缩写），body 只排版不做字符串处理，滚动不卡
+    /// Telegram 三行结构：群聊预览「发送者: 内容」拆成发送者行 + 内容行；
+    /// 单聊（或无冒号）只有内容一行。init 预拆，body 不做字符串处理。
+    let senderLine: String?
+    let contentLine: String
+    let badgeText: String
+    init(row: DYConversationRow, compact: Bool = false, relation: DYRelationLabel? = nil, followsMe: Bool = false) {
+        self.row = row
+        self.compact = compact
+        self.relation = relation
+        self.followsMe = followsMe
+        let preview = row.preview.trimmingCharacters(in: .whitespacesAndNewlines)
+        // 只拆群聊（kind==2）或类型未知但冒号前很短的预览，避免单聊内容里的冒号被误拆
+        if let sep = preview.range(of: ": ") ?? preview.range(of: "："),
+           row.kind == 2 || (row.kind == nil && preview.distance(from: preview.startIndex, to: sep.lowerBound) <= 16) {
+            let sender = String(preview[..<sep.lowerBound]).trimmingCharacters(in: .whitespaces)
+            let content = String(preview[sep.upperBound...]).trimmingCharacters(in: .whitespaces)
+            self.senderLine = sender.isEmpty ? nil : sender
+            self.contentLine = content.isEmpty ? preview : content
+        } else {
+            self.senderLine = nil
+            self.contentLine = preview
+        }
+        self.badgeText = Self.abbreviateBadge(row.badge)
+    }
+    /// Telegram 式未读缩写：999 以内原样，千以上 3.3K；"99+" 等非纯数字保持原口径
+    static func abbreviateBadge(_ badge: String) -> String {
+        guard let n = Int(badge), n > 999 else { return badge }
+        let k = Double(n) / 1000
+        return k.truncatingRemainder(dividingBy: 1) == 0 ? "\(Int(k))K" : String(format: "%.1fK", k)
+    }
     var compact = false
     /// 对方和我的关注关系（关注了你 / 相互关注），名字后面一枚小标签
     var relation: DYRelationLabel? = nil
@@ -31,46 +62,55 @@ struct DYConversationCell: View, Equatable {
                 .frame(maxWidth: .infinity)
                 .overlay(alignment: .topTrailing) { badge }
             } else {
-                HStack(spacing: 12) {
+                // Telegram 式三行排列：64pt 大圆头像；
+                // 第一行粗体群名+免打扰图标、右侧时间；
+                // 第二行发送者名（深色，群聊才有）；第三行内容灰色单行截断，
+                // 未读胶囊右下与第三行同高。单聊无发送者行，共两行。
+                HStack(alignment: .top, spacing: 12) {
                     avatar
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(spacing: 6) {
-                            Text(row.name).font(.body.weight(.semibold)).lineLimit(1)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 5) {
+                            Text(row.name).font(.system(size: 17, weight: .semibold)).lineLimit(1)
                             if row.muted == true { mutedIcon }
                             if let relation { DYRelationTag(label: relation) }
                             if let streak = row.streak { DYStreakBadge(streak: streak) }
+                            Spacer(minLength: 8)
+                            Text(row.time).font(.system(size: 15)).foregroundStyle(.secondary).lineLimit(1)
                         }
-                        Text(row.preview).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
-                    VStack(alignment: .trailing, spacing: 8) {
-                        Text(row.time).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                        badge
+                        if let senderLine {
+                            Text(senderLine).font(.system(size: 16)).foregroundStyle(.primary).lineLimit(1)
+                        }
+                        HStack(alignment: .center, spacing: 8) {
+                            Text(contentLine).font(.system(size: 16)).foregroundStyle(.secondary)
+                                .lineLimit(1).truncationMode(.tail)
+                            Spacer(minLength: 0)
+                            badge
+                        }
                     }
                 }
             }
         }
         .foregroundStyle(.primary)
         .padding(.horizontal, compact ? 8 : 16)
-        .padding(.vertical, 12)
-        .frame(maxWidth: .infinity, minHeight: 76)
+        .padding(.vertical, compact ? 12 : 10)
+        .frame(maxWidth: .infinity, minHeight: compact ? 76 : 88)
         .overlay(alignment: .bottom) {
             Rectangle().fill(.separator).frame(height: 0.5)
-                .padding(.leading, compact ? 8 : 76).padding(.trailing, compact ? 8 : 16)
+                .padding(.leading, compact ? 8 : 92).padding(.trailing, compact ? 8 : 16)
         }
         .contentShape(.rect)
     }
 
     private var avatar: some View {
-        // 头像只显示 48pt：按 144px 下采样解码（@3x 足够清晰），
+        // 头像显示 64pt（紧凑 48pt，Telegram 同款大头像）：按 192px 下采样解码（@3x 足够清晰），
         // 不再把几百像素的原图整张解进内存，列表滑动时解码和内存都轻很多
-        CachedAsyncImage(url: row.avatar.flatMap(URL.init(string:)), thumbnailMaxPixel: 144) { image in
+        CachedAsyncImage(url: row.avatar.flatMap(URL.init(string:)), thumbnailMaxPixel: 192) { image in
             image.resizable().scaledToFill()
         } placeholder: {
             Image(systemName: "person.crop.circle.fill").resizable().scaledToFit()
                 .foregroundStyle(.secondary)
         }
-        .frame(width: 48, height: 48).clipShape(.circle)
+        .frame(width: compact ? 48 : 64, height: compact ? 48 : 64).clipShape(.circle)
         .overlay(alignment: .bottomTrailing) {
             if followsMe { DYFollowingHeart().offset(x: 3, y: 3) }
         }
@@ -80,7 +120,7 @@ struct DYConversationCell: View, Equatable {
     /// 免打扰标记：名字旁一枚灰色 bell.slash，一眼能看出这个会话开了免打扰
     private var mutedIcon: some View {
         Image(systemName: "bell.slash.fill")
-            .font(.system(size: 10))
+            .font(.system(size: 13))
             .foregroundStyle(.secondary)
             .accessibilityLabel("消息免打扰")
     }
@@ -88,10 +128,10 @@ struct DYConversationCell: View, Equatable {
     @ContentBuilder private var badge: some View {
         if !row.badge.isEmpty {
             // 免打扰会话（含群）：未读数只用灰色角标，不用红色——开了免打扰就是不想被红点提醒，
-            // 也不计入「信息」入口红点（见 unreadTotal / conversationUnread，同抖音官方）。
+            // 也不计入「消息」入口红点（见 unreadTotal / conversationUnread，同抖音官方）。
             // 非免打扰保持红色数字角标，有新消息一眼能看到。
-            Text(row.badge).font(.caption2.weight(.bold)).foregroundStyle(.white)
-                .padding(.horizontal, 6).padding(.vertical, 2)
+            Text(badgeText).font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(.white)
+                .padding(.horizontal, 7).padding(.vertical, 2.5)
                 .background(row.muted == true ? Color.secondary.opacity(0.55) : Color.red, in: .capsule)
                 .accessibilityLabel(row.muted == true ? "免打扰，\(row.badge) 条未读" : "\(row.badge) 条未读")
         }

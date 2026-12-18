@@ -114,7 +114,7 @@ class MenuPolicyTests(unittest.TestCase):
         tabs = block(FEED, "enum DYTab:")
         for title in ("关注", "推荐", "直播"):
             self.assertIn('"' + title + '"', tabs)
-        self.assertIn('Text("信息")', top)
+        self.assertIn('Text("消息")', top)
         self.assertIn("showMessages = true", top)
         self.assertNotIn("myUser?.name", top)
         self.assertNotIn("showName", top)

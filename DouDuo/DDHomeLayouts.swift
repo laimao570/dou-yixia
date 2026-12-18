@@ -112,6 +112,10 @@ struct DDLayoutHomeView: View {
     @State private var lastLoadMoreAt = Date.distantPast
     @State private var stalledChannels: Set<DDHomeChannel> = []
     @State private var contentWidth: CGFloat = 390
+    /// 右上角本人头像（与沉浸页顶栏同源 selfProfile）；未登录为 nil 显示占位
+    @State private var myUser: DYUser?
+    /// 右下小胶囊「回顶部」触发令牌（content 内 ScrollViewReader 响应）
+    @State private var scrollTopToken = 0
 
     private var bg: Color { Color(uiColor: .systemBackground) }
     private var fg: Color { .primary }
@@ -142,8 +146,11 @@ struct DDLayoutHomeView: View {
         }
     }
 
+    /// Telegram 式悬浮底栏占高：胶囊 62 + 离底 22，内容底部留白按这个算
+    static let floatingBarClearance: CGFloat = 100
+
     var body: some View {
-        VStack(spacing: 0) {
+        ZStack(alignment: .bottom) {
             ZStack {
                 VStack(spacing: 0) {
                     topBar
@@ -152,10 +159,16 @@ struct DDLayoutHomeView: View {
                 .opacity(mainTab == .home ? 1 : 0)
                 .allowsHitTesting(mainTab == .home)
                 .accessibilityHidden(mainTab != .home)
+                if mainTab == .home {
+                    homeCapsule
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                        .padding(.trailing, 12).padding(.bottom, Self.floatingBarClearance + 8) // 上移避开悬浮底栏
+                }
                 if visitedTabs.contains(.messages) {
                     DYMessagesScreen(bridge: bridge,
                                      onMine: { selectMainTab(.mine) },
-                                     onWeb: { u in web = DYWebTarget(url: u) })
+                                     onWeb: { u in web = DYWebTarget(url: u) },
+                                     bottomContentInset: Self.floatingBarClearance)
                         .opacity(mainTab == .messages ? 1 : 0)
                         .allowsHitTesting(mainTab == .messages)
                         .accessibilityHidden(mainTab != .messages)
@@ -165,6 +178,7 @@ struct DDLayoutHomeView: View {
                                  onLogin: { Task { await feed.loadMore(bridge) } },
                                  onAuthor: { authorTarget = $0.author },
                                  onMessages: { selectMainTab(.messages) })
+                        .padding(.bottom, Self.floatingBarClearance - 22)
                         .environment(\.dyMineVisible, mainTab == .mine)
                         .opacity(mainTab == .mine ? 1 : 0)
                         .allowsHitTesting(mainTab == .mine)
@@ -172,7 +186,11 @@ struct DDLayoutHomeView: View {
                 }
             }
             bottomBar
+                .padding(.horizontal, 14)
+                .padding(.bottom, 22)
         }
+        // 内容铺到屏幕底边，悬浮玻璃栏盖在内容上（Telegram 同款）；顶部安全区不动
+        .ignoresSafeArea(.container, edges: .bottom)
         .onChange(of: mainTab) { old, selected in
             if selected != .home { DDPlayback.shared.pauseAll(reason: .cover) }
             else if old != .home { DDPlayback.shared.releaseCover() }
@@ -189,6 +207,7 @@ struct DDLayoutHomeView: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
         .task {
+            if myUser == nil { Task { myUser = try? await bridge.selfProfile() } }
             if feed.items.isEmpty {
                 _ = feed.restoreForLaunch()
             }
@@ -323,21 +342,20 @@ struct DDLayoutHomeView: View {
         onImmersive(channel.rawValue, item.id)
     }
 
-    // MARK: 顶栏（抖音式：关注 / 推荐 / 直播居中，左设置、右搜索）
+    // MARK: 顶栏（第十一轮：与抖音沉浸参照图一致——关注/推荐/直播/信息一排 + 右上角本人头像；
+    // 左上设置齿轮与右上搜索图标去掉，搜索/设置移入右下小胶囊）
 
     private var topBar: some View {
         ZStack {
-            HStack(spacing: 26) {
+            HStack(spacing: 22) {
                 ForEach(DDHomeChannel.allCases, id: \.self) { c in
                     channelTab(c)
                 }
+                infoTab
             }
             HStack(spacing: 0) {
-                topButton("gearshape", label: "设置") { showSettings = true }
                 Spacer()
-                topButton("magnifyingglass", label: "搜索") {
-                    DYSearchSession.transition { searchSession = DYSearchSession() }
-                }
+                mineAvatarButton
             }
         }
         .padding(.horizontal, 12)
@@ -347,6 +365,66 @@ struct DDLayoutHomeView: View {
         .overlay(alignment: .bottom) {
             Rectangle().fill(fg.opacity(0.08)).frame(height: 0.5)
         }
+    }
+
+    /// 「消息」：与沉浸页同款文字入口，点进消息页；红点口径与底栏消息一致（免打扰不进）
+    private var infoTab: some View {
+        Button { selectMainTab(.messages) } label: {
+            VStack(spacing: 4) {
+                Text("消息").font(.body).foregroundStyle(subFg)
+                Capsule().fill(.clear).frame(width: 18, height: 3)
+            }
+            .frame(minWidth: 44)
+            .contentShape(.rect)
+            .overlay(alignment: .topTrailing) {
+                if messageBadge > 0 {
+                    Circle().fill(.red).frame(width: 7, height: 7)
+                        .offset(x: -2, y: 2).allowsHitTesting(false)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("消息")
+        .accessibilityIdentifier("douyin.messages.top")
+    }
+
+    /// 右上角本人头像 = 个人主页入口（未登录占位头像，点进我的页登录）
+    private var mineAvatarButton: some View {
+        Button { selectMainTab(.mine) } label: {
+            CachedAsyncImage(url: myUser?.avatar.flatMap(URL.init(string:))) { img in
+                img.resizable().scaledToFill()
+            } placeholder: {
+                Image(systemName: "person.crop.circle")
+                    .font(.system(size: 26)).foregroundStyle(subFg)
+            }
+            .frame(width: 30, height: 30)
+            .clipShape(Circle())
+            .overlay(Circle().strokeBorder(fg.opacity(0.15), lineWidth: 0.5))
+            .frame(width: 44, height: 44)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("我的")
+        .accessibilityIdentifier("douyin.mine.top")
+    }
+
+    // MARK: 右下小胶囊功能区（与沉浸页 DYRailCapsule 同样式同尺寸，悬浮不占布局、滚动不重建）
+
+    private var homeCapsule: some View {
+        // 搜索已移到悬浮底栏右侧独立圆钮，这里不重复放
+        DYRailCapsule(slots: [
+            DYRailSlot(id: "home.capsule.refresh", icon: "arrow.clockwise", tint: .white, label: "刷新") {
+                scrollTopToken += 1
+                Task { await refresh() }
+            },
+            DYRailSlot(id: "home.capsule.top", icon: "arrow.up.to.line", tint: .white, label: "回顶部") {
+                scrollTopToken += 1
+            },
+            DYRailSlot(id: "home.capsule.settings", icon: "gearshape", tint: .white, label: "设置") {
+                showSettings = true
+            },
+        ])
+        .themeShadow(.mediaLabel)
     }
 
     private func channelTab(_ c: DDHomeChannel) -> some View {
@@ -363,15 +441,6 @@ struct DDLayoutHomeView: View {
         .buttonStyle(.plain)
         .accessibilityLabel(c.title)
         .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    private func topButton(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 19, weight: .medium)).foregroundStyle(fg)
-                .frame(width: 36, height: 36).contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(label)
     }
 
     // MARK: 内容
@@ -402,6 +471,11 @@ struct DDLayoutHomeView: View {
                 .refreshable { await refresh() }
                 .onChange(of: lastPlayedID) { _, id in
                     if let id { withAnimation { proxy.scrollTo(id, anchor: .center) } }
+                }
+                .onChange(of: scrollTopToken) { _, _ in
+                    if let first = displayItems.first {
+                        withAnimation { proxy.scrollTo(first.id, anchor: .top) }
+                    }
                 }
             }
         }
@@ -460,7 +534,7 @@ struct DDLayoutHomeView: View {
         }
         .padding(.horizontal, 16)
         .padding(.top, 4)
-        .padding(.bottom, 16)
+        .padding(.bottom, Self.floatingBarClearance)
         .frame(maxWidth: 760)
         .frame(maxWidth: .infinity)
     }
@@ -478,32 +552,54 @@ struct DDLayoutHomeView: View {
         }
         .padding(.horizontal, 14)
         .padding(.top, 4)
-        .padding(.bottom, 16)
+        .padding(.bottom, Self.floatingBarClearance)
     }
 
-    // MARK: 底栏（抖音经典五项：首页 / 朋友 / ＋ / 消息 / 我的）
+    // MARK: 底栏（Telegram 式悬浮功能区：液态玻璃胶囊五项 + 右侧独立圆形搜索钮）
 
     private var bottomBar: some View {
-        HStack(spacing: 0) {
-            bottomTab("首页", symbol: mainTab == .home && channel == .recommend ? "house.fill" : "house",
-                      selected: mainTab == .home && channel == .recommend) {
-                if mainTab != .home { selectMainTab(.home) } else { selectChannel(.recommend) }
+        HStack(spacing: 10) {
+            HStack(spacing: 0) {
+                bottomTab("首页", symbol: mainTab == .home && channel == .recommend ? "house.fill" : "house",
+                          selected: mainTab == .home && channel == .recommend) {
+                    if mainTab != .home { selectMainTab(.home) } else { selectChannel(.recommend) }
+                }
+                bottomTab("朋友", symbol: mainTab == .home && channel == .follow ? "person.2.fill" : "person.2",
+                          selected: mainTab == .home && channel == .follow) {
+                    selectMainTab(.home); selectChannel(.follow)
+                }
+                publishButton
+                bottomTab("消息", symbol: mainTab == .messages ? "message.fill" : "message",
+                          selected: mainTab == .messages, badge: messageBadge) { selectMainTab(.messages) }
+                bottomTab("我的", symbol: mainTab == .mine ? "person.crop.circle.fill" : "person.crop.circle",
+                          selected: mainTab == .mine) { selectMainTab(.mine) }
             }
-            bottomTab("朋友", symbol: mainTab == .home && channel == .follow ? "person.2.fill" : "person.2",
-                      selected: mainTab == .home && channel == .follow) {
-                selectMainTab(.home); selectChannel(.follow)
+            .padding(.horizontal, 4)
+            .frame(height: 62)
+            .glassEffect(.regular.interactive(), in: .capsule)
+            // 消息页有自己的悬浮功能区搜索圆钮，这里不重复放
+            if mainTab != .messages {
+                Button {
+                    DYSearchSession.transition { searchSession = DYSearchSession() }
+                } label: {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(fg)
+                        .frame(width: 62, height: 62)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .accessibilityLabel("搜索")
+                .accessibilityIdentifier("douyin.home.search")
+                .transition(.scale.combined(with: .opacity))
             }
-            publishButton
-            bottomTab("消息", symbol: mainTab == .messages ? "message.fill" : "message",
-                      selected: mainTab == .messages, badge: messageBadge) { selectMainTab(.messages) }
-            bottomTab("我的", symbol: mainTab == .mine ? "person.crop.circle.fill" : "person.crop.circle",
-                      selected: mainTab == .mine) { selectMainTab(.mine) }
         }
-        .padding(.bottom, 4)
-        .background(bg)
-        .overlay(alignment: .top) {
-            Rectangle().fill(fg.opacity(0.12)).frame(height: 0.5)
-        }
+        .frame(maxWidth: 600)
+        .frame(maxWidth: .infinity)
+        .animation(.easeOut(duration: 0.22), value: mainTab)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("douyin.bottomBar")
     }
 
     /// 消息红点与沉浸页同口径：互动通知未读 + 私信会话未读（免打扰不进）
@@ -535,7 +631,13 @@ struct DDLayoutHomeView: View {
             }
             .foregroundStyle(selected ? fg : subFg)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 6)
+            .padding(.vertical, 7)
+            .background {
+                if selected {
+                    Capsule().fill(fg.opacity(0.12))
+                        .padding(.horizontal, 2)
+                }
+            }
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -552,15 +654,15 @@ struct DDLayoutHomeView: View {
             ZStack {
                 RoundedRectangle(cornerRadius: 9)
                     .fill(Color(red: 0.10, green: 0.80, blue: 0.85))
-                    .frame(width: 42, height: 30)
+                    .frame(width: 38, height: 27)
                     .offset(x: -4)
                 RoundedRectangle(cornerRadius: 9)
                     .fill(Color(red: 0.95, green: 0.18, blue: 0.35))
-                    .frame(width: 42, height: 30)
+                    .frame(width: 38, height: 27)
                     .offset(x: 4)
                 RoundedRectangle(cornerRadius: 9)
                     .fill(fg)
-                    .frame(width: 42, height: 30)
+                    .frame(width: 38, height: 27)
                 Image(systemName: "plus")
                     .font(.system(size: 16, weight: .bold))
                     .foregroundStyle(bg)
