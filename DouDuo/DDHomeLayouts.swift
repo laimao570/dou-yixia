@@ -1,11 +1,11 @@
 import SwiftUI
 
 /// 首页界面排列（设置 → 界面模式）：主体始终是抖音（顶栏页签 + 五项底栏），
-/// 四种布局只换主页刷视频区域的排列方式。
+/// 三种布局只换主页刷视频区域的排列方式。
 /// 与播放页内部 chrome（DDChromeMode）解耦：点开视频后仍是原有全屏播放
 /// （DYListPlayer / 沉浸页），功能不丢。
 enum DDHomeLayout: String, CaseIterable, Identifiable {
-    case douyin, bilibili, youtube, tencent
+    case douyin, bilibili, youtube
     static let key = "douduo_home_layout_v1"
     /// 点直播卡跳沉浸页直播频道时发的通知（userInfo["channel"] = follow/live/recommend）
     static let channelNotification = Notification.Name("douduo.homeLayout.channel")
@@ -15,7 +15,6 @@ enum DDHomeLayout: String, CaseIterable, Identifiable {
         case .douyin: "抖音"
         case .bilibili: "哔哩哔哩式"
         case .youtube: "YouTube式"
-        case .tencent: "腾讯视频式"
         }
     }
     var subtitle: String {
@@ -23,7 +22,6 @@ enum DDHomeLayout: String, CaseIterable, Identifiable {
         case .douyin: "全屏沉浸"
         case .bilibili: "双列卡片"
         case .youtube: "单列大卡片"
-        case .tencent: "大Banner+三列"
         }
     }
     var symbol: String {
@@ -31,7 +29,6 @@ enum DDHomeLayout: String, CaseIterable, Identifiable {
         case .douyin: "play.rectangle.fill"
         case .bilibili: "rectangle.grid.2x2.fill"
         case .youtube: "play.rectangle.on.rectangle.fill"
-        case .tencent: "rectangle.stack.fill"
         }
     }
     var accent: Color {
@@ -39,13 +36,12 @@ enum DDHomeLayout: String, CaseIterable, Identifiable {
         case .douyin: Color(red: 0.95, green: 0.18, blue: 0.35)
         case .bilibili: Color(red: 0.98, green: 0.45, blue: 0.60)
         case .youtube: Color(red: 1.0, green: 0.0, blue: 0.0)
-        case .tencent: Color(red: 0.0, green: 0.72, blue: 0.35)
         }
     }
     /// 老用户升级一次性切到 YouTube（新装靠 @AppStorage 默认值就是 YouTube）；
     /// 切过一次之后用户在设置里改成别的，不再覆盖。
     static func applyOnce(_ d: UserDefaults = .standard) {
-        // 已删除的布局（如旧版 Netflix 式）回退 YouTube 式，不留无效选项
+        // 已删除的布局（如旧版 Netflix / 腾讯视频式）回退 YouTube 式，不留无效选项
         if let raw = d.string(forKey: key), DDHomeLayout(rawValue: raw) == nil {
             d.set(youtube.rawValue, forKey: key)
         }
@@ -83,7 +79,7 @@ private enum DDHomeChannel: String, CaseIterable {
     }
 }
 
-/// 非抖音三种排列的首页：抖音框架（顶栏页签 + 五项底栏）+ 中间卡片排列。
+/// 非抖音两种排列的首页：抖音框架（顶栏页签 + 五项底栏）+ 中间卡片排列。
 /// 三个频道共用同一套排列，只换数据来源：推荐=DYFeedModel，
 /// 关注=DYPagedModelHolder 的关注流，直播=DYLiveModel 的直播间转卡片。
 /// 点视频卡进 DYListPlayer 全屏播放（返回位置保留），点直播卡进沉浸页直播频道。
@@ -455,7 +451,6 @@ struct DDLayoutHomeView: View {
         switch layout {
         case .youtube: youtubeList
         case .bilibili: bilibiliGrid
-        case .tencent: tencentHome
         case .douyin: youtubeList // 不会走到：抖音布局走沉浸页
         }
     }
@@ -507,30 +502,6 @@ struct DDLayoutHomeView: View {
         .padding(.horizontal, 14)
         .padding(.top, 4)
         .padding(.bottom, 16)
-    }
-
-    // MARK: 腾讯视频 Banner + 三列
-
-    @ViewBuilder
-    private var tencentHome: some View {
-        if let banner = displayItems.first {
-            VStack(spacing: 16) {
-                DDTencentBanner(item: banner) { open(banner) }
-                    .id(banner.id)
-                    .padding(.horizontal, 14)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10),
-                                         count: contentWidth > 900 ? 5 : (contentWidth > 640 ? 4 : 3)), spacing: 16) {
-                    ForEach(Array(displayItems.dropFirst().enumerated()), id: \.element.id) { index, item in
-                        DDTencentCard(item: item, fg: fg, subFg: subFg) { open(item) }
-                            .id(item.id)
-                            .onAppear { cardAppeared(index: index + 1) }
-                    }
-                }
-                .padding(.horizontal, 14)
-            }
-            .padding(.top, 4)
-            .padding(.bottom, 16)
-        }
     }
 
     // MARK: 底栏（抖音经典五项：首页 / 朋友 / ＋ / 消息 / 我的）
@@ -846,51 +817,3 @@ private struct DDBilibiliCard: View {
     }
 }
 
-/// 腾讯视频：大 Banner（首条）
-private struct DDTencentBanner: View {
-    let item: DYAweme
-    let action: () -> Void
-    var body: some View {
-        Button(action: action) {
-            DDLayoutCover(item: item, maxPixel: 1200, aspect: 16 / 9)
-                .clipShape(.rect(cornerRadius: 12))
-                .overlay(alignment: .bottomLeading) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(item.cardTitle).font(.headline).foregroundStyle(.white).lineLimit(2)
-                            .multilineTextAlignment(.leading)
-                        Text("\(item.author.name) · \(item.playCountText)")
-                            .font(.footnote).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
-                    }
-                    .padding(14)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(LinearGradient(colors: [.clear, .black.opacity(0.75)],
-                                               startPoint: .top, endPoint: .bottom))
-                }
-                .overlay(alignment: .bottomTrailing) { DDDurationBadge(item: item).padding(10) }
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-/// 腾讯视频：三列竖版卡
-private struct DDTencentCard: View {
-    let item: DYAweme
-    let fg: Color
-    let subFg: Color
-    let action: () -> Void
-    var body: some View {
-        Button(action: action) {
-            VStack(alignment: .leading, spacing: 6) {
-                DDLayoutCover(item: item, maxPixel: 480, aspect: 3 / 4)
-                    .clipShape(.rect(cornerRadius: 8))
-                    .overlay(alignment: .bottomTrailing) { DDDurationBadge(item: item).padding(5) }
-                Text(item.cardTitle).font(.footnote.weight(.medium)).foregroundStyle(fg)
-                    .lineLimit(2).multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                Text(item.playCountText).font(.caption2).foregroundStyle(subFg).lineLimit(1)
-            }
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-    }
-}

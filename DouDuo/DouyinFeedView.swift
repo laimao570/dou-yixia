@@ -2035,7 +2035,7 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
         // 启动查新版本 / 刚升级完显示一次本次更新内容
         .modifier(DDReleaseNotesModifier())
         .onReceive(DYLikeSyncCenter.shared.$lastChange) { feed.applyExternalLikeChange($0) }
-        // 首页布局（YouTube/B站/腾讯）的底栏「订阅/动态/直播」等跳到沉浸页对应频道
+        // 首页布局（YouTube/B站）的底栏「订阅/动态/直播」等跳到沉浸页对应频道
         .onReceive(NotificationCenter.default.publisher(for: DDHomeLayout.channelNotification)) { note in
             switch note.userInfo?["channel"] as? String {
             case "follow": selectTab(.follow)
@@ -3689,7 +3689,7 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
         // 启动查新版本 / 刚升级完显示一次本次更新内容
         .modifier(DDReleaseNotesModifier())
         .onReceive(DYLikeSyncCenter.shared.$lastChange) { feed.applyExternalLikeChange($0) }
-        // 首页布局（YouTube/B站/腾讯）的底栏「订阅/动态/直播」等跳到沉浸页对应频道
+        // 首页布局（YouTube/B站）的底栏「订阅/动态/直播」等跳到沉浸页对应频道
         .onReceive(NotificationCenter.default.publisher(for: DDHomeLayout.channelNotification)) { note in
             mainTab = .home
             switch note.userInfo?["channel"] as? String {

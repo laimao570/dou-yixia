@@ -344,16 +344,12 @@ struct DYSettingsScreen: View {
                 } header: { Text("反馈与通知") }
 
                 Section {
-                    Button { openURL(DDUpdateChecker.repoURL) } label: {
+                    NavigationLink { DDAboutScreen() } label: {
                         DDSettingRow(icon: "info.circle.fill", tint: DDSettingTint.gray, title: "关于 dou一下",
-                                     subtitle: "GitHub 项目主页") {
-                            HStack(spacing: 6) {
-                                Text("v\(DDUpdateChecker.currentVersion)").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-                                Image(systemName: "arrow.up.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
-                            }
+                                     subtitle: "Kai · GitHub") {
+                            Text("v\(DDUpdateChecker.currentVersion)").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                         }
                     }
-                    .buttonStyle(.plain)
                     .accessibilityIdentifier("douyin.about.entry")
                 } header: { Text("关于") }
     }
@@ -460,5 +456,56 @@ private struct DYTwoFingerSettingRow: View {
             .labelsHidden()
             .accessibilityIdentifier("settings.twoFinger.\(dir)")
         }
+    }
+}
+
+/// 关于页（原版样式）：App 与维护者简介，条目点开跳 GitHub。
+struct DDAboutScreen: View {
+    @Environment(\.openURL) private var openURL
+    var body: some View {
+        List {
+            Section {
+                VStack(spacing: 10) {
+                    Image(systemName: "music.note")
+                        .font(.system(size: 42, weight: .bold)).foregroundStyle(.white)
+                        .frame(width: 84, height: 84)
+                        .background(Color(red: 0.10, green: 0.43, blue: 0.88),
+                                    in: .rect(cornerRadius: 19, style: .continuous))
+                    Text("dou一下").font(.title2.weight(.bold))
+                    Text("刷抖音，滑得顺一点").font(.subheadline).foregroundStyle(.secondary)
+                    Text("版本 \(DDUpdateChecker.currentVersion)").font(.footnote.monospacedDigit()).foregroundStyle(.tertiary)
+                }
+                .frame(maxWidth: .infinity).padding(.vertical, 12)
+                .listRowBackground(Color.clear)
+            }
+            Section {
+                DDSettingRow(icon: "person.crop.circle.fill", tint: DDSettingTint.blue, title: "Kai",
+                             subtitle: "项目维护与产品方向") { EmptyView() }
+                Button { openURL(URL(string: "https://github.com/laimao570")!) } label: {
+                    DDSettingRow(icon: "link.circle.fill", tint: DDSettingTint.blue, title: "GitHub 主页",
+                                 subtitle: "github.com/laimao570") {
+                        Image(systemName: "arrow.up.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("about.github.profile")
+            } header: { Text("维护者") }
+            Section {
+                DDSettingRow(icon: "play.rectangle.fill", tint: DDSettingTint.gray, title: "dou-yixia",
+                             subtitle: "dou-yixia：多种方式刷抖音") { EmptyView() }
+                Button { openURL(DDUpdateChecker.repoURL) } label: {
+                    DDSettingRow(icon: "chevron.left.forwardslash.chevron.right", tint: DDSettingTint.gray,
+                                 title: "GitHub 项目主页", subtitle: "github.com/laimao570/dou-yixia") {
+                        Image(systemName: "arrow.up.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("about.github.repo")
+            } header: { Text("GitHub") } footer: {
+                Text("开源免费 · 非官方。问题与建议可在设置 → 问题反馈里告诉开发者。")
+            }
+        }
+        .navigationTitle("关于 dou一下")
+        .navigationBarTitleDisplayMode(.inline)
     }
 }

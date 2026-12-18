@@ -1799,7 +1799,14 @@ struct DYMessagesScreen: View {
         } catch {
             guard cache.accountScope == scope else { return }
             DYLiveModel.log("DDCHGACT fail action=\(action.rawValue) id=\(row.id.suffix(6))")
-            actionError = action == .quitGroup ? "退出群聊没有完成，请稍后重试。" : "操作未完成，请刷新会话后重试。"
+            if action == .quitGroup, let bridgeError = error as? DYChatWebBridge.BridgeError, case .reason(let code) = bridgeError {
+                actionError = code.hasPrefix("row-missing") ? "退出群聊失败：在私信列表里找不到这个群，请先打开一次消息列表再试。"
+                    : code.hasPrefix("menu-missing") ? "退出群聊失败：没找到「退出群聊」菜单项。"
+                    : code.hasPrefix("confirm-missing") ? "退出群聊失败：官方确认弹窗没点上，请重试。"
+                    : "退出群聊没有完成（\(code.prefix(40))），请稍后重试。"
+            } else {
+                actionError = action == .quitGroup ? "退出群聊没有完成，请稍后重试。" : "操作未完成，请刷新会话后重试。"
+            }
         }
     }
 
@@ -3616,11 +3623,11 @@ enum DYChatOpener {
 
     static func change(_ row: DYConversationRow, action: DYChatWebBridge.Action, web: WKWebView) async throws {
         await cancelStrangerScan()
-        let success = await exclusive {
-            do { try await DYChatWebBridge.change(row, action: action, web: web); return true }
-            catch { return false }
+        let failure: Error? = await exclusive {
+            do { try await DYChatWebBridge.change(row, action: action, web: web); return nil }
+            catch { return error }
         }
-        if !success { throw DYChatWebBridge.BridgeError.unavailable }
+        if let failure { throw failure }
     }
 
     static func open(_ row: DYConversationRow, web: WKWebView) async -> Result {

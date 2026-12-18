@@ -6,7 +6,7 @@ import WebKit
 @MainActor
 enum DYChatWebBridge {
     enum Action: String { case pin, unpin, delete, quitGroup }
-    enum BridgeError: Error { case unavailable }
+    enum BridgeError: Error { case unavailable, reason(String) }
 
     static func snapshot(_ web: WKWebView, headerInset: CGFloat = 72) async -> DYChatChromeSnapshot? {
         guard let text = try? await web.callAsyncJavaScript(
@@ -99,7 +99,9 @@ enum DYChatWebBridge {
         let result = try await web.callAsyncJavaScript(helpersJS + conversationActionJS,
             arguments: ["id": row.id, "name": row.name, "avatar": row.avatar ?? "",
                         "stranger": row.stranger, "action": action.rawValue], contentWorld: .page)
-        guard result as? Bool == true else { throw BridgeError.unavailable }
+        let code = result as? String ?? "unknown"
+        DYLiveModel.log("DDCHGACT web action=\(action.rawValue) result=\(code.prefix(200))")
+        guard code == "ok" else { throw BridgeError.reason(code) }
     }
 
     static let snapshotJS = #"""
@@ -284,66 +286,103 @@ enum DYChatWebBridge {
     static let conversationActionJS = #"""
     const conversationOf = e => {
       let f=e[Object.keys(e).find(k=>k.startsWith('__reactFiber'))];
-      for(let i=0;f && i<8;i++,f=f.return) if(f.memoizedProps?.conversation) return f.memoizedProps.conversation;
+      for(let i=0;f && i<10;i++,f=f.return) if(f.memoizedProps?.conversation) return f.memoizedProps.conversation;
       return null;
     };
+    const titleOf = e => (e.querySelector('[class*="conversationConversationItemtitle"],[class*="ConversationItemtitle"]')?.textContent || '').trim();
     const matches = e => {
       if (!!e.closest('[class*="StrangerConversationList"]') !== stranger) return false;
       const c=conversationOf(e);
-      if (id.startsWith('conversation:')) return c && 'conversation:'+c.id === id;
-      return e.querySelector('[class="conversationConversationItemtitle"]')?.textContent?.trim() === name
-        && (!avatar || e.querySelector('img')?.src === avatar);
+      if (id.startsWith('conversation:') && c && 'conversation:'+c.id === id) return true;
+      // 原生列表的 id 与网页 fiber 偶有对不上时，按群名兜底（同名多个则不猜）
+      return !!name && titleOf(e) === name;
     };
     const find = () => {
       const rows=[...document.querySelectorAll('[data-e2e="conversation-item"]')].filter(matches);
-      return rows.length === 1 ? rows[0] : null;
+      if (rows.length === 1) return rows[0];
+      const byID = rows.find(e => { const c=conversationOf(e); return c && 'conversation:'+c.id === id; });
+      return byID || null;
     };
     const wrap = document.querySelector(stranger ? '[class*="StrangerConversationListlistWrapper"]' : '[class*="ConversationListwrapper"]');
     const scroll = wrap && [wrap,...wrap.querySelectorAll('div')].find(e=>e.scrollHeight>e.clientHeight+5);
     const oldScroll = scroll?.scrollTop;
     const scope = window.__ddAccountScope;
-    let menu;
+    const menuItems = () => [...document.querySelectorAll('[class*="ConversationItemMenumenuItem"],[class*="ConversationItemMenu"] [class*="menuItem"],[role="menuitem"],.semi-dropdown-item,.semi-popover [class*="item"]')]
+      .filter(e => e.textContent.trim());
+    const wanted = action === 'pin' ? ['置顶','置顶聊天'] : action === 'unpin' ? ['取消置顶','取消置顶聊天']
+      : action === 'quitGroup' ? ['退出群聊','退出该群','离开群聊','退出群'] : ['删除','删除会话','删除聊天'];
+    const pickMenu = () => menuItems().find(e => wanted.some(w => e.textContent.trim() === w))
+      || menuItems().find(e => wanted.some(w => e.textContent.trim().includes(w)));
+    const openMenu = async row => {
+      // 多种触发轮流试：React 右键 → 原生 contextmenu → 长按 → 行内更多按钮
+      const tries = [
+        () => invoke(row,'onContextMenu'),
+        () => { const r=row.getBoundingClientRect();
+          row.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true,button:2,clientX:r.left+40,clientY:r.top+20})); },
+        () => { const r=row.getBoundingClientRect();
+          for (const t of ['pointerdown','mousedown']) row.dispatchEvent(new PointerEvent(t,{bubbles:true,clientX:r.left+40,clientY:r.top+20,pointerId:1}));
+        },
+        () => { const b=[...row.querySelectorAll('button,[class*="more"],[class*="More"],[class*="ellipsis"]')].pop(); if (b) invoke(b); },
+      ];
+      for (const t of tries) {
+        document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
+        await sleep(120); t();
+        for (let i=0;i<15;i++) { await sleep(100); const m=pickMenu(); if (m) return m; }
+      }
+      return null;
+    };
     document.documentElement.dataset.ddRowAction = 'true';
     try {
       let row=find();
       if (!row && scroll) {
         scroll.scrollTop=0;scroll.dispatchEvent(new Event('scroll',{bubbles:true}));
-        for(let i=0;i<40 && !row;i++) {
+        for(let i=0;i<80 && !row;i++) {
           await sleep(150); row=find();
           if(row || scroll.scrollTop+scroll.clientHeight>=scroll.scrollHeight-2) break;
           scroll.scrollTop+=Math.max(200,scroll.clientHeight*0.8);
           scroll.dispatchEvent(new Event('scroll',{bubbles:true}));
         }
-      }
-      if (!row || window.__ddAccountScope !== scope) return false;
-      const pinned=String(row.className).includes('isStickOnTop');
-      if(action === 'pin' && pinned || action === 'unpin' && !pinned) return true;
-      invoke(row,'onContextMenu');
-      const wanted = action === 'pin' ? ['置顶','置顶聊天'] : action === 'unpin' ? ['取消置顶','取消置顶聊天'] : action === 'quitGroup' ? ['退出群聊'] : ['删除','删除会话','删除聊天'];
-      for(let i=0;i<10 && !menu;i++) {
-        await sleep(100);
-        menu=[...document.querySelectorAll('[class*="ConversationItemMenumenuItem"],[role="menuitem"],.semi-dropdown-item')]
-          .find(e=>wanted.includes(e.textContent.trim()));
-      }
-      if (!menu || !row.isConnected || !matches(row) || window.__ddAccountScope !== scope) return false;
-      invoke(menu);
-      if (action === 'delete' || action === 'quitGroup') {
-        // Only confirm the action requested by the native confirmation alert.
-        for(let i=0;i<8;i++) {
-          await sleep(100);
-          const dialog=[...document.querySelectorAll('[role="dialog"],.semi-modal-content')].find(e=>action === 'quitGroup' ? /退出/.test(e.textContent) : /删除/.test(e.textContent));
-          const confirm=dialog && [...dialog.querySelectorAll('button')].find(e=>['删除','退出','确定','确认'].includes(e.textContent.trim()));
-          if(confirm){invoke(confirm);break;}
-          if(!find()) break;
+        if (!row) { // 再从底往上扫一遍（虚拟列表回收方向不同）
+          for(let i=0;i<80 && !row && scroll.scrollTop>0;i++) {
+            scroll.scrollTop=Math.max(0,scroll.scrollTop-Math.max(200,scroll.clientHeight*0.8));
+            scroll.dispatchEvent(new Event('scroll',{bubbles:true}));
+            await sleep(120); row=find();
+          }
         }
       }
-      for(let i=0;i<25;i++) {
-        await sleep(100);
-        if(window.__ddAccountScope !== scope) return false;
-        const current=find();
-        if(action === 'delete' || action === 'quitGroup' ? !current : current && String(current.className).includes('isStickOnTop') === (action === 'pin')) return true;
+      if (!row) return 'row-missing';
+      if (window.__ddAccountScope !== scope) return 'account-changed';
+      const pinned=String(row.className).includes('isStickOnTop');
+      if(action === 'pin' && pinned || action === 'unpin' && !pinned) return 'ok';
+      row.scrollIntoView({block:'center'}); await sleep(200);
+      const menu = await openMenu(row);
+      if (!menu) return 'menu-missing:' + menuItems().map(e=>e.textContent.trim()).join('|').slice(0,120);
+      if (!row.isConnected || !matches(row) || window.__ddAccountScope !== scope) return 'row-changed';
+      invoke(menu);
+      if (action === 'delete' || action === 'quitGroup') {
+        let confirmed=false;
+        for(let i=0;i<30 && !confirmed;i++) {
+          await sleep(150);
+          if(!find()) { confirmed=true; break; }
+          const dialogs=[...document.querySelectorAll('[role="dialog"],.semi-modal-content,.semi-modal,.semi-popconfirm,.semi-popover-content')]
+            .filter(e=>action === 'quitGroup' ? /退出/.test(e.textContent) : /删除/.test(e.textContent));
+          for (const dialog of dialogs) {
+            const btns=[...dialog.querySelectorAll('button,[role="button"],.semi-button')];
+            // 确认按钮文案可能是「退出群聊」本身，旧版只认「退出/确定」精确匹配，点不到就一直等到超时
+            const confirm=btns.find(e=>{ const t=e.textContent.trim();
+              return t && !/取消|关闭/.test(t) && (action === 'quitGroup' ? /退出|确定|确认/.test(t) : /删除|确定|确认/.test(t)); });
+            if(confirm){ invoke(confirm); confirmed=true; break; }
+          }
+        }
+        if (!confirmed && find()) return 'confirm-missing';
       }
-      return false;
+      for(let i=0;i<60;i++) {
+        await sleep(150);
+        if(window.__ddAccountScope !== scope) return 'account-changed';
+        const current=find();
+        if(action === 'delete' || action === 'quitGroup' ? !current : current && String(current.className).includes('isStickOnTop') === (action === 'pin')) return 'ok';
+      }
+      return 'not-confirmed';
     } finally {
       document.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true}));
       delete document.documentElement.dataset.ddRowAction;
