@@ -3154,7 +3154,8 @@ struct DDImmersiveExitModifier: ViewModifier {
 
 struct DouyinFeedScreen: View {
     @AppStorage(DDChromeMode.key) private var chromeModeRaw = DDChromeMode.classic.rawValue
-    /// 首页界面排列（设置 → 界面模式）：抖音=沉浸页，其余两种=信息流首页；每次冷启动默认抖音
+    /// 首页界面排列（设置 → 界面模式）：第十六轮起抖音=一级推荐主页（每日推荐+分类行），
+    /// 点封面才进沉浸页；每次冷启动默认抖音
     @AppStorage(DDHomeLayout.key) private var homeLayoutRaw = DDHomeLayout.douyin.rawValue
     @StateObject private var shared = DYFeedShared()
     /// 信息流首页底栏跳沉浸页（Shorts/订阅/直播…）时的临时覆盖，返回钮回信息流；
@@ -3169,7 +3170,8 @@ struct DouyinFeedScreen: View {
     @State private var immersiveCoverHeld = false
     @State private var immersiveEntering = false
     private var homeLayout: DDHomeLayout { DDHomeLayout(rawValue: homeLayoutRaw) ?? .douyin }
-    private var immersiveVisible: Bool { homeLayout == .douyin || immersiveOverride }
+        /// 第十六轮：沉浸页只在点开封面（override）时可见，一级界面是推荐主页
+    private var immersiveVisible: Bool { immersiveOverride }
 
     private func enterImmersive(channel: String, itemID: String?) {
         if let itemID { shared.feed.handoffCurrentID = itemID }
@@ -3207,8 +3209,8 @@ struct DouyinFeedScreen: View {
 
     var body: some View {
         ZStack {
-            // 卡片主页常驻底层：进沉浸播放页再返回，滚动位置不丢
-            if homeLayout != .douyin {
+            // 一级主页常驻底层（抖音每日推荐/哔哩哔哩/YouTube）：进沉浸播放页再返回，滚动位置不丢
+            if true {
                 // 沉浸页盖着时冻结主页 body：feed 更新不再触发整表卡片重算，退出那帧也不整表重绘
                 DDFrozenWhenCovered(covered: immersiveOverride && !immersiveExiting) {
                     DDLayoutHomeView(bridge: shared.bridge, feed: shared.feed, layout: homeLayout) { channel, itemID in
@@ -3219,16 +3221,16 @@ struct DouyinFeedScreen: View {
                 .allowsHitTesting(!immersiveOverride)
                 .accessibilityHidden(immersiveOverride)
             }
-            if homeLayout == .douyin || immersiveMounted {
+            if immersiveMounted {
                 // 常驻隐藏时冻结 body：feed/角标更新不触发沉浸页整树重算，主页滚动不受影响
                 DDFrozenWhenCovered(covered: !immersiveVisible) {
                     Group {
                         if #available(iOS 27.1, *), DDChromeMode.isClassic(chromeModeRaw) {
                             DYClassicFeedScreen(bridge: shared.bridge, feed: shared.feed,
-                                                onBackHome: homeLayout != .douyin && immersiveOverride ? { exitImmersive() } : nil)
+                                                onBackHome: immersiveOverride ? { exitImmersive() } : nil)
                         } else {
                             DYUpstreamFeedScreen(bridge: shared.bridge, feed: shared.feed,
-                                                 onBackHome: homeLayout != .douyin && immersiveOverride ? { exitImmersive() } : nil)
+                                                 onBackHome: immersiveOverride ? { exitImmersive() } : nil)
                         }
                     }
                     .modifier(DDImmersiveExitModifier(exiting: immersiveExiting || immersiveEntering))
@@ -3241,10 +3243,8 @@ struct DouyinFeedScreen: View {
         // 第十四轮修正：左侧独立返回圆钮去掉，返回并入左上角界面模式菜单（onBackHome）
         .onChange(of: homeLayoutRaw) { _, raw in
             immersiveOverride = false
-            if (DDHomeLayout(rawValue: raw) ?? .douyin) == .douyin {
-                immersiveMounted = true
-                if immersiveCoverHeld { DDPlayback.shared.releaseCover(); immersiveCoverHeld = false }
-            } else if immersiveMounted, !immersiveCoverHeld {
+            // 第十六轮：切回抖音落一级推荐主页，不直接进沉浸；沉浸常驻层隐藏并暂停
+            if immersiveMounted, !immersiveCoverHeld {
                 DDPlayback.shared.pauseAll(reason: .cover)
                 immersiveCoverHeld = true
                 DDStatusBarPolicy.shared.immersive = false

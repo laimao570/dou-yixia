@@ -23,7 +23,7 @@ enum DDHomeLayout: String, CaseIterable, Identifiable {
     }
     var subtitle: String {
         switch self {
-        case .douyin: "全屏沉浸"
+        case .douyin: "每日推荐"
         case .bilibili: "双列卡片"
         case .youtube: "单列大卡片"
         }
@@ -262,10 +262,21 @@ struct DDLayoutHomeView: View {
     @State private var lastLoadMoreAt = Date.distantPast
     @State private var stalledChannels: Set<DDHomeChannel> = []
     @State private var contentWidth: CGFloat = 390
+    /// 第十六轮抖音一级界面（ncat 式）：轮播页码、当前分类、分类搜索兜底缓存
+    @State private var heroIndex = 0
+    @State private var heroScrollID: Int? = 0
+    @State private var homeAppeared = false
+    @State private var selectedCategoryID: String?
+    @State private var categorySearchItems: [String: [DYAweme]] = [:]
+    @State private var categorySearchAttempted: Set<String> = []
+    @State private var categorySearching: Set<String> = []
 
-    private var bg: Color { Color(uiColor: .systemBackground) }
-    private var fg: Color { .primary }
-    private var subFg: Color { .secondary }
+    /// 第十六轮：抖音一级界面深蓝底（贴参考图），其余布局跟随系统
+    private var bg: Color {
+        layout == .douyin ? Color(red: 0.03, green: 0.05, blue: 0.14) : Color(uiColor: .systemBackground)
+    }
+    private var fg: Color { layout == .douyin ? .white : .primary }
+    private var subFg: Color { layout == .douyin ? .white.opacity(0.62) : .secondary }
 
     /// 当前频道要展示的卡片（直播间已转成带 live 的 DYAweme）
     private var displayItems: [DYAweme] {
@@ -299,8 +310,14 @@ struct DDLayoutHomeView: View {
         ZStack(alignment: .bottom) {
             ZStack {
                 VStack(spacing: 0) {
-                    topBar
+                    // 第十六轮：抖音一级界面大图顶到头，模式按钮浮在大图左上角
+                    if !(layout == .douyin && mainTab == .home) { topBar }
                     content
+                }
+                .overlay(alignment: .topLeading) {
+                    if layout == .douyin && mainTab == .home {
+                        DDLayoutModeButton().padding(.leading, 12).padding(.top, 8)
+                    }
                 }
                 .opacity(mainTab == .home || (mainTab == .discover && discoverDetail != nil) ? 1 : 0)
                 .allowsHitTesting(mainTab == .home || (mainTab == .discover && discoverDetail != nil))
@@ -496,6 +513,10 @@ struct DDLayoutHomeView: View {
         }
         // 第十轮：不再走单独的列表播放器（第九轮外层叠 chrome 看不出统一），
         // 直接进抖音沉浸页本体并定位到这条，返回时主页常驻底层、滚动位置不丢。
+        // 分类搜索兜底来的视频不在推荐流里：插到流首，沉浸页才能定位到它
+        if channel == .recommend, !feed.items.contains(where: { $0.id == item.id }) {
+            feed.items.insert(item, at: 0)
+        }
         lastPlayedID = item.id
         onImmersive(channel.rawValue, item.id)
     }
@@ -574,7 +595,7 @@ struct DDLayoutHomeView: View {
         switch layout {
         case .youtube: youtubeList
         case .bilibili: bilibiliGrid
-        case .douyin: youtubeList // 不会走到：抖音布局走沉浸页
+        case .douyin: ncatHome
         }
     }
 
@@ -592,6 +613,10 @@ struct DDLayoutHomeView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 16)
+        .onAppear {
+            // 第十六轮横向行没有逐卡 onAppear，滚到底部哨兵补下一批
+            if layout == .douyin, channel == .recommend { Task { await loadMoreCurrent() } }
+        }
     }
 
     // MARK: YouTube 单列大卡
@@ -625,6 +650,364 @@ struct DDLayoutHomeView: View {
         .padding(.horizontal, 14)
         .padding(.top, 4)
         .padding(.bottom, Self.floatingBarClearance)
+    }
+
+
+    // MARK: 第十六轮追加动效（只用 transform/opacity，不触发重排，保第十五轮流畅度）
+
+    /// 封面/分类图标按压缩放回弹
+    private struct DDPressScaleButtonStyle: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .scaleEffect(configuration.isPressed ? 0.95 : 1)
+                .opacity(configuration.isPressed ? 0.88 : 1)
+                .animation(.spring(response: 0.28, dampingFraction: 0.62), value: configuration.isPressed)
+        }
+    }
+
+    // MARK: 第十六轮抖音一级界面（ncat 式：每日推荐大图轮播 + 分类图标行 + 分类横向封面行）
+
+    private struct DDHomeCategory: Identifiable {
+        let id: String
+        let title: String
+        let symbol: String
+        let keywords: [String]
+    }
+
+    private static let homeCategories: [DDHomeCategory] = [
+        .init(id: "all", title: "全部", symbol: "square.grid.2x2.fill", keywords: []),
+        .init(id: "funny", title: "搞笑", symbol: "face.smiling.fill",
+              keywords: ["搞笑", "沙雕", "段子", "笑死", "整活", "幽默", "逗"]),
+        .init(id: "food", title: "美食", symbol: "fork.knife",
+              keywords: ["美食", "吃播", "探店", "做饭", "菜谱", "火锅", "烧烤", "小吃", "厨师", "好吃"]),
+        .init(id: "game", title: "游戏", symbol: "gamecontroller.fill",
+              keywords: ["游戏", "王者", "吃鸡", "原神", "电竞", "主机", "手游", "攻略", "副本"]),
+        .init(id: "music", title: "音乐", symbol: "music.note",
+              keywords: ["音乐", "翻唱", "唱歌", "歌曲", "钢琴", "吉他", "演唱会", "歌手", "bgm"]),
+        .init(id: "film", title: "影视", symbol: "film.fill",
+              keywords: ["电影", "电视剧", "影视", "解说", "影评", "短剧", "追剧", "演员", "综艺"]),
+        .init(id: "tech", title: "科技", symbol: "cpu.fill",
+              keywords: ["科技", "手机", "数码", "电脑", "ai", "人工智能", "芯片", "机器人", "测评"]),
+        .init(id: "sport", title: "体育", symbol: "sportscourt.fill",
+              keywords: ["体育", "足球", "篮球", "健身", "跑步", "比赛", "球星", "运动", "游泳"]),
+        .init(id: "life", title: "生活", symbol: "house.fill",
+              keywords: ["生活", "日常", "vlog", "记录", "农村", "城市", "上班", "家庭", "手工"]),
+        .init(id: "pet", title: "萌宠", symbol: "pawprint.fill",
+              keywords: ["猫", "狗", "萌宠", "宠物", "柴犬", "橘猫", "鹦鹉"]),
+        .init(id: "travel", title: "旅行", symbol: "airplane",
+              keywords: ["旅行", "旅游", "风景", "自驾", "景点", "海边", "山水", "打卡"]),
+        .init(id: "knowledge", title: "知识", symbol: "book.fill",
+              keywords: ["知识", "科普", "历史", "学习", "教程", "讲解", "文化", "读书"]),
+    ]
+
+    /// 每日推荐：按日期在推荐流里轮转取 5 条，同一天稳定、隔天换一批（随机推荐口径）
+    private var dailyPicks: [DYAweme] {
+        let items = feed.items.filter { $0.live == nil }
+        guard !items.isEmpty else { return Array(feed.items.prefix(5)) }
+        let day = Calendar.current.ordinality(of: .day, in: .year, for: Date()) ?? 1
+        let start = (day * 7) % items.count
+        return (0..<min(5, items.count)).map { items[(start + $0) % items.count] }
+    }
+
+    private func categoryItems(_ cat: DDHomeCategory) -> [DYAweme] {
+        if cat.id == "all" { return feed.items }
+        let matched = feed.items.filter { item in
+            let hay = (item.desc + " " + item.music + " " + (item.hashtagNames ?? []).joined(separator: " ")).lowercased()
+            return cat.keywords.contains { hay.contains($0) }
+        }
+        var seen = Set(matched.map(\.id))
+        let searched = (categorySearchItems[cat.id] ?? []).filter { seen.insert($0.id).inserted }
+        return matched + searched
+    }
+
+    /// 行内展示：分类命中太少时用推荐流轮转切片兜底，界面不空白（搜索结果回来后自动替换靠前位置）
+    private func rowItems(_ cat: DDHomeCategory) -> [DYAweme] {
+        let items = categoryItems(cat)
+        if items.count >= 4 { return Array(items.prefix(18)) }
+        guard !feed.items.isEmpty else { return items }
+        let offset = (Self.homeCategories.firstIndex(where: { $0.id == cat.id }) ?? 0) * 3 % feed.items.count
+        let rotated = Array(feed.items[offset...]) + Array(feed.items[..<offset])
+        var seen = Set(items.map(\.id))
+        return Array((items + rotated.filter { seen.insert($0.id).inserted }).prefix(18))
+    }
+
+    /// 分类命中不足时按分类名搜索兜底（每类只搜一次，顺序执行不并发打接口）
+    private func fillCategoriesBySearch() async {
+        for cat in Self.homeCategories where cat.id != "all" {
+            if Task.isCancelled { return }
+            guard categoryItems(cat).count < 6, !categorySearchAttempted.contains(cat.id) else { continue }
+            categorySearchAttempted.insert(cat.id)
+            categorySearching.insert(cat.id)
+            if let page = try? await bridge.searchGeneral(cat.title, offset: "0") {
+                categorySearchItems[cat.id] = page.items
+            }
+            categorySearching.remove(cat.id)
+        }
+    }
+
+    @ViewBuilder
+    private var ncatHome: some View {
+        ZStack(alignment: .top) {
+            if let id = selectedCategoryID,
+               let cat = Self.homeCategories.first(where: { $0.id == id }) {
+                categoryPage(cat)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+            } else {
+                VStack(alignment: .leading, spacing: 20) {
+                    heroCarousel
+                    categoryIconRow
+                    categorySection(Self.homeCategories[0])
+                    ForEach(Array(Self.homeCategories.dropFirst())) { cat in
+                        categorySection(cat)
+                    }
+                }
+                .padding(.bottom, Self.floatingBarClearance)
+                .transition(.opacity.combined(with: .scale(scale: 0.985, anchor: .top)))
+                .task { await fillCategoriesBySearch() }
+            }
+            // 下拉刷新动画：顶部胶囊转圈+淡入上滑（原生 refreshable 触发）
+            if refreshing {
+                HStack(spacing: 8) {
+                    ProgressView().tint(.white).controlSize(.small)
+                    Text("刷新中").font(.footnote.weight(.semibold)).foregroundStyle(.white)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                .background(Capsule().fill(.black.opacity(0.55)))
+                .padding(.top, 54)
+                .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.42, dampingFraction: 0.86), value: selectedCategoryID)
+        .animation(.easeOut(duration: 0.25), value: refreshing)
+        .onAppear {
+            if !homeAppeared {
+                withAnimation(.spring(response: 0.55, dampingFraction: 0.85)) { homeAppeared = true }
+            }
+        }
+    }
+
+    private func selectCategory(_ id: String?) {
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { selectedCategoryID = id }
+    }
+
+    private var heroCarousel: some View {
+        let picks = dailyPicks
+        return ZStack(alignment: .bottomLeading) {
+            // 分页滑动 + 视差缩放：封面随滑动反向偏移，整页轻微缩放/淡出
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 0) {
+                    ForEach(Array(picks.enumerated()), id: \.element.id) { index, item in
+                        Button { open(item) } label: {
+                            ZStack(alignment: .bottomLeading) {
+                                DDLayoutCover(item: item, maxPixel: 1080, aspect: 1.28)
+                                    .scrollTransition(.interactive) { content, phase in
+                                        content
+                                            .offset(x: phase.value * -34)
+                                            .scaleEffect(1.06 - abs(phase.value) * 0.04)
+                                    }
+                                LinearGradient(colors: [.clear, bg.opacity(0.55), bg],
+                                               startPoint: .center, endPoint: .bottom)
+                                VStack(alignment: .leading, spacing: 6) {
+                                    Text("每日推荐")
+                                        .font(.caption.weight(.bold)).foregroundStyle(.white)
+                                        .padding(.horizontal, 10).padding(.vertical, 4)
+                                        .background(Capsule().fill(Color.red))
+                                    Text(item.cardTitle)
+                                        .font(.title2.weight(.bold)).foregroundStyle(.white)
+                                        .lineLimit(2).multilineTextAlignment(.leading)
+                                        .shadow(color: .black.opacity(0.5), radius: 4)
+                                    Text(item.author.name)
+                                        .font(.subheadline).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.bottom, 26)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .scrollTransition(.interactive) { content, phase in
+                                    content
+                                        .offset(x: phase.value * 22)
+                                        .opacity(1 - abs(phase.value) * 0.7)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .clipped()
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .containerRelativeFrame(.horizontal)
+                        .id(index)
+                        .accessibilityLabel("每日推荐，\(item.cardTitle)")
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: $heroScrollID)
+            .frame(height: min(max(contentWidth * 0.78, 260), 420))
+            .opacity(homeAppeared ? 1 : 0)
+            .offset(y: homeAppeared ? 0 : 16)
+            // 指示点：选中红色长条，切换弹簧伸缩（贴参考图）
+            HStack(spacing: 5) {
+                ForEach(picks.indices, id: \.self) { i in
+                    Capsule()
+                        .fill(i == heroIndex ? Color.red : Color.white.opacity(0.55))
+                        .frame(width: i == heroIndex ? 20 : 7, height: 7)
+                        .scaleEffect(i == heroIndex ? 1 : 0.85)
+                }
+            }
+            .padding(.leading, 16)
+            .padding(.bottom, 10)
+            .animation(.spring(response: 0.38, dampingFraction: 0.72), value: heroIndex)
+        }
+        .onChange(of: heroScrollID) { _, id in
+            if let id, id != heroIndex { heroIndex = id }
+        }
+        .onChange(of: picks.count) { _, count in
+            if heroIndex >= count { heroIndex = 0; heroScrollID = 0 }
+        }
+        // 自动轮播：停留 4 秒翻下一张；手动滑动会改 heroIndex 重置计时；
+        // 分类页/切 tab 时不翻。只动 transform，不重拉数据。
+        .task(id: "\(heroIndex)-\(mainTab)-\(selectedCategoryID ?? "")-\(picks.count)") {
+            guard picks.count > 1, mainTab == .home, selectedCategoryID == nil else { return }
+            try? await Task.sleep(for: .seconds(4))
+            guard !Task.isCancelled else { return }
+            withAnimation(.spring(response: 0.55, dampingFraction: 0.88)) {
+                heroScrollID = (heroIndex + 1) % picks.count
+            }
+        }
+        .accessibilityIdentifier("douyin.home.hero")
+    }
+
+    private var categoryIconRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 18) {
+                ForEach(Array(Self.homeCategories.enumerated()), id: \.element.id) { index, cat in
+                    Button {
+                        selectCategory(cat.id == "all" ? nil : cat.id)
+                    } label: {
+                        VStack(spacing: 7) {
+                            Image(systemName: cat.symbol)
+                                .font(.system(size: 21, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 50, height: 50)
+                                .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(Color.red))
+                            Text(cat.title).font(.footnote.weight(.medium)).foregroundStyle(.white)
+                        }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(DDPressScaleButtonStyle())
+                    .opacity(homeAppeared ? 1 : 0)
+                    .offset(y: homeAppeared ? 0 : 18)
+                    .animation(.spring(response: 0.5, dampingFraction: 0.82)
+                        .delay(Double(min(index, 8)) * 0.045), value: homeAppeared)
+                    .accessibilityLabel("分类\(cat.title)")
+                    .accessibilityIdentifier("douyin.home.category.\(cat.id)")
+                }
+            }
+            .padding(.horizontal, 16)
+            .scrollTargetLayout()
+        }
+        .scrollTargetBehavior(.viewAligned)
+    }
+
+    private func categorySection(_ cat: DDHomeCategory) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(cat.title).font(.title3.weight(.bold)).foregroundStyle(.white)
+                Spacer()
+                if cat.id != "all" {
+                    Button("更多") { selectCategory(cat.id) }
+                        .font(.subheadline).foregroundStyle(subFg)
+                        .accessibilityLabel("\(cat.title)更多")
+                }
+            }
+            .padding(.horizontal, 16)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(alignment: .top, spacing: 12) {
+                    ForEach(rowItems(cat)) { item in
+                        posterCard(item, width: 128)
+                            .scrollTransition(.interactive) { content, phase in
+                                content
+                                    .scaleEffect(1 - abs(phase.value) * 0.05)
+                                    .opacity(1 - abs(phase.value) * 0.35)
+                            }
+                    }
+                }
+                .padding(.horizontal, 16)
+                .scrollTargetLayout()
+            }
+            .scrollTargetBehavior(.viewAligned)
+        }
+        .scrollTransition(.animated(.spring(response: 0.5, dampingFraction: 0.88))) { content, phase in
+            content
+                .opacity(phase.isIdentity ? 1 : 0.25)
+                .offset(y: phase.isIdentity ? 0 : 22)
+        }
+        .accessibilityIdentifier("douyin.home.section.\(cat.id)")
+    }
+
+    private func posterCard(_ item: DYAweme, width: CGFloat) -> some View {
+        Button { open(item) } label: {
+            VStack(alignment: .leading, spacing: 7) {
+                DDLayoutCover(item: item, maxPixel: 540, aspect: 3 / 4)
+                    .clipShape(.rect(cornerRadius: 10))
+                    .overlay(alignment: .bottomTrailing) { DDDurationBadge(item: item).padding(6) }
+                Text(item.cardTitle)
+                    .font(.subheadline.weight(.medium)).foregroundStyle(.white)
+                    .lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
+                Text(item.author.name)
+                    .font(.caption).foregroundStyle(subFg).lineLimit(1)
+                Text(item.live != nil ? "进入直播" : "播放")
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                    .frame(maxWidth: .infinity).frame(height: 34)
+                    .background(Capsule().fill(Color.red))
+            }
+            .frame(width: width)
+            .contentShape(.rect)
+        }
+        .buttonStyle(DDPressScaleButtonStyle())
+        .accessibilityLabel(item.cardTitle)
+    }
+
+    private func categoryPage(_ cat: DDHomeCategory) -> some View {
+        let items = rowItems(cat)
+        let columns = contentWidth > 900 ? 5 : (contentWidth > 640 ? 4 : 3)
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 10) {
+                Button { selectCategory(nil) } label: {
+                    Image(systemName: "chevron.backward")
+                        .font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
+                        .frame(width: 38, height: 38)
+                        .background(Circle().fill(.white.opacity(0.12)))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("返回全部")
+                Text(cat.title).font(.title3.weight(.bold)).foregroundStyle(.white)
+                if categorySearching.contains(cat.id) {
+                    ProgressView().tint(.white)
+                }
+                Spacer()
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 56)
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: columns),
+                      alignment: .leading, spacing: 18) {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    posterCard(item, width: (contentWidth - 32 - CGFloat(columns - 1) * 12) / CGFloat(columns))
+                        .scrollTransition(.animated(.spring(response: 0.5, dampingFraction: 0.88))) { content, phase in
+                            content
+                                .opacity(phase.isIdentity ? 1 : 0.2)
+                                .offset(y: phase.isIdentity ? 0 : 20)
+                        }
+                        .animation(.spring(response: 0.5, dampingFraction: 0.85)
+                            .delay(Double(min(index, 9)) * 0.04), value: selectedCategoryID)
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+        .padding(.bottom, Self.floatingBarClearance)
+        .task { await fillCategoriesBySearch() }
+        .accessibilityIdentifier("douyin.home.categoryPage.\(cat.id)")
     }
 
     // MARK: 底栏（Telegram 式悬浮功能区：液态玻璃胶囊四项 + 右侧独立圆形搜索钮）
