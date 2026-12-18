@@ -95,6 +95,108 @@ enum DYChatWebBridge {
         """, arguments: ["id": id], contentWorld: .page)
     }
 
+    /// 退出群聊第一路：进会话内的群设置面板点「退出群聊」行（官方群面板本就有这一行，
+    /// 见 DYMessageFixture 对照的网页结构）。列表右键菜单在真机上触发不到（Kai 两次 menu-missing），
+    /// 面板行是普通点击，可靠得多。大群网页没有设置面板时返回 panel-missing，调用方走可见官方页兜底。
+    static func quitGroupInChat(_ row: DYConversationRow, web: WKWebView) async throws {
+        let result = try await web.callAsyncJavaScript(helpersJS + quitInChatJS,
+            arguments: ["id": row.id, "name": row.name], contentWorld: .page)
+        let code = result as? String ?? "unknown"
+        DYLiveModel.log("DDQUIT in-chat result=\(code.prefix(200))")
+        guard code == "ok" else { throw BridgeError.reason(code) }
+    }
+
+    /// 可见官方页兜底：定位并高亮这个群的会话行，返回 found / missing
+    static func highlightConversation(_ row: DYConversationRow, web: WKWebView) async -> String {
+        let r = try? await web.callAsyncJavaScript(helpersJS + locateRowJS,
+            arguments: ["id": row.id, "name": row.name, "highlight": true], contentWorld: .page)
+        return r as? String ?? "missing"
+    }
+
+    /// 兜底页轮询：会话行还在不在（用户手动退出后行会消失）
+    static func conversationPresent(_ row: DYConversationRow, web: WKWebView) async -> Bool {
+        let r = try? await web.callAsyncJavaScript(helpersJS + locateRowJS,
+            arguments: ["id": row.id, "name": row.name, "highlight": false], contentWorld: .page)
+        return (r as? String) == "found"
+    }
+
+    static let locateRowJS = #"""
+    const conversationOf = e => {
+      let f=e[Object.keys(e).find(k=>k.startsWith('__reactFiber'))];
+      for(let i=0;f && i<10;i++,f=f.return) if(f.memoizedProps?.conversation) return f.memoizedProps.conversation;
+      return null;
+    };
+    const titleOf = e => (e.querySelector('[class*="conversationConversationItemtitle"],[class*="ConversationItemtitle"]')?.textContent || '').trim();
+    const rows=[...document.querySelectorAll('[data-e2e="conversation-item"]')];
+    let row=rows.find(e=>{const c=conversationOf(e); return c && 'conversation:'+c.id===id;})
+      || (rows.filter(e=>titleOf(e)===name).length===1 ? rows.find(e=>titleOf(e)===name) : null);
+    if (!row) {
+      // 虚拟列表没渲染到这一行：滚一屏再找（兜底页轮询会反复调用，逐屏逼近）
+      const wrap=document.querySelector('[class*="ConversationListwrapper"]');
+      const scroll=wrap && [wrap,...wrap.querySelectorAll('div')].find(e=>e.scrollHeight>e.clientHeight+5);
+      if (scroll && highlight) { scroll.scrollTop+=Math.max(200,scroll.clientHeight*0.8);
+        scroll.dispatchEvent(new Event('scroll',{bubbles:true})); }
+      return 'missing';
+    }
+    if (highlight) {
+      row.scrollIntoView({block:'center'});
+      row.style.outline='3px solid #fe2c55'; row.style.outlineOffset='-3px';
+      row.style.background='rgba(254,44,85,0.12)';
+    }
+    return 'found';
+    """#
+
+    static let quitInChatJS = #"""
+    if (window.__ddNativeChatID !== id) return 'not-in-chat';
+    const quitRow = () => optionRows().find(e => /^(退出群聊|退出该群|离开群聊|解散群聊|退出并解散.*)$/.test(optionTitle(e)));
+    const isOpen = () => !!document.querySelector('[class*="conversationConversationInfoopen"]') || rowsByText().length > 0;
+    if (!isOpen()) {
+      const toggle = infoToggle();
+      if (!toggle) return 'panel-missing';
+      invoke(toggle);
+      for (let i=0;i<25 && !isOpen();i++) await sleep(120);
+      if (!isOpen()) return 'panel-missing';
+    }
+    for (let i=0;i<30 && !optionRows().length;i++) await sleep(120);
+    // 面板行可能要滚动才渲染（成员列表下面）：滚面板找退出行
+    let target = quitRow();
+    for (let i=0;i<12 && !target;i++) {
+      const panel=document.querySelector('[class*="conversationConversationInfoopen"]') || optionRows()[0]?.parentElement;
+      const scroller=panel && [panel,...panel.querySelectorAll('div')].find(e=>e.scrollHeight>e.clientHeight+5);
+      if (!scroller) break;
+      scroller.scrollTop+=Math.max(200,scroller.clientHeight*0.8);
+      scroller.dispatchEvent(new Event('scroll',{bubbles:true}));
+      await sleep(200); target=quitRow();
+    }
+    if (!target) return 'panel-no-quit:' + optionRows().map(e=>optionTitle(e)).join('|').slice(0,120);
+    const targetTitle = optionTitle(target);
+    const clickTarget=[target,...target.querySelectorAll('*')].find(e=>typeof props(e)?.onClick==='function') || target;
+    invoke(clickTarget);
+    // 官方二次确认「确认退出此群聊?」按钮文案「退出群聊」
+    for (let i=0;i<40;i++) {
+      await sleep(150);
+      const dialogs=[...document.querySelectorAll('[role="dialog"],.semi-modal-content,.semi-modal,.semi-popconfirm')]
+        .filter(e=>/退出|解散/.test(e.textContent));
+      let clicked=false;
+      for (const d of dialogs) {
+        const btn=[...d.querySelectorAll('button,[role="button"],.semi-button')].find(e=>{
+          const t=e.textContent.trim();
+          return t && !/取消|关闭/.test(t) && /退出|解散|确定|确认/.test(t); });
+        if (btn) { invoke(btn); clicked=true; break; }
+      }
+      if (clicked) {
+        // 等面板关闭/会话切走作为完成信号；最长等 6 秒
+        for (let j=0;j<40;j++) {
+          await sleep(150);
+          if (!isOpen() || window.__ddNativeChatID !== id) return 'ok';
+        }
+        return 'not-confirmed';
+      }
+      if (!isOpen()) return 'ok';
+    }
+    return 'confirm-missing';
+    """#
+
     static func change(_ row: DYConversationRow, action: Action, web: WKWebView) async throws {
         let result = try await web.callAsyncJavaScript(helpersJS + conversationActionJS,
             arguments: ["id": row.id, "name": row.name, "avatar": row.avatar ?? "",

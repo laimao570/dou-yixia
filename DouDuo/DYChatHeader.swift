@@ -18,7 +18,6 @@ struct DYChatHeader: View {
         }
         .frame(maxWidth: maximumWidth, alignment: .leading)
         .fixedSize(horizontal: true, vertical: true)
-        .glassEffect(onProfile == nil ? .regular : .regular.interactive(), in: .capsule)
         .accessibilityIdentifier("douyin.messages.chat.header")
     }
 
@@ -33,11 +32,8 @@ struct DYChatHeader: View {
             .accessibilityHidden(true)
             Text(row.name).font(.headline).lineLimit(1)
             if let streak = row.streak { DYStreakBadge(streak: streak) }
-            if onProfile != nil {
-                Image(systemName: "chevron.forward").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            }
         }
-        .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 6)
+        .padding(.leading, 2).padding(.trailing, 8).padding(.vertical, 6)
         .contentShape(.capsule)
     }
 }
