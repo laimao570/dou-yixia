@@ -1453,6 +1453,11 @@ struct DYListPlayer: View {
     let presentsAuthor: Bool
     @State private var authorSheet: DYAweme.Author?
     let offlineLibrary: Bool
+    /// 第九轮：从卡片布局（哔哩哔哩式/YouTube式）点进来的播放页与抖音沉浸页统一：
+    /// 底部按 dock 高度留白（信息/进度/操作列位置一致），外层再叠同一套顶栏+底栏。
+    let unifiedHomeChrome: Bool
+    /// 评论打开/关闭时通知外层收起统一顶栏底栏，别盖住评论面板
+    var onCommentsVisibility: ((Bool) -> Void)? = nil
     @State private var networkIsOffline = false
     @State private var failedOfflineVideos: Set<String> = []
     @State private var userScrolling = false
@@ -1470,11 +1475,14 @@ struct DYListPlayer: View {
          loadMore: (() async -> [DYAweme])? = nil, loadOlder: (() async -> [DYAweme])? = nil,
          onAuthor: @escaping (DYAweme) -> Void,
          commentFocus: DYCommentFocus? = nil, hardStopOnDismiss: Bool = false, presentsAuthor: Bool = false,
-         offlineLibrary: Bool = false) {
+         offlineLibrary: Bool = false, unifiedHomeChrome: Bool = false,
+         onCommentsVisibility: ((Bool) -> Void)? = nil) {
         self.bridge = bridge; self.title = title
         self.presentsAuthor = presentsAuthor
         self.commentFocus = commentFocus
         self.offlineLibrary = offlineLibrary
+        self.unifiedHomeChrome = unifiedHomeChrome
+        self.onCommentsVisibility = onCommentsVisibility
         _networkIsOffline = State(initialValue: offlineLibrary && DYOfflineDownloads.shared.isOffline)
         self.hardStopOnDismiss = hardStopOnDismiss
         _showComments = State(initialValue: commentFocus != nil)
@@ -1519,13 +1527,17 @@ struct DYListPlayer: View {
         #endif
         .modifier(DYSearchPresentation(bridge: bridge, session: $searchSession, isSplit: $searchIsSplit,
                                       onOpen: { showComments = false }))
-        .onChange(of: showComments) { _, shown in if shown { searchSession = nil } }
+        .onChange(of: showComments) { _, shown in
+            if shown { searchSession = nil }
+            onCommentsVisibility?(shown)
+        }
         // Full-screen works own their chrome; do not inherit the author split
         // pane's hidden rail or the home page's pinned header.
         .environment(\.duoSystemBars, true)
         .environment(\.duoCleanScreen, false)
         .environment(\.duoInlineVideoNavigation, false)
         .environment(\.ddCoverLevel, offlineLibrary ? 0 : coverLevel)
+        .environment(\.dyClassicBottomBar, unifiedHomeChrome ? DDPlayerChrome.bottomDockHeight : 0)
         .onReceive(DYOfflineDownloads.shared.$isOffline.removeDuplicates()) { offline in
             guard offlineLibrary else { return }
             networkIsOffline = offline
@@ -1622,6 +1634,11 @@ struct DYListPlayer: View {
     }
 
     @ViewBuilder private func page(_ item: DYAweme, insets: EdgeInsets) -> some View {
+        // 统一播放页：底部留白抬到沉浸页 dock 之上，信息/进度条/小胶囊列三布局同位
+        let insets = unifiedHomeChrome
+            ? EdgeInsets(top: insets.top, leading: insets.leading,
+                         bottom: insets.bottom + DDPlayerChrome.bottomDockHeight, trailing: insets.trailing)
+            : insets
         let video = DYVideoPage(
             item: item, isCurrent: item.id == playback.currentID && (!offlineLibrary || (authorSheet == nil && web == nil)),
             insets: insets, resume: playback.resume[item.id],
