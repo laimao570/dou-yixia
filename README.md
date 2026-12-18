@@ -10,7 +10,7 @@
 
 <p align="center">iOS / iPadOS 26+ · 开源免费 · 非官方</p>
 
-![dou一下：主页三种排列真机截图](docs/screenshots/layouts-3.png)
+![dou一下：主页三种排列真机截图](docs/screenshots/layouts-3-v2.png)
 
 <sub>真机截图：抖音沉浸 / 哔哩哔哩式 / YouTube 式（状态栏已裁掉）。</sub>
 
