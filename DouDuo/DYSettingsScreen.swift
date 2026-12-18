@@ -201,11 +201,13 @@ struct DYSettingsScreen: View {
                 }
             }
             .task {
-                // 等弹出动画走完再建下方分区 + 扫缓存，别和动画抢主线程/IO
-                try? await Task.sleep(for: .milliseconds(380))
-                deferredReady = true
+                // 第十二轮：等弹出动画完全走完（约 0.5s）再建下方分区，插入不带动画；
+                // 之前 380ms 正撞动画收尾 + 布局，点设置时能感到一顿。
+                try? await Task.sleep(for: .milliseconds(650))
+                var tx = Transaction(); tx.disablesAnimations = true
+                withTransaction(tx) { deferredReady = true }
                 // 缓存统计再晚一点：它回来会触发整表重排，别和下方分区构建/用户首滑撞在一起
-                try? await Task.sleep(for: .milliseconds(700))
+                try? await Task.sleep(for: .milliseconds(900))
                 await loadCacheSize()
             }
         }
@@ -382,7 +384,7 @@ struct DDGlassSection<Content: View>: View {
                 .padding(.horizontal, 16)
                 .padding(.vertical, 6)
                 .glassEffect(.regular, in: .rect(cornerRadius: 26))
-                .shadow(color: .black.opacity(0.08), radius: 12, y: 4)
+                // 第十二轮：不再叠 shadow——玻璃卡本身已有边缘高光，阴影在弹出/滚动时逐帧离屏合成
             if let footer {
                 Text(footer).font(.footnote).foregroundStyle(.secondary)
                     .padding(.horizontal, 18)
@@ -392,21 +394,19 @@ struct DDGlassSection<Content: View>: View {
 }
 
 extension View {
-    /// 设置页玻璃底衬：固定柔和彩色光晕（不随滚动动），玻璃卡滑过时有折射感；
-    /// 光晕是静态层一次渲染，不逐帧计算。
+    /// 设置页玻璃底衬：固定柔和彩色光晕（不随滚动动），玻璃卡滑过时有折射感。
+    /// 第十二轮：光晕用径向渐变直接画，不再 Circle+blur(90~100)——大半径模糊在 sheet
+    /// 弹出动画期间每帧离屏重算，是点设置卡顿的主因；渐变是纯合成层，动画只挪位置。
     func ddSettingsGlassBackdrop(scheme: ColorScheme) -> some View {
         background {
             ZStack {
                 Color(uiColor: .systemGroupedBackground)
-                Circle().fill(Color.blue.opacity(scheme == .dark ? 0.38 : 0.30))
-                    .frame(width: 360, height: 360).blur(radius: 90)
-                    .offset(x: -140, y: -280)
-                Circle().fill(Color.purple.opacity(scheme == .dark ? 0.32 : 0.24))
-                    .frame(width: 320, height: 320).blur(radius: 90)
-                    .offset(x: 160, y: -60)
-                Circle().fill(Color.pink.opacity(scheme == .dark ? 0.26 : 0.20))
-                    .frame(width: 340, height: 340).blur(radius: 100)
-                    .offset(x: -120, y: 300)
+                RadialGradient(colors: [Color.blue.opacity(scheme == .dark ? 0.38 : 0.30), .clear],
+                               center: .topLeading, startRadius: 0, endRadius: 420)
+                RadialGradient(colors: [Color.purple.opacity(scheme == .dark ? 0.32 : 0.24), .clear],
+                               center: .topTrailing, startRadius: 0, endRadius: 380)
+                RadialGradient(colors: [Color.pink.opacity(scheme == .dark ? 0.26 : 0.20), .clear],
+                               center: .bottomLeading, startRadius: 0, endRadius: 400)
             }
             .ignoresSafeArea()
         }

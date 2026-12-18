@@ -122,7 +122,9 @@ final class DYClassicBarState {
     }
 }
 
-let DYClassicBottomBarHeight: CGFloat = 50
+/// 第十二轮：经典底栏改悬浮功能区（胶囊 62 + 离底 22 + 间距 16），
+/// 视频信息/进度条与消息/我的内容都按这个高度上移避让。
+let DYClassicBottomBarHeight: CGFloat = 100
 
 @MainActor @Observable
 final class DYPlaybackVisibility {
@@ -185,9 +187,14 @@ struct DYHiddenWhilePlaying: ViewModifier {
 struct DYClassicBottomBar<More: View>: View {
     static var height: CGFloat { DYClassicBottomBarHeight }
     let tab: DYMainTab
+    /// 当前频道（首页/朋友选中态）；消息/我的页传 nil 即可
+    var channel: DYTab? = nil
     let unread: Int
     let immersive: Bool
     let onSelect: (DYMainTab) -> Void
+    var onFriends: () -> Void = {}
+    var onPublish: () -> Void = {}
+    var onSearch: () -> Void = {}
     let onImmersive: () -> Void
     @ViewBuilder let more: () -> More
     @Environment(\.appTheme) private var theme
@@ -195,91 +202,122 @@ struct DYClassicBottomBar<More: View>: View {
 
     private var overVideo: Bool { tab == .home }
     private var ink: Color { overVideo ? .white : Color.primary }
+    private var subInk: Color { ink.opacity(0.62) }
 
     var body: some View {
-        HStack(spacing: 0) {
-            if !immersive {
-                item("首页", .home)
-                Menu { more() } label: { label("更多", selected: false) }
-                    .menuStyle(.button)
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("douyin.more")
-            }
-            immersiveButton
-            if !immersive {
-                item("消息", .messages, badge: unread)
-                item("我", .mine)
-            }
-        }
-        .frame(height: Self.height)
-        .padding(.horizontal, 6)
-        .frame(maxWidth: .infinity)
-        .ignoresSafeArea(.container, edges: .horizontal)
-        .background {
+        Group {
             if immersive {
-                Color.clear
-            } else if overVideo {
-                // 抖音底栏是黑底。透明时底栏区域会透出黑边模糊/下一页封面，看起来像一条多余色带。
-                Color.black.ignoresSafeArea(edges: .bottom)
+                // 清屏沉浸：只留退出圆钮（播放时淡出），悬浮五项收起
+                Button(action: onImmersive) {
+                    Image(systemName: "arrow.down.right.and.arrow.up.left")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(ink)
+                        .frame(width: 62, height: 62).contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .modifier(DYHiddenWhilePlaying(enabled: true))
+                .accessibilityLabel("退出沉浸")
+                .accessibilityIdentifier("douyin.immersive")
+                .frame(maxWidth: .infinity)
             } else {
-                Rectangle().fill(.bar).ignoresSafeArea(edges: .bottom)
+                // 第十二轮：与卡片主页图二同一悬浮功能区——液态玻璃胶囊五项 + 右侧搜索圆钮。
+                // 原经典底栏「更多」菜单（静音/听书/连播/方向/设置等）改长按胶囊打开，功能不丢。
+                HStack(spacing: 10) {
+                    HStack(spacing: 0) {
+                        item("首页", symbol: tab == .home && channel == .recommend ? "house.fill" : "house",
+                             selected: tab == .home && channel == .recommend) { onSelect(.home) }
+                        item("朋友", symbol: tab == .home && channel == .follow ? "person.2.fill" : "person.2",
+                             selected: tab == .home && channel == .follow) { onFriends() }
+                        publishButton
+                        item("消息", symbol: tab == .messages ? "message.fill" : "message",
+                             selected: tab == .messages, badge: unread) { onSelect(.messages) }
+                        item("我的", symbol: tab == .mine ? "person.crop.circle.fill" : "person.crop.circle",
+                             selected: tab == .mine) { onSelect(.mine) }
+                    }
+                    .padding(.horizontal, 4)
+                    .frame(height: 62)
+                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .contextMenu { more() }
+                    .accessibilityIdentifier("douyin.more")
+                    if tab != .messages {
+                        Button(action: onSearch) {
+                            Image(systemName: "magnifyingglass")
+                                .font(.system(size: 22, weight: .semibold))
+                                .foregroundStyle(ink)
+                                .frame(width: 62, height: 62).contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                        .accessibilityLabel("搜索")
+                        .accessibilityIdentifier("douyin.home.search")
+                        .transition(.scale.combined(with: .opacity))
+                    }
+                }
+                .frame(maxWidth: 600)
+                .frame(maxWidth: .infinity)
+                .animation(.easeOut(duration: 0.22), value: tab)
             }
         }
+        .padding(.horizontal, 14)
+        .padding(.bottom, 22)
         .animation(.easeOut(duration: 0.2), value: immersive)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("douyin.bottomBar")
     }
 
-    private func label(_ title: String, selected: Bool) -> some View {
-        Text(title)
-            .font(.system(size: 17, weight: selected ? .semibold : .regular))
-            .foregroundStyle(ink.opacity(selected ? 1 : 0.6))
-            .frame(maxWidth: .infinity, minHeight: Self.height)
-            .contentShape(Rectangle())
-            .shadow(color: .black.opacity(overVideo ? 0.45 : 0), radius: 3, y: 1)
-    }
-
-    private func item(_ title: String, _ target: DYMainTab, badge: Int = 0) -> some View {
-        Button { onSelect(target) } label: {
-            Text(title)
-                .font(.system(size: 17, weight: tab == target ? .semibold : .regular))
-                .foregroundStyle(ink.opacity(tab == target ? 1 : 0.6))
-                .shadow(color: .black.opacity(overVideo ? 0.45 : 0), radius: 3, y: 1)
-                .overlay(alignment: .topTrailing) {
-                    if badge > 0 {
-                        Text(badge > 99 ? "99+" : String(badge))
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 5)
-                            .frame(minWidth: 17, minHeight: 17)
-                            .background(Capsule().fill(theme.status.danger.color(for: scheme)))
-                            .fixedSize()
-                            .offset(x: 12, y: -8)
+    private func item(_ title: String, symbol: String, selected: Bool, badge: Int = 0,
+                      action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            VStack(spacing: 3) {
+                Image(systemName: symbol)
+                    .font(.system(size: 20, weight: selected ? .semibold : .regular))
+                    .overlay(alignment: .topTrailing) {
+                        if badge > 0 {
+                            Text(badge > 99 ? "99+" : "\(badge)")
+                                .font(.system(size: 10, weight: .bold).monospacedDigit())
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
+                                .background(Capsule().fill(theme.status.danger.color(for: scheme)))
+                                .offset(x: 12, y: -6)
+                        }
                     }
-                }
-                .frame(maxWidth: .infinity, minHeight: Self.height)
-                .contentShape(Rectangle())
+                Text(title).font(.caption2.weight(selected ? .semibold : .regular))
+            }
+            .foregroundStyle(selected ? ink : subInk)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 7)
+            .background {
+                if selected { Capsule().fill(ink.opacity(0.14)).padding(.horizontal, 2) }
+            }
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier("douyin.tab.\(target)")
-        .accessibilityValue(tab == target ? "已选择" : "")
+        .accessibilityLabel(title)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private var immersiveButton: some View {
-        Button(action: onImmersive) {
-            Image(systemName: immersive ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(ink.opacity(immersive ? 0.7 : 1))
-                .frame(width: 40, height: 28)
-                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(ink.opacity(immersive ? 0.5 : 0.95), lineWidth: 2))
-                .padding(.bottom, 14)
-                .frame(maxWidth: immersive ? nil : .infinity, minHeight: Self.height)
-                .contentShape(Rectangle())
-                .modifier(DYHiddenWhilePlaying(enabled: immersive))
+    /// 抖音式发布钮（与卡片主页同款红青错位方块），打开抖音网页版发布
+    private var publishButton: some View {
+        Button(action: onPublish) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 9)
+                    .fill(Color(red: 0.10, green: 0.80, blue: 0.85))
+                    .frame(width: 38, height: 27).offset(x: -4)
+                RoundedRectangle(cornerRadius: 9)
+                    .fill(Color(red: 0.95, green: 0.18, blue: 0.35))
+                    .frame(width: 38, height: 27).offset(x: 4)
+                RoundedRectangle(cornerRadius: 9)
+                    .fill(ink).frame(width: 38, height: 27)
+                Image(systemName: "plus")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(overVideo ? Color.black : Color(uiColor: .systemBackground))
+            }
+            .frame(maxWidth: .infinity)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(immersive ? "退出沉浸" : "沉浸模式")
-        .accessibilityIdentifier("douyin.immersive")
+        .accessibilityLabel("发布")
     }
 }
 
@@ -545,14 +583,19 @@ struct DYAuthorFollowMark: View {
 @available(iOS 27.1, *)
 struct DYClassicBottomBarHost<More: View>: View {
     let tab: DYMainTab
+    var channel: DYTab? = nil
     let unread: Int
     let immersive: Bool
     let onSelect: (DYMainTab) -> Void
+    var onFriends: () -> Void = {}
+    var onPublish: () -> Void = {}
+    var onSearch: () -> Void = {}
     let onImmersive: () -> Void
     @ViewBuilder let more: () -> More
     var body: some View {
         GeometryReader { g in
-            DYClassicBottomBar(tab: tab, unread: unread, immersive: immersive, onSelect: onSelect,
+            DYClassicBottomBar(tab: tab, channel: channel, unread: unread, immersive: immersive, onSelect: onSelect,
+                               onFriends: onFriends, onPublish: onPublish, onSearch: onSearch,
                                onImmersive: onImmersive, more: more)
                 .padding(.leading, g.safeAreaInsets.leading)
                 .frame(width: g.size.width + g.safeAreaInsets.leading + g.safeAreaInsets.trailing)
@@ -560,7 +603,6 @@ struct DYClassicBottomBarHost<More: View>: View {
                 .frame(maxHeight: .infinity, alignment: .bottom)
         }
         .frame(height: DYClassicBottomBarHeight)
-        .padding(.bottom, 4)
         .ignoresSafeArea(.container, edges: .bottom)
     }
 }

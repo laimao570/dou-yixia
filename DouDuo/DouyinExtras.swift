@@ -2525,6 +2525,9 @@ struct DYMineScreen: View {
     /// App 内登录页（DYAppLoginScreen）；检测到未登录时进「我的」先弹它
     @State private var showLogin = false
     @State private var showAccounts = false
+    /// 设置入口（第十二轮：卡片主页小胶囊/右上头像去掉后，设置统一从「我的」页进）
+    @State private var showSettings = false
+    @State private var settingsCoverID = UUID()
     /// 发布作品：开抖音创作者中心的上传页（DYUploadScreen），关掉后刷新作品列表
     @State private var showUpload = false
     /// 批量管理（作品 / 喜欢 / 收藏）：多选后删除、改可见范围、取消喜欢 / 收藏、放进收藏夹
@@ -2559,13 +2562,21 @@ struct DYMineScreen: View {
                     // 嵌在信息页（简洁 / 极简）时「账号」在右侧栏，顶栏不放，免得跟返回键挤在一起
                     if !embedded {
                         ToolbarItem(placement: .primaryAction) {
-                            Button("账号", systemImage: "person.2.circle") { showAccounts = true }
-                                .accessibilityIdentifier("douyin.mine.accounts.toolbar")
+                            HStack(spacing: 18) {
+                                Button("账号", systemImage: "person.2.circle") { showAccounts = true }
+                                    .accessibilityIdentifier("douyin.mine.accounts.toolbar")
+                                settingsButton
+                            }
                         }
                     }
                 }
         }
         .onReceive(NotificationCenter.default.publisher(for: .dyOpenAccounts)) { _ in if embedded { showAccounts = true } }
+        .sheet(isPresented: $showSettings) { DYSettingsScreen() }
+        .onChange(of: showSettings) { _, open in
+            if open { DDPlayback.shared.beginSettingsCover(settingsCoverID) }
+            else { DDPlayback.shared.endSettingsCover(settingsCoverID) }
+        }
         .sheet(isPresented: $showAccounts) {
             DYAccountsScreen(onChanged: { Task { await accountChanged() } },
                              onAddAccount: {
@@ -2577,6 +2588,16 @@ struct DYMineScreen: View {
                              })
         }
 
+    }
+
+    private var settingsButton: some View {
+        Button { showSettings = true } label: {
+            Image(systemName: "gearshape").font(.body.weight(.medium))
+                .frame(width: 32, height: 32).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("设置")
+        .accessibilityIdentifier("douyin.mine.settings")
     }
 
     /// 切换 / 退出 / 添加账号后：签名页重载，清空当前页面数据，重新读资料
@@ -2634,6 +2655,7 @@ struct DYMineScreen: View {
                 HStack {
                     Text("我的").font(.title2.weight(.semibold))
                     Spacer(minLength: 0)
+                    settingsButton
                 }
                 .padding(.horizontal, 20)
                 .frame(height: theme.messages.headerHeight)

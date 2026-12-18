@@ -10,7 +10,8 @@ assert "@Published var immersive = false" in m.group(1)
 assert re.search(r"var hidden: Bool \{ liveRoom \|\| immersive \|\| concept \}", m.group(1)), "直播间、沉浸、概念模式任一开着都要藏"
 assert ".onChange(of: statusBarHidden, initial: true) { _, on in DDStatusBarPolicy.shared.immersive = on }" in feed, "上游首页要上报沉浸（概念模式只在 Duo 外屏藏）"
 assert ".onChange(of: statusBarImmersive, initial: true) { _, on in DDStatusBarPolicy.shared.immersive = on }" in feed, "经典首页要上报沉浸"
-assert feed.count("DDStatusBarPolicy.shared.immersive = false") == 2, "两种宿主消失时都要复位"
+# 两种宿主 onDisappear 各一处 + 第十二轮常驻隐藏退出/切布局手动复位两处
+assert feed.count("DDStatusBarPolicy.shared.immersive = false") == 4, "宿主消失与常驻隐藏时都要复位"
 m = re.search(r"private var statusBarImmersive: Bool \{(.*?)\n    \}", feed, re.S)
 assert m and "cleanScreen" in m.group(1) and "DYImmersiveState.shared.on" in m.group(1) and "mainTab == .home" in m.group(1), \
     "经典首页：底栏沉浸按钮和更多菜单沉浸都算，只在首页"

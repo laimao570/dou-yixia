@@ -2183,8 +2183,10 @@ struct DYMessagesScreen: View {
     }
 
     /// Lists retain identity/scroll position, while the chat WKWebView stays mounted.
+    /// 第十二轮：ZStack 必须 .topLeading——默认居中会把分类子页返回键顶到页面中间悬浮
+    /// （粉丝消息/系统通知/全部互动截图里的「<」就在中间），标题居中由子页自己的标题行保证。
     private var detailPane: some View {
-        ZStack {
+        ZStack(alignment: .topLeading) {
             ForEach([DYMsgRoute.interactive, .fans, .system, .stranger], id: \.self) { route in
                 if visitedRoutes.contains(route) {
                     let visible = !navigation.isChat && navigation.category == route
@@ -2225,7 +2227,8 @@ struct DYMessagesScreen: View {
                         .frame(width: 44, height: 44).contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .padding(.leading, 8).padding(.top, messageTopInset)
+                // 左上角与子页居中标题同一行：标题行 vertical 14 + headline，44pt 键顶上 +3 对齐中心
+                .padding(.leading, 8).padding(.top, messageTopInset + 3)
                 .accessibilityLabel("返回")
                 .accessibilityIdentifier("douyin.messages.back")
             }

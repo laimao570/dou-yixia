@@ -2019,7 +2019,8 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
         .task {
             // 只预取一页直播元数据，不拉流、不进房；用户点直播时不必再从零等列表。
             guard tab != .live else { return }
-            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            // 第十二轮：直播预取推迟到进入动画/首帧播放稳定之后，不与进入抢主线程与网络
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
             guard live.rooms.isEmpty, !Task.isCancelled else { return }
             await live.load(bridge, reset: true)
         }
@@ -3214,23 +3215,48 @@ struct DouyinFeedScreen: View {
     /// 信息流首页底栏跳沉浸页（Shorts/订阅/直播…）时的临时覆盖，返回钮回信息流；
     /// 不改用户的布局设置，沉浸页与信息流共用同一份 feed/bridge，不换一批视频。
     @State private var immersiveOverride = false
-    /// 第十一轮退出分段：先停解码/弹幕再滑出，动画后才拆播放器，避免同帧全拆+主页重绘卡顿
+    /// 第十一轮退出分段：先停解码/弹幕再滑出，避免同帧全拆+主页重绘卡顿
     @State private var immersiveExiting = false
+    /// 第十二轮进出卡顿根治：沉浸页首次构建后常驻隐藏，不再每次进入重建整套
+    /// TabView/分页播放器/弹幕/直播模型、退出再全拆（那是进入慢、退出卡的根源）。
+    /// 隐藏期间冻结 body + cover 暂停闸门常闭；内存警告时才真正拆掉。
+    @State private var immersiveMounted = false
+    @State private var immersiveCoverHeld = false
+    @State private var immersiveEntering = false
     private var homeLayout: DDHomeLayout { DDHomeLayout(rawValue: homeLayoutRaw) ?? .youtube }
+    private var immersiveVisible: Bool { homeLayout == .douyin || immersiveOverride }
+
+    private func enterImmersive(channel: String, itemID: String?) {
+        if let itemID { shared.feed.handoffCurrentID = itemID }
+        let firstMount = !immersiveMounted
+        immersiveMounted = true
+        if immersiveCoverHeld { DDPlayback.shared.releaseCover(); immersiveCoverHeld = false }
+        immersiveExiting = false
+        immersiveEntering = true
+        immersiveOverride = true
+        DispatchQueue.main.async {
+            withAnimation(.easeOut(duration: 0.24)) { immersiveEntering = false }
+        }
+        // 频道定位等进入动画走完再切，避免切频道动画与进入动画同帧叠加
+        DispatchQueue.main.asyncAfter(deadline: .now() + (firstMount ? 0.35 : 0.28)) {
+            DDHomeLayout.openChannel(channel, itemID: itemID)
+        }
+    }
 
     /// 分段退出：①立刻停全部播放器解码/音频（弹幕随播放停）②沉浸页滑出+主页淡入
-    /// ③动画结束后才移除沉浸页拆播放器/预热/直播，最后释放 cover 恢复播放闸门。
-    /// 以前是同帧瞬间移除：拆解+主页整表重绘挤在一帧，上滑退出特别卡。
+    /// ③动画结束后只隐藏常驻（不拆播放器/预热/直播），cover 闸门保持关闭防后台出声，
+    /// 下次进入直接揭开，动画期间只做合成层位移/透明度。
     private func exitImmersive() {
         guard immersiveOverride, !immersiveExiting else { return }
         DDPlayback.shared.pauseAll(reason: .cover)
+        immersiveCoverHeld = true
         withAnimation(.easeIn(duration: 0.22)) { immersiveExiting = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) {
             immersiveOverride = false
             immersiveExiting = false
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
-                DDPlayback.shared.releaseCover()
-            }
+            // 常驻隐藏不会触发沉浸页 onDisappear，状态栏策略手动复位，免得主页时间/信号一直藏着
+            DDStatusBarPolicy.shared.immersive = false
+            DDStatusBarPolicy.shared.concept = false
         }
     }
 
@@ -3241,26 +3267,28 @@ struct DouyinFeedScreen: View {
                 // 沉浸页盖着时冻结主页 body：feed 更新不再触发整表卡片重算，退出那帧也不整表重绘
                 DDFrozenWhenCovered(covered: immersiveOverride && !immersiveExiting) {
                     DDLayoutHomeView(bridge: shared.bridge, feed: shared.feed, layout: homeLayout) { channel, itemID in
-                        if let itemID { shared.feed.handoffCurrentID = itemID }
-                        immersiveExiting = false
-                        immersiveOverride = true
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                            DDHomeLayout.openChannel(channel, itemID: itemID)
-                        }
+                        enterImmersive(channel: channel, itemID: itemID)
                     }
                 }
                 .opacity(immersiveOverride && !immersiveExiting ? 0 : 1)
                 .allowsHitTesting(!immersiveOverride)
                 .accessibilityHidden(immersiveOverride)
             }
-            if homeLayout == .douyin || immersiveOverride {
-                if #available(iOS 27.1, *), DDChromeMode.isClassic(chromeModeRaw) {
-                    DYClassicFeedScreen(bridge: shared.bridge, feed: shared.feed)
-                        .modifier(DDImmersiveExitModifier(exiting: immersiveExiting))
-                } else {
-                    DYUpstreamFeedScreen(bridge: shared.bridge, feed: shared.feed)
-                        .modifier(DDImmersiveExitModifier(exiting: immersiveExiting))
+            if homeLayout == .douyin || immersiveMounted {
+                // 常驻隐藏时冻结 body：feed/角标更新不触发沉浸页整树重算，主页滚动不受影响
+                DDFrozenWhenCovered(covered: !immersiveVisible) {
+                    Group {
+                        if #available(iOS 27.1, *), DDChromeMode.isClassic(chromeModeRaw) {
+                            DYClassicFeedScreen(bridge: shared.bridge, feed: shared.feed)
+                        } else {
+                            DYUpstreamFeedScreen(bridge: shared.bridge, feed: shared.feed)
+                        }
+                    }
+                    .modifier(DDImmersiveExitModifier(exiting: immersiveExiting || immersiveEntering))
                 }
+                .opacity(immersiveVisible ? 1 : 0)
+                .allowsHitTesting(immersiveVisible && !immersiveExiting)
+                .accessibilityHidden(!immersiveVisible)
             }
         }
         .overlay(alignment: .topLeading) {
@@ -3281,7 +3309,24 @@ struct DouyinFeedScreen: View {
                 .accessibilityIdentifier("douyin.layout.backHome")
             }
         }
-        .onChange(of: homeLayoutRaw) { _, _ in immersiveOverride = false }
+        .onChange(of: homeLayoutRaw) { _, raw in
+            immersiveOverride = false
+            if (DDHomeLayout(rawValue: raw) ?? .youtube) == .douyin {
+                immersiveMounted = true
+                if immersiveCoverHeld { DDPlayback.shared.releaseCover(); immersiveCoverHeld = false }
+            } else if immersiveMounted, !immersiveCoverHeld {
+                DDPlayback.shared.pauseAll(reason: .cover)
+                immersiveCoverHeld = true
+                DDStatusBarPolicy.shared.immersive = false
+                DDStatusBarPolicy.shared.concept = false
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+            // 内存吃紧且沉浸页正隐藏：真正拆掉常驻层释放播放器，下次进入重建
+            guard immersiveMounted, !immersiveVisible else { return }
+            immersiveMounted = false
+            if immersiveCoverHeld { DDPlayback.shared.releaseCover(); immersiveCoverHeld = false }
+        }
         .modifier(DYHashtagFilterPresentation())
         // 剪贴板里有抖音视频链接：回到 App 直接打开播放
         .modifier(DYSharedLinkOpener(bridge: shared.bridge))
@@ -3747,7 +3792,8 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
         .task {
             // 只预取一页直播元数据，不拉流、不进房；用户点直播时不必再从零等列表。
             guard tab != .live else { return }
-            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            // 第十二轮：直播预取推迟到进入动画/首帧播放稳定之后，不与进入抢主线程与网络
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
             guard live.rooms.isEmpty, !Task.isCancelled else { return }
             await live.load(bridge, reset: true)
         }
@@ -3856,10 +3902,19 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
                         .ignoresSafeArea(.container, edges: [.bottom, .trailing])
                 }
             } else if !DYClassicBarState.shared.hidden.contains(mainTab) {
-                DYClassicBottomBarHost(tab: mainTab, unread: noticeUnread, immersive: cleanScreen && mainTab == .home,
+                DYClassicBottomBarHost(tab: mainTab, channel: mainTab == .home ? tab : nil,
+                                   unread: noticeUnread, immersive: cleanScreen && mainTab == .home,
                                    onSelect: { target in
-                                       mainTab = target
+                                       // 首页再点 = 回推荐（已在推荐再点刷新，与卡片主页同口径）
+                                       if target == .home, mainTab == .home { tapChannel(.recommend) }
+                                       else { mainTab = target }
                                    },
+                                   onFriends: {
+                                       if mainTab != .home { mainTab = .home }
+                                       tapChannel(.follow)
+                                   },
+                                   onPublish: { web = DYWebTarget(url: URL(string: "https://www.douyin.com/")!) },
+                                   onSearch: { openSearch() },
                                    onImmersive: {
                                        if mainTab != .home { mainTab = .home }
                                        cleanScreen.toggle()

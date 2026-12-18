@@ -13,8 +13,8 @@ enum DDHomeLayout: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .douyin: "抖音"
-        case .bilibili: "哔哩哔哩式"
-        case .youtube: "YouTube式"
+        case .bilibili: "哔哩哔哩"
+        case .youtube: "YouTube"
         }
     }
     var subtitle: String {
@@ -41,7 +41,7 @@ enum DDHomeLayout: String, CaseIterable, Identifiable {
     /// 老用户升级一次性切到 YouTube（新装靠 @AppStorage 默认值就是 YouTube）；
     /// 切过一次之后用户在设置里改成别的，不再覆盖。
     static func applyOnce(_ d: UserDefaults = .standard) {
-        // 已删除的布局（如旧版 Netflix / 腾讯视频式）回退 YouTube 式，不留无效选项
+        // 已删除的布局（如旧版 Netflix / 腾讯视频式）回退 YouTube，不留无效选项
         if let raw = d.string(forKey: key), DDHomeLayout(rawValue: raw) == nil {
             d.set(youtube.rawValue, forKey: key)
         }
@@ -58,7 +58,7 @@ enum DDHomeLayout: String, CaseIterable, Identifiable {
         guard d.bool(forKey: "douduo_home_layout_notice") else { return }
         d.removeObject(forKey: "douduo_home_layout_notice")
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-            feed.showToast("主页已换成 YouTube 式排列 · 可在设置 → 界面模式里切换")
+            feed.showToast("主页已换成 YouTube 排列 · 可在设置 → 界面模式里切换")
         }
     }
     static func openChannel(_ channel: String, itemID: String? = nil) {
@@ -105,17 +105,12 @@ struct DDLayoutHomeView: View {
     @State private var visitedTabs: Set<DYMainTab> = [.home]
     @State private var authorTarget: DYAweme.Author?
     @ObservedObject private var messageCache = DYMessageCache.shared
-    @State private var showSettings = false
     @State private var web: DYWebTarget?
     @State private var refreshing = false
     /// 自动加载更多节流：上次尝试时间 + 已停自动加载的频道（零增长/失败后停，手动重试恢复）
     @State private var lastLoadMoreAt = Date.distantPast
     @State private var stalledChannels: Set<DDHomeChannel> = []
     @State private var contentWidth: CGFloat = 390
-    /// 右上角本人头像（与沉浸页顶栏同源 selfProfile）；未登录为 nil 显示占位
-    @State private var myUser: DYUser?
-    /// 右下小胶囊「回顶部」触发令牌（content 内 ScrollViewReader 响应）
-    @State private var scrollTopToken = 0
 
     private var bg: Color { Color(uiColor: .systemBackground) }
     private var fg: Color { .primary }
@@ -159,11 +154,6 @@ struct DDLayoutHomeView: View {
                 .opacity(mainTab == .home ? 1 : 0)
                 .allowsHitTesting(mainTab == .home)
                 .accessibilityHidden(mainTab != .home)
-                if mainTab == .home {
-                    homeCapsule
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                        .padding(.trailing, 12).padding(.bottom, Self.floatingBarClearance + 8) // 上移避开悬浮底栏
-                }
                 if visitedTabs.contains(.messages) {
                     DYMessagesScreen(bridge: bridge,
                                      onMine: { selectMainTab(.mine) },
@@ -207,7 +197,6 @@ struct DDLayoutHomeView: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { contentWidth = $0 }
         .task {
-            if myUser == nil { Task { myUser = try? await bridge.selfProfile() } }
             if feed.items.isEmpty {
                 _ = feed.restoreForLaunch()
             }
@@ -221,7 +210,6 @@ struct DDLayoutHomeView: View {
         .sheet(item: $authorTarget) { author in
             NavigationStack { DYAuthorScreen(bridge: bridge, author: author, onWeb: { u in web = DYWebTarget(url: u) }) }
         }
-        .sheet(isPresented: $showSettings) { DYSettingsScreen() }
         .fullScreenCover(item: $web) { target in DouyinWebScreen(start: target.url) }
     }
 
@@ -342,22 +330,17 @@ struct DDLayoutHomeView: View {
         onImmersive(channel.rawValue, item.id)
     }
 
-    // MARK: 顶栏（第十一轮：与抖音沉浸参照图一致——关注/推荐/直播/信息一排 + 右上角本人头像；
-    // 左上设置齿轮与右上搜索图标去掉，搜索/设置移入右下小胶囊）
+    // MARK: 顶栏（第十二轮：只留关注/推荐/直播/消息居中一排；
+    // 右上角头像进我的、右下小胶囊都去掉，设置入口在「我的」页顶栏）
 
     private var topBar: some View {
-        ZStack {
-            HStack(spacing: 22) {
-                ForEach(DDHomeChannel.allCases, id: \.self) { c in
-                    channelTab(c)
-                }
-                infoTab
+        HStack(spacing: 22) {
+            ForEach(DDHomeChannel.allCases, id: \.self) { c in
+                channelTab(c)
             }
-            HStack(spacing: 0) {
-                Spacer()
-                mineAvatarButton
-            }
+            infoTab
         }
+        .frame(maxWidth: .infinity)
         .padding(.horizontal, 12)
         .padding(.top, 8)
         .padding(.bottom, 6)
@@ -386,45 +369,6 @@ struct DDLayoutHomeView: View {
         .buttonStyle(.plain)
         .accessibilityLabel("消息")
         .accessibilityIdentifier("douyin.messages.top")
-    }
-
-    /// 右上角本人头像 = 个人主页入口（未登录占位头像，点进我的页登录）
-    private var mineAvatarButton: some View {
-        Button { selectMainTab(.mine) } label: {
-            CachedAsyncImage(url: myUser?.avatar.flatMap(URL.init(string:))) { img in
-                img.resizable().scaledToFill()
-            } placeholder: {
-                Image(systemName: "person.crop.circle")
-                    .font(.system(size: 26)).foregroundStyle(subFg)
-            }
-            .frame(width: 30, height: 30)
-            .clipShape(Circle())
-            .overlay(Circle().strokeBorder(fg.opacity(0.15), lineWidth: 0.5))
-            .frame(width: 44, height: 44)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("我的")
-        .accessibilityIdentifier("douyin.mine.top")
-    }
-
-    // MARK: 右下小胶囊功能区（与沉浸页 DYRailCapsule 同样式同尺寸，悬浮不占布局、滚动不重建）
-
-    private var homeCapsule: some View {
-        // 搜索已移到悬浮底栏右侧独立圆钮，这里不重复放
-        DYRailCapsule(slots: [
-            DYRailSlot(id: "home.capsule.refresh", icon: "arrow.clockwise", tint: .white, label: "刷新") {
-                scrollTopToken += 1
-                Task { await refresh() }
-            },
-            DYRailSlot(id: "home.capsule.top", icon: "arrow.up.to.line", tint: .white, label: "回顶部") {
-                scrollTopToken += 1
-            },
-            DYRailSlot(id: "home.capsule.settings", icon: "gearshape", tint: .white, label: "设置") {
-                showSettings = true
-            },
-        ])
-        .themeShadow(.mediaLabel)
     }
 
     private func channelTab(_ c: DDHomeChannel) -> some View {
@@ -471,11 +415,6 @@ struct DDLayoutHomeView: View {
                 .refreshable { await refresh() }
                 .onChange(of: lastPlayedID) { _, id in
                     if let id { withAnimation { proxy.scrollTo(id, anchor: .center) } }
-                }
-                .onChange(of: scrollTopToken) { _, _ in
-                    if let first = displayItems.first {
-                        withAnimation { proxy.scrollTo(first.id, anchor: .top) }
-                    }
                 }
             }
         }
