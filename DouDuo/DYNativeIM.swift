@@ -182,10 +182,15 @@ struct DYIMMessage: Equatable, Identifiable {
         }
         func int(_ key: String) -> Int { (o[key] as? NSNumber)?.intValue ?? 0 }
         if isSystem {
-            let t = (o["text"] as? String) ?? (o["tips"] as? String) ?? (o["hint_content"] as? String) ?? ""
-            return .system(t.isEmpty ? "[系统消息]" : t)
+            let t = (o["text"] as? String) ?? (o["tips"] as? String) ?? (o["hint_content"] as? String)
+                ?? ((o["locale_resources"] as? [[String: Any]])?.first?["text"] as? String) ?? ""
+            // 模板占位符 {{0}}… 必须替换；参数找不到就隐藏这一行，绝不把乱码露给用户
+            return .system(Self.renderTemplate(t, json: o) ?? "")
         }
-        if type == 7 || awe == 700 || awe == 0, let t = o["text"] as? String { return .text(t) }
+        if type == 7 || awe == 700 || awe == 0, let t = o["text"] as? String {
+            if Self.hasPlaceholder(t) { return .system(Self.renderTemplate(t, json: o) ?? "") }
+            return .text(t)
+        }
         switch awe {
         case 500...599:
             return .sticker(url: url("url"), width: int("width"), height: int("height"))
@@ -218,9 +223,9 @@ struct DYIMMessage: Equatable, Identifiable {
             func names(_ key: String) -> String {
                 ((o[key] as? [[String: Any]]) ?? []).compactMap { $0["nickname"] as? String }.joined(separator: "、")
             }
-            guard !template.isEmpty else { return .system("[群通知]") }
-            return .system(template.replacingOccurrences(of: "{0}", with: names("active_users"))
-                .replacingOccurrences(of: "{1}", with: names("passive_users")))
+            guard !template.isEmpty else { return .system("") }
+            _ = names
+            return .system(Self.renderTemplate(template, json: o) ?? "")
         default:
             if type == 15, let hello = o["hello_text"] as? String { return .system("[打招呼] " + hello) }
             if type == 15, let hint = o["hint_text"] as? String, !hint.isEmpty { return .system(hint) }
@@ -235,12 +240,77 @@ struct DYIMMessage: Equatable, Identifiable {
                 let title = o["push_detail"] as? String ?? ""
                 return .system("[直播] " + ([owner, title].filter { !$0.isEmpty }.joined(separator: "：")))
             }
-            if let d = (o["description"] as? String) ?? (o["push_detail"] as? String), !d.isEmpty { return .system(d) }
-            if let t = o["text"] as? String, !t.isEmpty { return .text(t) }
-            if let tip = (o["tips"] as? String) ?? (o["hint_content"] as? String), !tip.isEmpty { return .system(tip) }
+            if let d = (o["description"] as? String) ?? (o["push_detail"] as? String), !d.isEmpty {
+                return .system(Self.renderTemplate(d, json: o) ?? "")
+            }
+            if let t = o["text"] as? String, !t.isEmpty {
+                if Self.hasPlaceholder(t) { return .system(Self.renderTemplate(t, json: o) ?? "") }
+                return .text(t)
+            }
+            if let tip = (o["tips"] as? String) ?? (o["hint_content"] as? String), !tip.isEmpty {
+                return .system(Self.renderTemplate(tip, json: o) ?? "")
+            }
             return .unsupported(awe)
         }
     }
+    static func hasPlaceholder(_ t: String) -> Bool {
+        t.range(of: "\\{\\{?\\d+\\}\\}?", options: .regularExpression) != nil
+    }
+
+    /// 系统消息模板渲染：{{0}} / {0} 占位符按参数替换。
+    /// 参数来源依次试：params/args/text_params/placeholders（数组或数字键字典）、
+    /// active_users+passive_users 昵称、users/user_list 昵称、nickname/sender_nickname 等单值。
+    /// 还有占位符没填上、或渲染后只剩占位符/标点：返回 nil，界面隐藏该行。
+    static func renderTemplate(_ template: String, json o: [String: Any]) -> String? {
+        let t = template.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return nil }
+        guard hasPlaceholder(t) else { return t }
+        func str(_ v: Any?) -> String? {
+            if let s = v as? String, !s.isEmpty { return s }
+            if let n = v as? NSNumber { return n.stringValue }
+            if let d = v as? [String: Any] {
+                for k in ["nickname", "name", "text", "value", "title"] {
+                    if let s = d[k] as? String, !s.isEmpty { return s }
+                }
+            }
+            return nil
+        }
+        func nicknames(_ key: String) -> [String] {
+            ((o[key] as? [[String: Any]]) ?? []).compactMap { str($0) }
+        }
+        var params: [String] = []
+        for key in ["params", "args", "text_params", "placeholders", "parameters"] {
+            if let arr = o[key] as? [Any] { params = arr.compactMap { str($0) } }
+            else if let dict = o[key] as? [String: Any] {
+                params = dict.keys.compactMap { Int($0) }.sorted().compactMap { str(dict[String($0)]) }
+            }
+            if !params.isEmpty { break }
+        }
+        if params.isEmpty {
+            let active = nicknames("active_users").joined(separator: "、")
+            let passive = nicknames("passive_users").joined(separator: "、")
+            if !active.isEmpty || !passive.isEmpty { params = [active, passive] }
+        }
+        if params.isEmpty {
+            let users = nicknames("users") + nicknames("user_list")
+            if !users.isEmpty { params = users }
+        }
+        if params.isEmpty {
+            for key in ["nickname", "sender_nickname", "user_name", "name", "operator_name"] {
+                if let v = str(o[key]) { params = [v]; break }
+            }
+        }
+        var out = t
+        for (i, v) in params.enumerated() where !v.isEmpty {
+            out = out.replacingOccurrences(of: "{{\(i)}}", with: v)
+                     .replacingOccurrences(of: "{\(i)}", with: v)
+        }
+        guard !hasPlaceholder(out) else { return nil }
+        let cleaned = out.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard cleaned.contains(where: { $0.isLetter || $0.isNumber }) else { return nil }
+        return cleaned
+    }
+
     /// 分享卡片里带的作者标识：作品被作者隐藏、详情拿不到时，仍可用它打开作者主页
     var sharedAuthorIDs: (sec: String, uid: String) {
         let o = json
@@ -261,7 +331,7 @@ struct DYIMMessage: Equatable, Identifiable {
         case .image: "[图片]"
         case .video(_, _, let title, _, _, _): title.isEmpty ? "[视频]" : "[视频] " + title
         case .recalled: "[已撤回]"
-        case .system(let t): t
+        case .system(let t): t.isEmpty ? "[消息]" : t
         case .unsupported: "[消息]"
         }
     }

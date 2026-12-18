@@ -7,6 +7,10 @@ import SwiftUI
 enum DDHomeLayout: String, CaseIterable, Identifiable {
     case douyin, bilibili, youtube
     static let key = "douduo_home_layout_v1"
+    /// 第十四轮追加：设置 → 界面模式开关。打开（默认）= 允许模式切换，各界面左上角
+    /// 显示模式切换按钮；关闭 = 左上角不显示，并固定抖音模式（设置里关时切回抖音，
+    /// 避免停在哔哩哔哩/YouTube 又没有返回入口）。设置页本身不再能直接切换模式。
+    static let switchEnabledKey = "douduo_layout_switch_enabled_v1"
     /// 点直播卡跳沉浸页直播频道时发的通知（userInfo["channel"] = follow/live/recommend）
     static let channelNotification = Notification.Name("douduo.homeLayout.channel")
     var id: String { rawValue }
@@ -38,28 +42,13 @@ enum DDHomeLayout: String, CaseIterable, Identifiable {
         case .youtube: Color(red: 1.0, green: 0.0, blue: 0.0)
         }
     }
-    /// 老用户升级一次性切到 YouTube（新装靠 @AppStorage 默认值就是 YouTube）；
-    /// 切过一次之后用户在设置里改成别的，不再覆盖。
-    static func applyOnce(_ d: UserDefaults = .standard) {
-        // 已删除的布局（如旧版 Netflix / 腾讯视频式）回退 YouTube，不留无效选项
-        if let raw = d.string(forKey: key), DDHomeLayout(rawValue: raw) == nil {
-            d.set(youtube.rawValue, forKey: key)
-        }
-        let appliedKey = "douduo_home_layout_youtube_applied"
-        guard !d.bool(forKey: appliedKey) else { return }
-        d.set(true, forKey: appliedKey)
-        if d.string(forKey: key) != youtube.rawValue {
-            d.set(youtube.rawValue, forKey: key)
-            d.set(true, forKey: "douduo_home_layout_notice")
-        }
-    }
-    static func announce(_ feed: DYFeedModel) {
-        let d = UserDefaults.standard
-        guard d.bool(forKey: "douduo_home_layout_notice") else { return }
+    /// 第十四轮追加：每次冷启动默认抖音，不记上次模式。本次运行内仍可从左上角
+    /// 模式菜单（设置开关打开时）切换到哔哩哔哩或 YouTube；下次打开 App 时在根视图构建前重置回抖音。
+    /// 旧版“一次性切到 YouTube”的迁移标记与待提示状态一并清掉，避免再弹旧提示。
+    static func resetForLaunch(_ d: UserDefaults = .standard) {
+        d.set(douyin.rawValue, forKey: key)
+        d.removeObject(forKey: "douduo_home_layout_youtube_applied")
         d.removeObject(forKey: "douduo_home_layout_notice")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
-            feed.showToast("主页已换成 YouTube 排列 · 可在设置 → 界面模式里切换")
-        }
     }
     static func openChannel(_ channel: String, itemID: String? = nil) {
         var info: [String: Any] = ["channel": channel]
@@ -69,28 +58,38 @@ enum DDHomeLayout: String, CaseIterable, Identifiable {
 }
 
 
-/// 第十三轮：界面模式切换入口——主界面左上角圆形液态玻璃按钮（当前模式图标），
+/// 第十三轮：界面模式切换入口——主界面圆形液态玻璃按钮（当前模式图标），
 /// 点开大圆角玻璃下拉菜单（标题「界面模式」+ 三行图标/名称，选中打勾），
-/// 点选即切换并收起。与设置 → 界面模式共用同一份 AppStorage，天然同步。
+/// 点选即切换并收起。第十四轮追加：设置 → 界面模式改成开关（默认打开），
+/// 关闭后本按钮在所有界面都不显示、固定抖音模式；设置页不再能直接切换。
+/// 第十四轮修正：按钮统一左上角（卡片主页/沉浸页/经典/简洁极简同一位置）；从卡片主页点进沉浸页时
+/// 菜单里多一项「返回」，替代沉浸页左侧独立返回圆钮，点返回退出沉浸回主页。
 struct DDLayoutModeButton: View {
-    @AppStorage(DDHomeLayout.key) private var raw = DDHomeLayout.youtube.rawValue
+    /// 非 nil 时菜单底部显示「返回」行（沉浸页需要返回主页时传入）
+    var onBack: (() -> Void)? = nil
+    var backTitle: String = "返回"
+    @AppStorage(DDHomeLayout.key) private var raw = DDHomeLayout.douyin.rawValue
+    @AppStorage(DDHomeLayout.switchEnabledKey) private var switchEnabled = true
     @State private var open = false
-    private var current: DDHomeLayout { DDHomeLayout(rawValue: raw) ?? .youtube }
+    private var current: DDHomeLayout { DDHomeLayout(rawValue: raw) ?? .douyin }
 
     var body: some View {
-        Button { open = true } label: {
-            Image(systemName: current.symbol)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(current.accent)
-                .frame(width: 44, height: 44)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .circle)
-        .accessibilityLabel("界面模式，当前\(current.title)")
-        .accessibilityIdentifier("douyin.layoutMode")
-        .popover(isPresented: $open, arrowEdge: .top) {
-            menu.presentationCompactAdaptation(.popover)
+        // 开关关闭：左上角不显示（此时已固定抖音，不需要返回入口）
+        if switchEnabled {
+            Button { open = true } label: {
+                Image(systemName: current.symbol)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(current.accent)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .glassEffect(.regular.interactive(), in: .circle)
+            .accessibilityLabel("界面模式，当前\(current.title)")
+            .accessibilityIdentifier("douyin.layoutMode")
+            .popover(isPresented: $open, arrowEdge: .top) {
+                menu.presentationCompactAdaptation(.popover)
+            }
         }
     }
 
@@ -127,14 +126,96 @@ struct DDLayoutModeButton: View {
                 .accessibilityLabel(m.title)
                 .accessibilityAddTraits(m == current ? .isSelected : [])
             }
+            if let onBack {
+                Divider().padding(.horizontal, 18).padding(.vertical, 4)
+                Button {
+                    open = false
+                    onBack()
+                } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: "chevron.backward")
+                            .font(.system(size: 20, weight: .semibold))
+                            .frame(width: 28)
+                        Text(backTitle).font(.title3)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 18)
+                    .frame(height: 54)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(backTitle)
+                .accessibilityIdentifier("douyin.layout.backHome")
+            }
         }
         .padding(.bottom, 10)
         .frame(width: 300)
     }
 }
 
-/// 频道：关注 / 推荐 / 直播。顶栏只显示推荐 / 直播（第十三轮追加：关注与底栏「朋友」、
-/// 消息与底栏「消息」重合，顶栏去掉）；底栏「首页」= 推荐、「朋友」= 关注，共用同一份频道状态。
+/// 第十四轮追加：「发现」板块（微信发现页排列）：浅灰底、标题居中、白底圆角行
+/// （彩色图标 + 名称 + 右箭头）。「朋友流」（关注流）与「直播流」并入这里，点行进各自原有内容，
+/// 底栏点「发现」回本页。三种界面模式共用同一页。
+struct DYDiscoverScreen: View {
+    let onFriends: () -> Void
+    let onLive: () -> Void
+    var bottomInset: CGFloat = 100
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Text("发现")
+                .font(.headline.weight(.semibold))
+                .frame(maxWidth: .infinity)
+                .padding(.top, 14)
+                .padding(.bottom, 18)
+            VStack(spacing: 14) {
+                row("朋友流", symbol: "person.2.fill",
+                    colors: [Color(red: 0.35, green: 0.65, blue: 1.0), Color(red: 0.55, green: 0.45, blue: 1.0)],
+                    id: "douyin.discover.friends", action: onFriends)
+                row("直播流", symbol: "dot.radiowaves.left.and.right",
+                    colors: [Color(red: 1.0, green: 0.35, blue: 0.45), Color(red: 1.0, green: 0.55, blue: 0.35)],
+                    id: "douyin.discover.live", action: onLive)
+            }
+            .padding(.horizontal, 16)
+            Spacer()
+        }
+        .padding(.bottom, bottomInset)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+        .foregroundStyle(.primary)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("douyin.discover")
+    }
+
+    private func row(_ title: String, symbol: String, colors: [Color], id: String,
+                     action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 14) {
+                Image(systemName: symbol)
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 38, height: 38)
+                    .background(Circle().fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)))
+                Text(title).font(.body.weight(.medium))
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 64)
+            .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color(uiColor: .secondarySystemGroupedBackground)))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(title)
+        .accessibilityIdentifier(id)
+    }
+}
+
+/// 频道：关注 / 推荐 / 直播。第十四轮追加：顶栏除左上角界面模式按钮外全部去掉，
+/// 主页默认推荐；朋友（关注）与直播并入底栏「发现」板块，共用同一份频道状态。
 private enum DDHomeChannel: String, CaseIterable {
     case follow, recommend, live
     var title: String {
@@ -167,6 +248,8 @@ struct DDLayoutHomeView: View {
     /// 底栏主 tab：消息 / 我的直接在主框架内切换（像抖音 tab），不弹 sheet 跳转；
     /// 第一次切过去后常驻隐藏，状态保留，切回来不重建。
     @State private var mainTab: DYMainTab = .home
+    /// 发现板块内当前打开的内容（朋友=关注 / 直播）；nil = 发现页列表。底栏点「发现」回列表
+    @State private var discoverDetail: DDHomeChannel?
     /// 第十三轮追加：消息页聊天打开时隐藏下方悬浮功能区，回复输入框不被挡
     @State private var messagesChatOpen = false
     private var hidesBottomBar: Bool { mainTab == .messages && messagesChatOpen }
@@ -219,9 +302,14 @@ struct DDLayoutHomeView: View {
                     topBar
                     content
                 }
-                .opacity(mainTab == .home ? 1 : 0)
-                .allowsHitTesting(mainTab == .home)
-                .accessibilityHidden(mainTab != .home)
+                .opacity(mainTab == .home || (mainTab == .discover && discoverDetail != nil) ? 1 : 0)
+                .allowsHitTesting(mainTab == .home || (mainTab == .discover && discoverDetail != nil))
+                .accessibilityHidden(!(mainTab == .home || (mainTab == .discover && discoverDetail != nil)))
+                if mainTab == .discover && discoverDetail == nil {
+                    DYDiscoverScreen(onFriends: { openDiscover(.follow) },
+                                     onLive: { openDiscover(.live) },
+                                     bottomInset: Self.floatingBarClearance)
+                }
                 if visitedTabs.contains(.messages) {
                     DYMessagesScreen(bridge: bridge,
                                      onMine: { selectMainTab(.mine) },
@@ -244,7 +332,9 @@ struct DDLayoutHomeView: View {
                         .accessibilityHidden(mainTab != .mine)
                 }
             }
+            // 第十四轮追加：功能栏默认隐藏，底部边缘上滑唤出；聊天打开时整栏（含手势条）不挂
             if !hidesBottomBar {
+                DYBottomEdgeRevealArea(shown: DYBottomBarReveal.shared.shown)
                 bottomBar
                     .padding(.horizontal, 14)
                     .padding(.bottom, 22)
@@ -252,11 +342,16 @@ struct DDLayoutHomeView: View {
             }
         }
         .animation(.easeOut(duration: 0.22), value: hidesBottomBar)
+        .onChange(of: hidesBottomBar) { _, hidden in
+            if hidden { DYBottomBarReveal.shared.hide() }
+        }
         // 内容铺到屏幕底边，悬浮玻璃栏盖在内容上（Telegram 同款）；顶部安全区不动
         .ignoresSafeArea(.container, edges: .bottom)
         .onChange(of: mainTab) { old, selected in
-            if selected != .home { DDPlayback.shared.pauseAll(reason: .cover) }
-            else if old != .home { DDPlayback.shared.releaseCover() }
+            // 发现页列表/消息/我的盖住时暂停；发现里的朋友/直播是卡片内容本身，不额外暂停
+            if selected == .messages || selected == .mine || (selected == .discover && discoverDetail == nil) {
+                DDPlayback.shared.pauseAll(reason: .cover)
+            } else if old != .home { DDPlayback.shared.releaseCover() }
         }
         .background(bg.ignoresSafeArea())
         .foregroundStyle(fg)
@@ -403,44 +498,24 @@ struct DDLayoutHomeView: View {
         onImmersive(channel.rawValue, item.id)
     }
 
-    // MARK: 顶栏（第十三轮追加：只留推荐/直播居中，左上角模式切换按钮；
-    // 关注走底栏「朋友」、消息走底栏「消息」，顶栏不重复）
+    // MARK: 顶栏（第十四轮追加：除左上角界面模式按钮不动，其他全部去掉；
+    // 主页默认为推荐，朋友/直播在底栏「发现」板块内）
 
     private var topBar: some View {
-        ZStack {
-            HStack(spacing: 22) {
-                ForEach([DDHomeChannel.recommend, .live], id: \.self) { c in
-                    channelTab(c)
-                }
-            }
-            DDLayoutModeButton()
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 12)
-        .padding(.top, 8)
-        .padding(.bottom, 6)
-        .background(bg)
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(fg.opacity(0.08)).frame(height: 0.5)
-        }
+        DDLayoutModeButton()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.top, 8)
+            .padding(.bottom, 6)
+            .background(bg)
     }
 
-
-    private func channelTab(_ c: DDHomeChannel) -> some View {
-        let selected = channel == c
-        return Button { selectChannel(c) } label: {
-            VStack(spacing: 4) {
-                Text(c.title).font(.body.weight(selected ? .bold : .regular))
-                    .foregroundStyle(selected ? fg : subFg)
-                Capsule().fill(selected ? fg : .clear).frame(width: 18, height: 3)
-            }
-            .frame(minWidth: 44)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(c.title)
-        .accessibilityAddTraits(selected ? .isSelected : [])
+    /// 发现页点行：进朋友（关注）/ 直播原有内容，底栏「发现」保持高亮、点它回发现页
+    private func openDiscover(_ c: DDHomeChannel) {
+        DYBottomBarReveal.shared.hide()
+        discoverDetail = c
+        if channel != c { channel = c }
+        ensureLoaded(c)
     }
 
     // MARK: 内容
@@ -553,40 +628,57 @@ struct DDLayoutHomeView: View {
     // MARK: 底栏（Telegram 式悬浮功能区：液态玻璃胶囊四项 + 右侧独立圆形搜索钮）
 
     private var bottomBar: some View {
-        HStack(spacing: 10) {
+        // 第十四轮追加：胶囊默认隐藏（底部边缘上滑唤出），搜索圆钮一直保留
+        let barShown = DYBottomBarReveal.shared.shown
+        return HStack(spacing: 10) {
             HStack(spacing: 0) {
-                bottomTab("首页", symbol: mainTab == .home && channel == .recommend ? "house.fill" : "house",
-                          selected: mainTab == .home && channel == .recommend) {
-                    if mainTab != .home { selectMainTab(.home) } else { selectChannel(.recommend) }
-                }
-                bottomTab("朋友", symbol: mainTab == .home && channel == .follow ? "person.2.fill" : "person.2",
-                          selected: mainTab == .home && channel == .follow) {
-                    selectMainTab(.home); selectChannel(.follow)
+                // 第十四轮追加：底栏统一 首页/消息/发现/我的；点选后胶囊自动隐藏
+                bottomTab("首页", symbol: mainTab == .home ? "house.fill" : "house",
+                          selected: mainTab == .home, index: 0) {
+                    DYBottomBarReveal.shared.hide()
+                    if mainTab == .home { selectChannel(.recommend) } else { selectMainTab(.home) }
                 }
                 bottomTab("消息", symbol: mainTab == .messages ? "message.fill" : "message",
-                          selected: mainTab == .messages, badge: messageBadge) { selectMainTab(.messages) }
+                          selected: mainTab == .messages, badge: messageBadge, index: 1) {
+                    DYBottomBarReveal.shared.hide(); selectMainTab(.messages)
+                }
+                bottomTab("发现", symbol: mainTab == .discover ? "safari.fill" : "safari",
+                          selected: mainTab == .discover, index: 2) {
+                    DYBottomBarReveal.shared.hide()
+                    // 在朋友/直播内容里点发现 = 回发现页列表
+                    if mainTab == .discover { discoverDetail = nil } else { selectMainTab(.discover) }
+                }
                 bottomTab("我的", symbol: mainTab == .mine ? "person.crop.circle.fill" : "person.crop.circle",
-                          selected: mainTab == .mine) { selectMainTab(.mine) }
+                          selected: mainTab == .mine, index: 3) {
+                    DYBottomBarReveal.shared.hide(); selectMainTab(.mine)
+                }
             }
             .padding(.horizontal, 4)
             .frame(height: 62)
             .glassEffect(.regular.interactive(), in: .capsule)
+            .modifier(DYBottomBarCapsuleReveal(shown: barShown))
             // 消息页有自己的悬浮功能区搜索圆钮，这里不重复放
             if mainTab != .messages {
-                Button {
-                    DYSearchSession.transition { searchSession = DYSearchSession() }
-                } label: {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 22, weight: .semibold))
-                        .foregroundStyle(fg)
-                        .frame(width: 62, height: 62)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .circle)
-                .accessibilityLabel("搜索")
-                .accessibilityIdentifier("douyin.home.search")
-                .transition(.scale.combined(with: .opacity))
+                // 第十四轮追加：主页搜索圆钮长按可拖动，位置记住（与经典底栏共用一份）
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 22, weight: .semibold))
+                    .foregroundStyle(fg)
+                    .frame(width: 62, height: 62)
+                    .contentShape(Circle())
+                    .glassEffect(.regular.interactive(), in: .circle)
+                    .modifier(DYDraggableSearchButton(storageKey: DYFloatingSearch.homeKey, diameter: 62) {
+                        DYBottomBarReveal.shared.hide()
+                        DYSearchSession.transition { searchSession = DYSearchSession() }
+                    })
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint("长按可拖动到任意位置")
+                    .accessibilityAction {
+                        DYBottomBarReveal.shared.hide()
+                        DYSearchSession.transition { searchSession = DYSearchSession() }
+                    }
+                    .accessibilityLabel("搜索")
+                    .accessibilityIdentifier("douyin.home.search")
+                    .transition(.scale.combined(with: .opacity))
             }
         }
         .frame(maxWidth: 600)
@@ -602,11 +694,17 @@ struct DDLayoutHomeView: View {
     }
 
     private func selectMainTab(_ tab: DYMainTab) {
+        DYBottomBarReveal.shared.hide()
         visitedTabs.insert(tab)
+        if tab == .home {
+            // 主页默认为推荐：从发现的朋友/直播或消息/我的回来都落推荐
+            discoverDetail = nil
+            if channel != .recommend { channel = .recommend; ensureLoaded(.recommend) }
+        }
         mainTab = tab
     }
 
-    private func bottomTab(_ title: String, symbol: String, selected: Bool, badge: Int = 0,
+    private func bottomTab(_ title: String, symbol: String, selected: Bool, badge: Int = 0, index: Int = 0,
                            action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 3) {
@@ -635,6 +733,7 @@ struct DDLayoutHomeView: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .modifier(DYBottomBarItemReveal(index: index, shown: DYBottomBarReveal.shared.shown))
         .accessibilityLabel(title)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -755,8 +854,20 @@ private struct DDLayoutCover: View {
         failedAll = true
     }
 
+    /// 近黑判定结果按图缓存：卡片滚动回收重建时不再每行重画 1×1 取亮度
+    @MainActor private static var nearBlackCache: [ObjectIdentifier: Bool] = [:]
+
     /// 1×1 缩放取平均亮度：近黑判定（黑首帧封面）
-    private static func isNearBlack(_ img: UIImage) -> Bool {
+    @MainActor private static func isNearBlack(_ img: UIImage) -> Bool {
+        let key = ObjectIdentifier(img)
+        if let hit = nearBlackCache[key] { return hit }
+        let result = computeNearBlack(img)
+        if nearBlackCache.count > 512 { nearBlackCache.removeAll() }
+        nearBlackCache[key] = result
+        return result
+    }
+
+    private static func computeNearBlack(_ img: UIImage) -> Bool {
         guard let cg = img.cgImage else { return false }
         var px: [UInt8] = [0, 0, 0, 0]
         guard let ctx = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8,

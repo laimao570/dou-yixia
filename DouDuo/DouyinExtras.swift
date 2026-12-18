@@ -187,6 +187,20 @@ extension DouyinBridge {
         try await list(Self.likeJS, ["sec": sec, "cursor": cursor])
     }
 
+    /// 对方收藏列表（官方主页「收藏」页签）。网页 listcollection 本是只认登录账号的接口，
+    /// 带 sec_user_id 时抖音可能忽略、回我自己的收藏——JS 里第一页与我自己的比对，
+    /// 一样就判定不可见（再试公开收藏夹），绝不把我的收藏挂到别人名下。
+    /// 自己主页走同一入口，JS 识别不出区别时由界面按自己处理（见 loadCollects）。
+    func userCollects(_ sec: String, cursor: String) async throws -> (items: [DYAweme], cursor: String, hasMore: Bool) {
+        let d = try await call(Self.userCollectJS, args: ["sec": sec, "cursor": cursor])
+        let p = try JSONDecoder().decode(DYListPage.self, from: d)
+        if p.code == 8 || (p.msg ?? "").contains("未登录") { throw DYError.bad("抖音未登录：请在「我的」中登录后重试") }
+        guard p.status == 200 else { throw DYError.blocked("HTTP \(p.status)") }
+        // 私密/无权限标记：抛人话，界面显示「收藏列表不可见」
+        if p.msg == "收藏列表不可见" { throw DYError.bad("收藏列表不可见") }
+        return (p.items, p.cursor, p.hasMore)
+    }
+
     func myList(_ kind: DYListKind, cursor: String) async throws -> (items: [DYAweme], cursor: String, hasMore: Bool) {
         switch kind {
         case .post:
@@ -754,6 +768,50 @@ extension DouyinBridge {
     const r = await req('POST', '/aweme/v1/web/aweme/listcollection/?' + q({ cursor: cursor, count: '18' }), 'count=18&cursor=' + cursor);
     const d = parse(r.t) || {};
     return pack(r, d, d.aweme_list, d.cursor, d.has_more);
+    """#
+
+    /// 对方收藏：先带 sec_user_id 拉 listcollection；第一页与我自己的收藏逐条比对，
+    /// 完全一样说明抖音忽略了 sec（回的是我自己的），改走公开收藏夹
+    /// （collects/list 带 sec，同样与我自己的收藏夹比对防串），公开夹里的视频聚合展示；
+    /// 都拿不到就回「收藏列表不可见」（私密/无权限的官方式提示），不露原始错误。
+    static let userCollectJS = listTail + #"""
+    const idsOf = arr => (arr || []).map(a => a && String(a.aweme_id || '')).filter(Boolean).join(',');
+    const fetchCollect = async secId => {
+      const extra = secId ? { sec_user_id: secId } : {};
+      const body = 'count=18&cursor=' + cursor + (secId ? '&sec_user_id=' + encodeURIComponent(secId) : '');
+      const r = await req('POST', '/aweme/v1/web/aweme/listcollection/?' + q(Object.assign({ cursor: cursor, count: '18' }, extra)), body);
+      return { r, d: parse(r.t) || {} };
+    };
+    const invisible = r => JSON.stringify({ status: 200, code: 0, msg: '收藏列表不可见', items: [], cursor: '0', hasMore: false });
+    const mine = cursor === '0' ? await fetchCollect(null) : null;
+    const theirs = await fetchCollect(sec);
+    if (cursor !== '0') return pack(theirs.r, theirs.d, theirs.d.aweme_list, theirs.d.cursor, theirs.d.has_more);
+    if (idsOf(theirs.d.aweme_list) !== idsOf(mine.d.aweme_list)) {
+      return pack(theirs.r, theirs.d, theirs.d.aweme_list, theirs.d.cursor, theirs.d.has_more);
+    }
+    // listcollection 忽略了 sec：试公开收藏夹（同样防串：与我自己的收藏夹一样就不可见）
+    const fetchFolders = async secId => {
+      const extra = secId ? { sec_user_id: secId } : {};
+      const r = await req('GET', '/aweme/v1/web/collects/list/?' + q(Object.assign({ cursor: '0', count: '20' }, extra)));
+      const d = parse(r.t) || {};
+      return (d.collects_list || []).filter(Boolean);
+    };
+    const folderKey = f => String(f.collects_id_str || f.collects_id || '');
+    const theirFolders = await fetchFolders(sec);
+    const myFolderIDs = new Set((await fetchFolders(null)).map(folderKey));
+    const publicFolders = theirFolders.filter(f => folderKey(f) && !myFolderIDs.has(folderKey(f)) && Number(f.status) !== 1);
+    if (!publicFolders.length) return invisible(theirs.r);
+    const seen = new Set(); const videos = [];
+    for (const f of publicFolders.slice(0, 4)) {
+      const r = await req('GET', '/aweme/v1/web/collects/video/list/?' + q({ collects_id: folderKey(f), cursor: '0', count: '18' }));
+      const d = parse(r.t) || {};
+      for (const a of (d.aweme_list || [])) {
+        const id = a && String(a.aweme_id || '');
+        if (id && !seen.has(id)) { seen.add(id); videos.push(a); }
+      }
+    }
+    if (!videos.length) return invisible(theirs.r);
+    return pack(theirs.r, theirs.d, videos, '0', false);
     """#
 
     static let historyJS = listTail + #"""
@@ -3142,7 +3200,7 @@ struct DYSelfProfileBackdrop: View {
                 // 概念模式信息页把右侧系统竖栏那一列也给了内容区：那时右侧安全区是有意占用的，不能再扣，
                 // 否则封面只铺到原来的位置，跟下面的内容错开一截
                 let width = max(0, geo.size.width - inset.leading - (trailingClaimed ? 0 : inset.trailing))
-                CachedAsyncImage(url: url, thumbnailMaxPixel: 1600) { image in
+                CachedAsyncImage(url: url, thumbnailMaxPixel: 480)  // 只作模糊铺底，480px 模糊后与原图无差，解码/GPU 省一大截 { image in
                     image.resizable().scaledToFill()
                         .blur(radius: 24)
                         .scaleEffect(1.15)
@@ -3267,6 +3325,14 @@ struct DYAuthorScreen: View {
     @State private var likeLoading = false
     @State private var likeErr: String?
     @State private var likesStarted = false
+    @State private var collects: [DYAweme] = []
+    @State private var collectCursor = "0"
+    @State private var collectHasMore = true
+    @State private var collectLoading = false
+    @State private var collectErr: String?
+    @State private var collectsStarted = false
+    @State private var specialFollowed = false
+    @State private var specialBusy = false
     @State private var followed = false
     @State private var followUID: String?
     @State private var followBusy = false
@@ -3279,7 +3345,7 @@ struct DYAuthorScreen: View {
     @State private var showUpload = false
     @State private var player: DYAuthorPlay?
 
-    enum Tab: String, CaseIterable { case posts = "作品", likes = "喜欢" }
+    enum Tab: String, CaseIterable { case posts = "作品", likes = "喜欢", collects = "收藏" }
 
     private var displayName: String {
         if let n = user?.name, !n.isEmpty { return n }
@@ -3308,18 +3374,25 @@ struct DYAuthorScreen: View {
                 Text(followMsg).font(.caption2).foregroundStyle(.orange)
             }
             tabBar
-            if tab == .posts {
+            switch tab {
+            case .posts:
                 DYGrid(items: posts, hasMore: hasMore, loading: loading, error: postErr, onLoadMore: { requestMore() }, onOpen: { i in
                     openPlayer(items: posts, index: i, tab: .posts)
                 }, focusID: recentID)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityIdentifier("douyin.author.works")
-            } else {
+            case .likes:
                 DYGrid(items: likes, hasMore: likeHasMore, loading: likeLoading, error: likeErr, onLoadMore: { requestMore() }, onOpen: { i in
                     openPlayer(items: likes, index: i, tab: .likes)
                 })
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityIdentifier("douyin.author.likes")
+            case .collects:
+                DYGrid(items: collects, hasMore: collectHasMore, loading: collectLoading, error: collectErr, onLoadMore: { requestMore() }, onOpen: { i in
+                    openPlayer(items: collects, index: i, tab: .collects)
+                })
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .accessibilityIdentifier("douyin.author.collects")
             }
         }
         .padding(.horizontal, 16)
@@ -3349,7 +3422,7 @@ struct DYAuthorScreen: View {
             if !last.isEmpty, posts.contains(where: { $0.id == last }) { recentID = last }
         }) { p in
             DYListPlayer(bridge: bridge, title: displayName, playback: p.playback,
-                         loadMore: { if p.tab == .posts { return await loadPosts() }; return await loadLikes() }, onAuthor: { _ in })
+                         loadMore: { switch p.tab { case .posts: return await loadPosts(); case .likes: return await loadLikes(); case .collects: return await loadCollects() } }, onAuthor: { _ in })
         }
         .task {
             guard let s = author.secUid, s.trimmingCharacters(in: .whitespacesAndNewlines).count >= 20 else { err = "没有作者信息"; hasMore = false; return }
@@ -3391,19 +3464,16 @@ struct DYAuthorScreen: View {
             Spacer(minLength: 0)
             Text(displayName).font(.headline).lineLimit(1)
             Spacer(minLength: 0)
+            // 右上角菜单（官方同款两项）：设为特别关注 / 拉黑。自己主页不显示。
+            if canBlock {
             Menu {
-                if let s = author.secUid, let u = URL(string: "https://www.douyin.com/user/\(s)") {
-                    Button("网页版", systemImage: "safari") {
-                        close()
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { onWeb(u) }
-                    }
-                    .accessibilityIdentifier("douyin.author.web")
-                }
-                if canBlock {
-                    Button(blocked ? "解除拉黑" : "拉黑", systemImage: blocked ? "hand.raised.slash" : "hand.raised") { confirmBlock = true }
-                        .disabled(blockBusy)
-                        .accessibilityIdentifier("douyin.author.block")
-                }
+                Button(specialFollowed ? "取消特别关注" : "设为特别关注",
+                       systemImage: specialFollowed ? "star.fill" : "star") { Task { await toggleSpecial() } }
+                    .disabled(specialBusy || blocked)
+                    .accessibilityIdentifier("douyin.author.special")
+                Button(blocked ? "解除拉黑" : "拉黑", systemImage: blocked ? "hand.raised.slash" : "hand.raised") { confirmBlock = true }
+                    .disabled(blockBusy)
+                    .accessibilityIdentifier("douyin.author.block")
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.body.weight(.semibold))
@@ -3414,6 +3484,9 @@ struct DYAuthorScreen: View {
             }
             .accessibilityLabel("更多")
             .accessibilityIdentifier("douyin.author.more")
+            } else {
+                Color.clear.frame(width: 44, height: 44)
+            }
         }
     }
 
@@ -3493,8 +3566,9 @@ struct DYAuthorScreen: View {
         }
     }
 
+    /// 作品 / 喜欢 / 收藏：三个胶囊按钮并列（官方页签改按钮形式），选中实底白字
     private var tabBar: some View {
-        HStack(spacing: 28) {
+        HStack(spacing: 10) {
             ForEach(Tab.allCases, id: \.self) { t in
                 Button {
                     tab = t
@@ -3502,19 +3576,22 @@ struct DYAuthorScreen: View {
                         likesStarted = true
                         Task { _ = await loadLikes() }
                     }
-                } label: {
-                    VStack(spacing: 5) {
-                        Text(t.rawValue)
-                            .font(.subheadline.weight(tab == t ? .bold : .medium))
-                            .foregroundStyle(Color.primary.opacity(tab == t ? 1 : 0.55))
-                        Capsule().fill(Color.primary).frame(width: 18, height: 2.5).opacity(tab == t ? 1 : 0)
+                    if t == .collects, !collectsStarted {
+                        collectsStarted = true
+                        Task { _ = await loadCollects() }
                     }
-                    .contentShape(Rectangle())
+                } label: {
+                    Text(t.rawValue)
+                        .font(.subheadline.weight(tab == t ? .bold : .medium))
+                        .foregroundStyle(tab == t ? Color.white : Color.primary.opacity(0.75))
+                        .frame(maxWidth: .infinity, minHeight: 38)
+                        .background(tab == t ? Color.primary : Color.primary.opacity(0.08), in: Capsule())
+                        .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
-                .accessibilityIdentifier(t == .posts ? "douyin.author.tab.posts" : "douyin.author.tab.likes")
+                .accessibilityIdentifier("douyin.author.tab.\(t == .posts ? "posts" : t == .likes ? "likes" : "collects")")
+                .accessibilityAddTraits(tab == t ? .isSelected : [])
             }
-            Spacer(minLength: 0)
         }
     }
 
@@ -3607,6 +3684,7 @@ struct DYAuthorScreen: View {
         if let s = try? await bridge.followState(sec: sec) {
             followed = s.followed
             blocked = s.blocked
+            specialFollowed = s.special
             bridge.rememberFollow(author, followed: s.followed)
             if let uid = s.uid, !uid.isEmpty { followUID = uid }
         }
@@ -3617,10 +3695,14 @@ struct DYAuthorScreen: View {
             guard !loading, hasMore, author.secUid != nil else { return }
             loading = true
             Task { _ = await loadPosts(alreadyLocked: true) }
-        } else {
+        } else if tab == .likes {
             guard !likeLoading, likeHasMore, author.secUid != nil else { return }
             likeLoading = true
             Task { _ = await loadLikes(alreadyLocked: true) }
+        } else {
+            guard !collectLoading, collectHasMore, author.secUid != nil else { return }
+            collectLoading = true
+            Task { _ = await loadCollects(alreadyLocked: true) }
         }
     }
 
@@ -3671,6 +3753,69 @@ struct DYAuthorScreen: View {
             likeErr = likes.isEmpty ? "喜欢列表不可见" : nil
             likeHasMore = false
             return []
+        }
+    }
+
+    private func loadCollects(alreadyLocked: Bool = false) async -> [DYAweme] {
+        guard collectHasMore, let sec = author.secUid else { return [] }
+        if !alreadyLocked {
+            guard !collectLoading else { return [] }
+            collectLoading = true
+        }
+        defer { collectLoading = false }
+        do {
+            // 自己主页的收藏就是我自己的，直接走「我的 · 收藏」同一接口，不做防串比对
+            let r = isSelf ? try await bridge.myList(.collect, cursor: collectCursor)
+                           : try await bridge.userCollects(sec, cursor: collectCursor)
+            let seen = Set(collects.map(\.id))
+            let fresh = r.items.filter { !seen.contains($0.id) }
+            collects.append(contentsOf: fresh)
+            collectHasMore = r.hasMore && !r.items.isEmpty && r.cursor != collectCursor
+            collectCursor = r.cursor
+            // 私密/无权限：JS 回空列表 + 不可见标记，界面显示官方式提示，不露原始错误
+            collectErr = nil
+            return fresh
+        } catch {
+            DYLiveModel.log("DDCOLLECT error \(error.localizedDescription)")
+            collectErr = collects.isEmpty ? "收藏列表不可见" : nil
+            collectHasMore = false
+            return []
+        }
+    }
+
+    /// 设为特别关注 / 取消：特别关注以已关注为前提，没关注先关注再设。
+    private func toggleSpecial() async {
+        guard !specialBusy else { return }
+        guard let uid = followUID ?? author.uid, !uid.isEmpty, let sec = author.secUid, !sec.isEmpty else {
+            followMsg = "还没拿到对方的账号信息，稍后再试"
+            return
+        }
+        specialBusy = true
+        defer { specialBusy = false }
+        let want = !specialFollowed
+        if want, !followed {
+            switch try? await bridge.followUser(uid, follow: true) {
+            case .ok:
+                followed = true
+                bridge.rememberFollow(author, followed: true)
+            default:
+                followMsg = "关注失败，特别关注没设上，请稍后再试"
+                return
+            }
+        }
+        do {
+            switch try await bridge.specialFollowUser(uid: uid, secUid: sec, on: want) {
+            case .ok:
+                specialFollowed = want
+                followMsg = want ? "已设为特别关注" : "已取消特别关注"
+            case .notLoggedIn:
+                followMsg = "抖音未登录"
+            case .failed(let why):
+                followMsg = (want ? "没设上：" : "没取消：") + friendly(why, fallback: "请稍后再试")
+            }
+        } catch {
+            DYLiveModel.log("DDAUTHOR special err \(error.localizedDescription)")
+            followMsg = (want ? "没设上" : "没取消") + "，请稍后再试"
         }
     }
 

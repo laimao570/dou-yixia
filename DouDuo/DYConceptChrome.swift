@@ -75,7 +75,7 @@ enum DYConceptNavSlots {
         Option(id: "live", title: "直播", icon: "dot.radiowaves.left.and.right"),
         Option(id: "messages", title: "信息", icon: "bubble.left.and.bubble.right"),
         Option(id: "mine", title: "我的", icon: "person.crop.circle"),
-        Option(id: "douyin.concept.follow", title: "关注", icon: "person.2"),
+        Option(id: "douyin.concept.discover", title: "发现", icon: "safari"),
         Option(id: "douyin.concept.search", title: "搜索", icon: "magnifyingglass"),
         Option(id: "douyin.concept.immersive", title: "沉浸", icon: "arrow.up.left.and.arrow.down.right"),
         Option(id: DYVideoFit.moreIdentifier, title: "铺满", icon: "rectangle.expand.vertical"),
@@ -165,6 +165,9 @@ struct DYConceptNavCapsule: View {
     var onHome: (() -> Void)? = nil
     /// 概念：沉浸、设置直接放在胶囊上（没有拍同款，空出来的位置给它们）
     var onSettings: (() -> Void)? = nil
+    /// 第十四轮追加：发现板块入口（朋友/直播并入），概念胶囊与底栏同口径
+    var onDiscover: (() -> Void)? = nil
+    var discoverSelected = false
     @Environment(\.appTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     /// 「更多」展开：导航胶囊就地变形成玻璃面板
@@ -191,7 +194,10 @@ struct DYConceptNavCapsule: View {
             out.append(Entry(id: "home", title: "首页", icon: "house", selected: false,
                              action: { onHome?() ?? onChannel(.recommend) }))
         }
-        return out + [messagesEntry, mineEntry,
+        return out + [messagesEntry,
+            Entry(id: "discover", title: "发现", icon: discoverSelected ? "safari.fill" : "safari",
+                  selected: discoverSelected, action: { onDiscover?() }),
+            mineEntry,
             Entry(id: "immersive", title: "沉浸", icon: "arrow.up.left.and.arrow.down.right", selected: false, action: onImmersive),
             Entry(id: "settings", title: "设置", icon: "gearshape", selected: false, action: { onSettings?() }),
             moreEntry,

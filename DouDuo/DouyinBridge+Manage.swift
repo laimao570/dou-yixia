@@ -12,6 +12,8 @@ struct DYManageResp: Decodable {
     var blockStatus: Int? = nil
     /// 稍后再看移除接口回的实际移除条数
     var removed: Int? = nil
+    /// 特别关注接口回的当前状态：1 = 已设为特别关注，0 = 未设（回执没带则为 nil）
+    var specialStatus: Int? = nil
 }
 
 extension DouyinBridge {
@@ -63,6 +65,21 @@ extension DouyinBridge {
         return .ok
     }
 
+    /// 设为特别关注 / 取消。网页版没有这个入口（官方 App 功能），接口路径无公开确切口径：
+    /// 按官方同族路径依次尝试，只认 status_code 0（回执带 special_follow_status 时还须与目标一致），
+    /// 全部失败就照实报错，不假装成功。真机确认哪条通后可收敛为一条。
+    func specialFollowUser(uid: String, secUid: String, on: Bool) async throws -> DYActionResult {
+        let r = try await manage(Self.specialFollowJS,
+                                 ["uid": uid, "sec": secUid, "type": on ? "1" : "0"],
+                                 tag: on ? "special-follow" : "special-unfollow")
+        let result = Self.manageResult(r)
+        guard case .ok = result else { return result }
+        if let st = r.specialStatus, st != (on ? 1 : 0) {
+            return .failed("抖音没有确认，请到对方主页核对")
+        }
+        return .ok
+    }
+
     /// 移除粉丝（POST remove/follower）。对方不再关注我。
     func removeFollower(secUid: String) async throws -> DYActionResult {
         let r = try await manage(Self.removeFollowerJS, ["sec": secUid], tag: "remove-follower")
@@ -99,6 +116,25 @@ extension DouyinBridge {
     const r = await req('POST', '/aweme/v1/web/user/block/?' + q({}), body);
     const d = parse(r.t) || {};
     return JSON.stringify({ status: r.s, statusCode: d.status_code ?? null, msg: d.status_msg || null, blockStatus: d.block_status ?? null });
+    """#
+
+    static let specialFollowJS = #"""
+    if (typeof sdkReady === 'function') await sdkReady(6000);
+    const paths = ['/aweme/v1/web/commit/special/follow/user/', '/aweme/v1/web/user/special/follow/',
+                   '/aweme/v1/web/special/follow/user/', '/aweme/v1/web/commit/follow/special/'];
+    let last = null;
+    for (const path of paths) {
+      const body = new URLSearchParams({ user_id: uid, sec_user_id: sec, type: type, action_type: type, special_type: type }).toString();
+      const r = await req('POST', path + '?' + q({}), body, { 'x-secsdk-csrf-token': 'DOWNGRADE' });
+      const d = parse(r.t) || {};
+      last = { status: r.s, statusCode: (typeof d.status_code === 'number' ? d.status_code : null),
+               msg: d.status_msg || null,
+               specialStatus: (typeof d.special_follow_status === 'number' ? d.special_follow_status
+                 : (d.user && typeof d.user.special_follow_status === 'number' ? d.user.special_follow_status : null)) };
+      if (r.s === 200 && d.status_code === 0) break;
+      if (d.status_code === 8) break;
+    }
+    return JSON.stringify(last || { status: -1, statusCode: null, msg: null, specialStatus: null });
     """#
 
     static let removeFollowerJS = #"""

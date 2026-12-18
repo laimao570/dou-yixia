@@ -28,15 +28,34 @@ const run = (body, payload) => {
       at: { sub_type: 1, content: '发作品时 @ 了你', user_info: { remark_name: '备注名', nickname: '昵称' }, aweme: { aweme_id: 'a-3' } } },
     { nid_str: 'rec', type: 9002, create_time: 1700000000,
       interactive_notice: { title: '推荐了作品', content: '内容', from_user: [{ nickname: '推荐人' }], aweme: { aweme_id: 'a-4' } } },
+    // 提及通知精简 aweme：video.cover 首条 http、次条协议相对，origin_cover 备用——候选全保留并规范化
+    { nid_str: 'at-cover', type: 45, create_time: 1700000004, aweme_id: 'a-5',
+      at: { sub_type: 2, content: '@我', schema_url: 'aweme://aweme/detail/a-5?cid=888',
+            user_info: { nickname: 'FREE' },
+            aweme: { aweme_id: 'a-5', video: { cover: { url_list: ['http://example.invalid/c1', '//example.invalid/c2'] },
+                                               origin_cover: { url_list: ['https://example.invalid/c3'] } } } } },
+    // 封面不在 video.cover：aweme 顶层 cover / 图文 images[0]
+    { nid_str: 'at-top', type: 45, create_time: 1700000005, aweme_id: 'a-6',
+      at: { sub_type: 2, content: '@我', user_info: { nickname: 'FREE' },
+            aweme: { aweme_id: 'a-6', cover: { url_list: ['https://example.invalid/top'] } } } },
+    { nid_str: 'at-img', type: 45, create_time: 1700000006, aweme_id: 'a-7',
+      at: { sub_type: 2, content: '@我', user_info: { nickname: 'FREE' },
+            aweme: { aweme_id: 'a-7', images: [{ url_list: ['https://example.invalid/img0'], download_url_list: ['https://example.invalid/img0d'] }] } } },
   ]});
   assert.equal(list.status, 200);
-  const [c, del, post, rec] = list.items;
+  const [c, del, post, rec, atCover, atTop, atImg] = list.items;
   assert.equal(c.type, 45); assert.equal(c.name, 'FREE'); assert.equal(c.action, '在评论中提到了你');
   assert.equal(c.detail, '@我 用那个面对着'); assert.equal(c.awemeID, 'a-1'); assert.equal(c.cid, '777');
   assert.equal(c.cover, 'https://example.invalid/cv'); assert.equal(c.author.secUid, 'sec-1'); assert.equal(c.author.follower, 1);
   assert.equal(del.detail, '此评论已删除'); assert.equal(del.awemeID, 'a-2');
   assert.equal(post.action, '在发布作品时提到了你'); assert.equal(post.name, '备注名'); assert.equal(post.cid, null);
   assert.equal(rec.action, '推荐了作品'); assert.equal(rec.name, '推荐人'); assert.equal(rec.awemeID, 'a-4');
+  // 封面候选：http 升 https、协议相对补 https、镜像与备用字段全保留，cover = 首候选
+  assert.deepEqual(atCover.covers, ['https://example.invalid/c1', 'https://example.invalid/c2', 'https://example.invalid/c3']);
+  assert.equal(atCover.cover, 'https://example.invalid/c1');
+  assert.deepEqual(atTop.covers, ['https://example.invalid/top']);
+  assert.deepEqual(atImg.covers, ['https://example.invalid/img0', 'https://example.invalid/img0d']);
+  assert.deepEqual(c.covers, ['https://example.invalid/cv']);
 
   const count = await run(pick('noticeCountJS'), { status_code: 0, notice_count: [{ group: 6, count: 3 }],
     interactive_group: [{ type: '26', group: 1101 }, { type: '25', group: 1100 }, { type: '', group: 1 }] });
@@ -46,5 +65,7 @@ const run = (body, payload) => {
   // 下拉选项与网页版一致（不显示「弹幕」）
   assert.match(msgs, /case \.interactive: \[\.all, \.fans, \.at, \.comment, \.digg, \.recommend\]/);
   assert.match(msgs, /case at = 6\b/);
+  assert.match(msgs, /DYNoticeCoverImage\(urls: n\.coverURLs/);
+  assert.match(msgs, /play\.rectangle\.fill/);
   console.log('notice mentions/recommend OK');
 })().catch(e => { console.error(e); process.exit(1); });

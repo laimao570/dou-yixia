@@ -12,7 +12,7 @@ struct DYLiveAudioOnlyCover: View {
             ZStack {
                 Color.black
                 if let art {
-                    CachedAsyncImage(url: art) { $0.resizable().aspectRatio(contentMode: .fill) } placeholder: { Color.black }
+                    CachedAsyncImage(url: art, thumbnailMaxPixel: 360) { $0.resizable().aspectRatio(contentMode: .fill) } placeholder: { Color.black }
                         .frame(width: g.size.width, height: g.size.height)
                         .blur(radius: 40)
                         .clipped()
@@ -20,7 +20,7 @@ struct DYLiveAudioOnlyCover: View {
                 }
                 VStack(spacing: 14) {
                     if let art {
-                        CachedAsyncImage(url: art) { $0.resizable().aspectRatio(contentMode: .fill) } placeholder: { Color.black }
+                        CachedAsyncImage(url: art, thumbnailMaxPixel: 336) { $0.resizable().aspectRatio(contentMode: .fill) } placeholder: { Color.black }
                             .frame(width: 112, height: 112)
                             .clipShape(Circle())
                     }

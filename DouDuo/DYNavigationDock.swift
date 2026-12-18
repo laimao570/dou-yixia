@@ -5,7 +5,7 @@ import UIKit
 enum DYMainTab: String, CaseIterable, Hashable {
     /// 当前大页的持久化键（重启恢复要和代码状态一致）
     static let storageKey = "duoduomain_tab_v1"
-    case mine = "我的", messages = "消息", home = "首页"
+    case home = "首页", messages = "消息", discover = "发现", mine = "我的"
 }
 
 /// Reject Home reselection at the native tab controller, before the system
@@ -126,6 +126,117 @@ final class DYClassicBarState {
 /// 视频信息/进度条与消息/我的内容都按这个高度上移避让。
 let DYClassicBottomBarHeight: CGFloat = 100
 
+/// 第十四轮追加：下方功能栏（底栏胶囊 首页/消息/发现/我的）默认不展示，
+/// 从屏幕下方边缘上滑出现（弹簧上浮 + 淡入，图标依次浮现）；出现后几秒无操作
+/// 自动下滑隐藏，下滑手势也可隐藏；切页/点选后隐藏。搜索圆钮不参与隐藏、一直保留；
+/// 聊天页原本整栏隐藏不变（边缘手势条随整栏一起不挂，不会把胶囊唤到输入框上）。
+/// 卡片主页与抖音经典底栏共用同一份状态（两种排列不会同时出现）。
+@MainActor @Observable
+final class DYBottomBarReveal {
+    static let shared = DYBottomBarReveal()
+    private(set) var shown = false
+    /// 出现后无操作自动隐藏的等待时长
+    static let autoHideDelay: Duration = .seconds(3.5)
+    @ObservationIgnored private var hideTask: Task<Void, Never>?
+
+    func reveal() {
+        if !shown {
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.78)) { shown = true }
+        }
+        scheduleHide()
+    }
+
+    /// 胶囊上有操作（长按菜单等）时重置自动隐藏计时
+    func poke() {
+        if shown { scheduleHide() }
+    }
+
+    func hide() {
+        hideTask?.cancel()
+        hideTask = nil
+        if shown {
+            withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { shown = false }
+        }
+    }
+
+    private func scheduleHide() {
+        hideTask?.cancel()
+        hideTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.autoHideDelay)
+            guard !Task.isCancelled else { return }
+            self?.hide()
+        }
+    }
+}
+
+/// 胶囊本体随显隐上浮/下滑 + 淡入淡出；隐藏时不吃触摸、不进无障碍树。
+/// 挂在胶囊上（搜索圆钮不挂，一直保留）。
+struct DYBottomBarCapsuleReveal: ViewModifier {
+    let shown: Bool
+    func body(content: Content) -> some View {
+        content
+            .offset(y: shown ? 0 : 96)
+            .opacity(shown ? 1 : 0)
+            .allowsHitTesting(shown)
+            .accessibilityHidden(!shown)
+            // 胶囊上向下滑 = 隐藏；只认纵向为主的拖动，不抢点按与长按菜单
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 24)
+                    .onEnded { value in
+                        if value.translation.height > 30,
+                           value.translation.height > abs(value.translation.width) {
+                            DYBottomBarReveal.shared.hide()
+                        }
+                    })
+    }
+}
+
+/// 胶囊内图标依次浮现：出现时按序号错峰上浮淡入，隐藏时一起退。
+struct DYBottomBarItemReveal: ViewModifier {
+    let index: Int
+    let shown: Bool
+    func body(content: Content) -> some View {
+        content
+            .offset(y: shown ? 0 : 14)
+            .opacity(shown ? 1 : 0)
+            .animation(.spring(response: 0.45, dampingFraction: 0.78)
+                .delay(shown ? Double(index) * 0.05 : 0), value: shown)
+    }
+}
+
+/// 屏幕下方边缘手势条：只认底部边缘起始的纵向滑动——隐藏时上滑唤出、出现时下滑隐藏。
+/// 手势条盖在内容之上吃掉这条窄带内的滑动，列表滚动/沉浸翻页从别处起始不受影响；
+/// 底栏胶囊与搜索圆钮叠在它上面，落点在它们身上时仍是它们自己的手势。
+struct DYBottomEdgeRevealArea: View {
+    let shown: Bool
+    /// 窄带高度：够手指起滑，又不挡内容底部操作（进度条/作者信息都在胶囊避让高度之上）
+    static let height: CGFloat = 36
+    var body: some View {
+        Color.clear
+            .contentShape(Rectangle())
+            .frame(height: Self.height)
+            .frame(maxWidth: .infinity)
+            .gesture(
+                DragGesture(minimumDistance: 12)
+                    .onEnded { value in
+                        guard abs(value.translation.height) > abs(value.translation.width) else { return }
+                        if shown {
+                            if value.translation.height > 24 { DYBottomBarReveal.shared.hide() }
+                        } else if value.translation.height < -24 {
+                            DYBottomBarReveal.shared.reveal()
+                        }
+                    })
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(shown ? "隐藏功能栏" : "显示功能栏")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction {
+                if shown { DYBottomBarReveal.shared.hide() }
+                else { DYBottomBarReveal.shared.reveal() }
+            }
+            .accessibilityIdentifier("douyin.bottomBar.edge")
+    }
+}
+
 @MainActor @Observable
 final class DYPlaybackVisibility {
     static let shared = DYPlaybackVisibility()
@@ -183,6 +294,143 @@ struct DYHiddenWhilePlaying: ViewModifier {
     }
 }
 
+/// 第十四轮追加：悬浮搜索圆钮长按拖动。轻点仍是原功能；长按 0.35 秒进入拖动
+/// （放大 + 震动），拖到任意位置松手停住，偏移量按位置分别持久化
+/// （消息页 / 主页 / 沉浸页各一份，下次打开还在原地）。钳制在窗口内不丢出屏幕；
+/// 展开方向由各页按存下的偏移量自适应（见 DouyinMessages / DouyinFeedView）。
+enum DYFloatingSearch {
+    static let messagesKey = "douyin_floating_search_messages_v1"
+    static let homeKey = "douyin_floating_search_home_v1"
+    static let immersiveKey = "douyin_floating_search_immersive_v1"
+}
+
+/// 可挂在搜索圆钮本身、也可挂在「圆钮 + 展开区」整簇上（整簇一起拖）：
+/// 轻点/长按只认圆钮范围内的落点，展开区里的按钮不受影响。
+struct DYDraggableSearchButton: ViewModifier {
+    enum Anchor { case center, topCenter, bottomCenter }
+    let diameter: CGFloat
+    var anchor: Anchor = .center
+    var onTap: () -> Void
+    var onDragStart: () -> Void = {}
+    @AppStorage private var storedX: Double
+    @AppStorage private var storedY: Double
+    @State private var dragTranslation: CGSize = .zero
+    @State private var dragging = false
+    @State private var baseCenter: CGPoint?
+    @State private var contentSize: CGSize = .zero
+    @State private var windowSize: CGSize = UIScreen.main.bounds.size
+    @State private var safeTop: CGFloat = 0
+    @State private var suppressTapUntil = Date.distantPast
+    @State private var touchStart: (date: Date, location: CGPoint)?
+
+    init(storageKey: String, diameter: CGFloat, anchor: Anchor = .center,
+         onTap: @escaping () -> Void, onDragStart: @escaping () -> Void = {}) {
+        self.diameter = diameter
+        self.anchor = anchor
+        self.onTap = onTap
+        self.onDragStart = onDragStart
+        _storedX = AppStorage(wrappedValue: 0.0, storageKey + "_x")
+        _storedY = AppStorage(wrappedValue: 0.0, storageKey + "_y")
+    }
+
+    /// 圆钮中心在整簇内的位置（落点判定用）
+    private var buttonCenter: CGPoint {
+        switch anchor {
+        case .center: return CGPoint(x: contentSize.width / 2, y: contentSize.height / 2)
+        case .topCenter: return CGPoint(x: contentSize.width / 2, y: diameter / 2)
+        case .bottomCenter: return CGPoint(x: contentSize.width / 2, y: contentSize.height - diameter / 2)
+        }
+    }
+
+    private func hitsButton(_ location: CGPoint) -> Bool {
+        let c = buttonCenter
+        return hypot(location.x - c.x, location.y - c.y) <= diameter / 2 + 8
+    }
+
+    /// 存下偏移 + 本次拖动，再按窗口钳制（旋转/换屏后旧位置也不会丢出屏幕）。
+    /// 钳的是圆钮中心：整簇的展开区靠各页自适应方向避开屏幕边缘。
+    private var appliedOffset: CGSize {
+        let raw = CGSize(width: CGFloat(storedX) + dragTranslation.width,
+                         height: CGFloat(storedY) + dragTranslation.height)
+        guard let baseCenter else { return raw }
+        let r = diameter / 2 + 4
+        let cx = min(max(baseCenter.x + raw.width, r), max(r, windowSize.width - r))
+        let cy = min(max(baseCenter.y + raw.height, safeTop + r), max(safeTop + r, windowSize.height - r))
+        return CGSize(width: cx - baseCenter.x, height: cy - baseCenter.y)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(dragging ? 1.12 : 1, anchor: UnitPoint(
+                x: contentSize.width > 0 ? buttonCenter.x / contentSize.width : 0.5,
+                y: contentSize.height > 0 ? buttonCenter.y / contentSize.height : 0.5))
+            .shadow(color: .black.opacity(dragging ? 0.25 : 0), radius: dragging ? 10 : 0, y: dragging ? 4 : 0)
+            .offset(appliedOffset)
+            .zIndex(dragging ? 50 : 5)
+            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: dragging)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                if frame.size != contentSize { contentSize = frame.size }
+                // frame 含 offset：减回去、再换到圆钮中心，就是布局原位（默认位置），拖动中也稳定
+                let base = CGPoint(x: frame.minX - appliedOffset.width + buttonCenter.x,
+                                   y: frame.minY - appliedOffset.height + buttonCenter.y)
+                if baseCenter == nil || abs(base.x - baseCenter!.x) > 1 || abs(base.y - baseCenter!.y) > 1 {
+                    baseCenter = base
+                }
+                if let window = UIApplication.shared.connectedScenes
+                    .compactMap({ $0 as? UIWindowScene })
+                    .first(where: { $0.activationState == .foregroundActive })?.keyWindow {
+                    if window.bounds.size != windowSize { windowSize = window.bounds.size }
+                    if window.safeAreaInsets.top != safeTop { safeTop = window.safeAreaInsets.top }
+                }
+            }
+            // 轻点：自己用拖动手势判（落点在圆钮内、时长短、位移小），
+            // 长按拖动松手补的单击靠 suppressTapUntil 吞掉
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 0, coordinateSpace: .local)
+                    .onChanged { value in
+                        if touchStart == nil { touchStart = (Date(), value.startLocation) }
+                    }
+                    .onEnded { value in
+                        defer { touchStart = nil }
+                        guard let start = touchStart, !dragging, Date() > suppressTapUntil,
+                              Date().timeIntervalSince(start.date) < 0.4,
+                              hypot(value.translation.width, value.translation.height) < 10,
+                              hitsButton(start.location) else { return }
+                        onTap()
+                    })
+            .simultaneousGesture(
+                LongPressGesture(minimumDuration: 0.35)
+                    // 拖动用全局坐标：视图跟着手指 offset 时本地坐标会反馈抖动
+                    .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
+                    .onChanged { value in
+                        guard case .second(true, let drag?) = value else { return }
+                        if !dragging, let baseCenter {
+                            let c = CGPoint(x: baseCenter.x + appliedOffset.width,
+                                            y: baseCenter.y + appliedOffset.height)
+                            guard hypot(drag.startLocation.x - c.x, drag.startLocation.y - c.y) <= diameter / 2 + 8
+                            else { return }
+                        }
+                        if !dragging {
+                            dragging = true
+                            suppressTapUntil = Date().addingTimeInterval(0.5)
+                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                            onDragStart()
+                        }
+                        dragTranslation = drag.translation
+                    }
+                    .onEnded { _ in
+                        guard dragging else { return }
+                        let final = appliedOffset
+                        storedX = Double(final.width)
+                        storedY = Double(final.height)
+                        dragTranslation = .zero
+                        dragging = false
+                        suppressTapUntil = Date().addingTimeInterval(0.35)
+                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    })
+    }
+}
+
 @available(iOS 27.1, *)
 struct DYClassicBottomBar<More: View>: View {
     static var height: CGFloat { DYClassicBottomBarHeight }
@@ -192,14 +440,19 @@ struct DYClassicBottomBar<More: View>: View {
     let unread: Int
     let immersive: Bool
     let onSelect: (DYMainTab) -> Void
-    var onFriends: () -> Void = {}
+    var onDiscover: () -> Void = {}
+    var showsSearch = true
     var onSearch: () -> Void = {}
     let onImmersive: () -> Void
     @ViewBuilder let more: () -> More
     @Environment(\.appTheme) private var theme
     @Environment(\.colorScheme) private var scheme
-
+    /// 第十四轮追加：胶囊默认隐藏，底部边缘上滑唤出（搜索圆钮一直保留）
+    private var barShown: Bool { DYBottomBarReveal.shared.shown }
     private var overVideo: Bool { tab == .home }
+    private var discoverSelected: Bool {
+        tab == .discover || (tab == .home && channel != nil && channel != .recommend)
+    }
     private var ink: Color { overVideo ? .white : Color.primary }
     private var subInk: Color { ink.opacity(0.62) }
 
@@ -220,36 +473,52 @@ struct DYClassicBottomBar<More: View>: View {
                 .accessibilityIdentifier("douyin.immersive")
                 .frame(maxWidth: .infinity)
             } else {
-                // 第十二轮：与卡片主页图二同一悬浮功能区——液态玻璃胶囊四项（第十三轮删中间加号发布）+ 右侧搜索圆钮。
+                // 第十二轮：与卡片主页图二同一悬浮功能区——液态玻璃胶囊四项（第十三轮删中间加号发布）+ 右侧搜索圆钮（第十四轮沉浸页搜索并入右下功能圆钮时隐藏，不重复）。
                 // 原经典底栏「更多」菜单（静音/听书/连播/方向/设置等）改长按胶囊打开，功能不丢。
                 HStack(spacing: 10) {
                     HStack(spacing: 0) {
-                        item("首页", symbol: tab == .home && channel == .recommend ? "house.fill" : "house",
-                             selected: tab == .home && channel == .recommend) { onSelect(.home) }
-                        item("朋友", symbol: tab == .home && channel == .follow ? "person.2.fill" : "person.2",
-                             selected: tab == .home && channel == .follow) { onFriends() }
+                        // 第十四轮追加：底栏统一 首页/消息/发现/我的；朋友（关注）与直播并入发现页，
+                        // 在朋友/直播内容里时「发现」高亮，点发现回发现页列表
+                        item("首页", symbol: tab == .home && (channel == nil || channel == .recommend) ? "house.fill" : "house",
+                             selected: tab == .home && (channel == nil || channel == .recommend), index: 0) {
+                            DYBottomBarReveal.shared.hide(); onSelect(.home)
+                        }
                         item("消息", symbol: tab == .messages ? "message.fill" : "message",
-                             selected: tab == .messages, badge: unread) { onSelect(.messages) }
+                             selected: tab == .messages, badge: unread, index: 1) {
+                            DYBottomBarReveal.shared.hide(); onSelect(.messages)
+                        }
+                        item("发现", symbol: discoverSelected ? "safari.fill" : "safari",
+                             selected: discoverSelected, index: 2) {
+                            DYBottomBarReveal.shared.hide(); onDiscover()
+                        }
                         item("我的", symbol: tab == .mine ? "person.crop.circle.fill" : "person.crop.circle",
-                             selected: tab == .mine) { onSelect(.mine) }
+                             selected: tab == .mine, index: 3) {
+                            DYBottomBarReveal.shared.hide(); onSelect(.mine)
+                        }
                     }
                     .padding(.horizontal, 4)
                     .frame(height: 62)
                     .glassEffect(.regular.interactive(), in: .capsule)
-                    .contextMenu { more() }
+                    .modifier(DYBottomBarCapsuleReveal(shown: barShown))
+                    .contextMenu { more().onAppear { DYBottomBarReveal.shared.poke() } }
                     .accessibilityIdentifier("douyin.more")
-                    if tab != .messages {
-                        Button(action: onSearch) {
-                            Image(systemName: "magnifyingglass")
-                                .font(.system(size: 22, weight: .semibold))
-                                .foregroundStyle(ink)
-                                .frame(width: 62, height: 62).contentShape(Circle())
-                        }
-                        .buttonStyle(.plain)
-                        .glassEffect(.regular.interactive(), in: .circle)
-                        .accessibilityLabel("搜索")
-                        .accessibilityIdentifier("douyin.home.search")
-                        .transition(.scale.combined(with: .opacity))
+                    if tab != .messages, showsSearch {
+                        // 第十四轮追加：主页搜索圆钮长按可拖动，位置记住（与卡片主页共用一份）
+                        Image(systemName: "magnifyingglass")
+                            .font(.system(size: 22, weight: .semibold))
+                            .foregroundStyle(ink)
+                            .frame(width: 62, height: 62).contentShape(Circle())
+                            .glassEffect(.regular.interactive(), in: .circle)
+                            .modifier(DYDraggableSearchButton(storageKey: DYFloatingSearch.homeKey,
+                                                              diameter: 62, onTap: {
+                                DYBottomBarReveal.shared.hide(); onSearch()
+                            }))
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityHint("长按可拖动到任意位置")
+                            .accessibilityAction { DYBottomBarReveal.shared.hide(); onSearch() }
+                            .accessibilityLabel("搜索")
+                            .accessibilityIdentifier("douyin.home.search")
+                            .transition(.scale.combined(with: .opacity))
                     }
                 }
                 .frame(maxWidth: 600)
@@ -264,7 +533,7 @@ struct DYClassicBottomBar<More: View>: View {
         .accessibilityIdentifier("douyin.bottomBar")
     }
 
-    private func item(_ title: String, symbol: String, selected: Bool, badge: Int = 0,
+    private func item(_ title: String, symbol: String, selected: Bool, badge: Int = 0, index: Int = 0,
                       action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 3) {
@@ -291,6 +560,7 @@ struct DYClassicBottomBar<More: View>: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
+        .modifier(DYBottomBarItemReveal(index: index, shown: barShown))
         .accessibilityLabel(title)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -563,19 +833,26 @@ struct DYClassicBottomBarHost<More: View>: View {
     let unread: Int
     let immersive: Bool
     let onSelect: (DYMainTab) -> Void
-    var onFriends: () -> Void = {}
+    var onDiscover: () -> Void = {}
+    var showsSearch = true
     var onSearch: () -> Void = {}
     let onImmersive: () -> Void
     @ViewBuilder let more: () -> More
     var body: some View {
         GeometryReader { g in
-            DYClassicBottomBar(tab: tab, channel: channel, unread: unread, immersive: immersive, onSelect: onSelect,
-                               onFriends: onFriends, onSearch: onSearch,
-                               onImmersive: onImmersive, more: more)
-                .padding(.leading, g.safeAreaInsets.leading)
-                .frame(width: g.size.width + g.safeAreaInsets.leading + g.safeAreaInsets.trailing)
-                .offset(x: -g.safeAreaInsets.leading)
-                .frame(maxHeight: .infinity, alignment: .bottom)
+            ZStack(alignment: .bottom) {
+                // 第十四轮追加：底部边缘上滑唤出功能栏（清屏沉浸只有退出钮，不挂手势条）
+                if !immersive {
+                    DYBottomEdgeRevealArea(shown: DYBottomBarReveal.shared.shown)
+                }
+                DYClassicBottomBar(tab: tab, channel: channel, unread: unread, immersive: immersive, onSelect: onSelect,
+                                   onDiscover: onDiscover, showsSearch: showsSearch, onSearch: onSearch,
+                                   onImmersive: onImmersive, more: more)
+                    .padding(.leading, g.safeAreaInsets.leading)
+                    .frame(width: g.size.width + g.safeAreaInsets.leading + g.safeAreaInsets.trailing)
+                    .offset(x: -g.safeAreaInsets.leading)
+            }
+            .frame(maxHeight: .infinity, alignment: .bottom)
         }
         .frame(height: DYClassicBottomBarHeight)
         .ignoresSafeArea(.container, edges: .bottom)

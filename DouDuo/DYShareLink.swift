@@ -145,7 +145,7 @@ struct DYSharedLinkOpener: ViewModifier {
             }
     }
 
-    /// 主页链接：原生作者主页（带关注），右上角「网页版」照常可用
+    /// 主页链接：原生作者主页（带关注，右上角菜单为特别关注/拉黑）
     private func openUser(_ sec: String) {
         let author = DYAweme.Author(name: "", avatar: nil, secUid: sec)
         present { close in

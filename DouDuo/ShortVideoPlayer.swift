@@ -587,6 +587,8 @@ struct PlayerPage: View {
     @State private var headCompleted = false
     private var hadStagedHead: Bool { headEndSeconds != nil && continuationURL != nil }
     @State private var lastTick: Double = 0
+    // 节流计数放引用盒子：@State 每 tick 写一次会整页失效，优化变负优化
+    @State private var tickBox = DDTickBox()
     @State private var telemetry = DYPlaybackTelemetry()
     @State private var fastT0 = Date()
     @State private var seamAudio = DDSeamlessController()
@@ -2338,7 +2340,11 @@ struct PlayerPage: View {
                 lastTick = t.seconds
                 // 起播/卡顿等待数据时让缓存下载让路（否则长视频被下载抢死，实测等 12 秒）
                 let waiting = player?.timeControlStatus == .waitingToPlayAtSpecifiedRate
-                if playbackIsActive { DYVideoCache.shared.reportPlaybackWaiting(waiting) }
+                // 只在状态变化时上报：原来每 0.25s 往 actor 派一个 Task，纯排队开销
+                if playbackIsActive, tickBox.lastWaitingReported != waiting {
+                    tickBox.lastWaitingReported = waiting
+                    DYVideoCache.shared.reportPlaybackWaiting(waiting)
+                }
                 // 长视频从预存头段起播后，让剩余分段等播放稳定再下载。
                 if playbackIsActive, offlineContext?.localOnly != true, !headCompleted, t.seconds > 10, hadStagedHead {
                     headCompleted = true
@@ -2347,7 +2353,9 @@ struct PlayerPage: View {
                 // 报给下载的播放位置用 currentTime()，不用回调参数 t：跳转还没落地时 t 仍是跳之前的旧位置（还在往前走），
                 // 会把 seekTo 刚设好的落点覆盖回去 → 下载以为还在开头、不给落点的数据，播放器等数据，两边互等卡死
                 // 跳转还没落地：currentTime() 也还是旧位置，同样不报，让下载按落点给数据
-                if playbackIsActive, seekInFlight == nil {
+                tickBox.count &+= 1
+                // 下载位置/缓冲每 0.5s 报一次足够（前瞻以秒计）；每 0.25s 报会频繁唤醒停靠的下载任务重算
+                if playbackIsActive, seekInFlight == nil, tickBox.count % 2 == 0 {
                     DDNowPlaying.note(id, pos, owner: playbackID)
                     let now = p.currentTime().seconds
                     if now.isFinite {
@@ -2878,6 +2886,12 @@ enum DYResumePolicy {
     }
 }
 
+
+/// 播放器 tick 节流计数（引用类型，改它不触发 SwiftUI 失效）
+@MainActor final class DDTickBox {
+    var count = 0
+    var lastWaitingReported: Bool?
+}
 
 /// 播放进度（见 PlayerPage.clock）：只让读它的小视图跟着刷新
 @MainActor final class DDPlaybackClock: ObservableObject {

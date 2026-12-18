@@ -1039,8 +1039,12 @@ struct DYClosedPortraitAlignment: ViewModifier {
         let centered = chromeModeRaw == DDChromeMode.conceptRail.rawValue
         content.offset(x: DYDuoMetrics.closedPortraitVideoOffset(viewport: viewport, videoAspect: videoAspect,
                                                                  fills: fills, isDuo: DYDuoMetrics.isDuoHardware, isClosed: hingeClosed),
-                       y: raisesFit && !centered ? DYVideoFit.fitVerticalBias(viewport: viewport, fitted: fitted,
-                                                                               isDuo: DYDuoMetrics.isDuoHardware) : 0)
+                       // 所有沉浸内容统一：画面中心落在顶部模式按钮与底部作者信息之间的可用区正中
+                       y: raisesFit && !centered ? DYVideoFit.mediaCenterOffset(
+                           viewport: viewport, fitted: fitted,
+                           topReserve: DYVideoFit.mediaTopReserve(safeTop: DYDuoMetrics.windowSafeTop),
+                           bottomReserve: DYVideoFit.mediaBottomReserve(safeBottom: DYDuoMetrics.windowBottomInset),
+                           isDuo: DYDuoMetrics.isDuoHardware) : 0)
     }
 }
 

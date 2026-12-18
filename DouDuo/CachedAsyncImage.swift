@@ -11,6 +11,7 @@ final class ImageCache {
     private let cache = NSCache<NSURL, UIImage>()
     // 正在下载中的任务，避免同一 URL 并发重复下载
     private var inflight: [URL: Task<UIImage?, Never>] = [:]
+    private var thumbInflight: [URL: Task<UIImage?, Never>] = [:]
     private let lock = NSLock()
     // 磁盘缓存目录（持久化，跨启动不丢；内存缓存清空/重启后从这里秒读）
     private let diskDir: URL
@@ -87,7 +88,7 @@ final class ImageCache {
     func diskCachedAsync(_ url: URL) async -> UIImage? {
         let path = diskPath(url)
         guard let data = try? Data(contentsOf: path) else { return nil }
-        guard let img = UIImage(data: data) else { return nil }
+        guard let img = Self.decodeFull(data) else { return nil }
         let cost = img.cgImage.map { $0.bytesPerRow * $0.height } ?? 0
         cache.setObject(img, forKey: url as NSURL, cost: cost)
         return img
@@ -130,6 +131,13 @@ final class ImageCache {
         return result
     }
 
+    /// 后台强制解码（上限 2048px）：UIImage(data:) 是懒解码，第一次上屏在主线程解原图，
+    /// 列表/面板多图同帧上屏就是一下卡顿。GIF 保留原路径（动图不压成首帧）。
+    nonisolated static func decodeFull(_ data: Data) -> UIImage? {
+        if data.starts(with: [0x47, 0x49, 0x46, 0x38]) { return UIImage(data: data) }  // GIF8
+        return downsample(data, maxPixel: 2048) ?? UIImage(data: data)
+    }
+
     private func makeLoadTask(_ url: URL) -> Task<UIImage?, Never> {
         Task<UIImage?, Never> {
             do {
@@ -141,7 +149,7 @@ final class ImageCache {
                 let resp: URLResponse
                 (data, resp) = try await URLSession.shared.data(for: req)
                 let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-                guard let img = UIImage(data: data) else {
+                guard let img = Self.decodeFull(data) else {
                     // 诊断：图片拉回来但解不出来（403 文本 / heic 不支持等）——之前一律静默变空白
                     DYLiveModel.log("DDIMG fail http=\(code) bytes=\(data.count) head=\(data.prefix(4).map { String(format: "%02x", $0) }.joined()) host=\(url.host ?? "") ext=\(url.pathExtension)")
                     return nil
@@ -173,6 +181,23 @@ extension ImageCache {
 
     /// 后台下采样：原图优先用内存/磁盘缓存的数据，没有才走 load() 下载（顺带写盘）
     func loadThumb(_ url: URL, maxPixel: Int) async -> UIImage? {
+        let key = thumbKey(url, maxPixel)
+        if let hit = memoryCached(key) { return hit }
+        // 同一缩略图并发请求只下载/解码一次（列表滚动时同头像同封面常被多行同时要）
+        var created = false
+        let task: Task<UIImage?, Never> = lock.withLock {
+            if let running = thumbInflight[key] { return running }
+            created = true
+            let fresh = Task<UIImage?, Never> { [self] in await self.makeThumb(url, maxPixel: maxPixel) }
+            thumbInflight[key] = fresh
+            return fresh
+        }
+        let thumb = await task.value
+        if created { lock.withLock { thumbInflight[key] = nil } }
+        return thumb
+    }
+
+    private func makeThumb(_ url: URL, maxPixel: Int) async -> UIImage? {
         let key = thumbKey(url, maxPixel)
         if let hit = memoryCached(key) { return hit }
         let thumb: UIImage? = await Task.detached(priority: .userInitiated) { [self] () -> UIImage? in
@@ -295,7 +320,7 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
             //    但旧图还在 uiImage 里，直接 return 会让新图永远不加载。
             //    下载期间保留旧图（不闪 placeholder），新图就绪后无缝替换。
             if let hit = Self.memoryHit(url, thumbnailMaxPixel) {
-                uiImage = hit
+                if uiImage !== hit { uiImage = hit }  // 同图不写状态，免整行重绘
                 return
             }
             if let maxPixel = thumbnailMaxPixel {

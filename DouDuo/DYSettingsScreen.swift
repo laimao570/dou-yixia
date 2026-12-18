@@ -14,7 +14,8 @@ struct DYSettingsScreen: View {
     @Environment(\.colorScheme) private var scheme
     @AppStorage(DDAppearance.key) private var appearance = DDAppearance.dark.rawValue
     @AppStorage(DDChromeMode.key) private var chromeMode = DDChromeMode.classic.rawValue
-    @AppStorage(DDHomeLayout.key) private var homeLayout = DDHomeLayout.youtube.rawValue
+    @AppStorage(DDHomeLayout.key) private var homeLayout = DDHomeLayout.douyin.rawValue
+    @AppStorage(DDHomeLayout.switchEnabledKey) private var layoutSwitchEnabled = true
     @AppStorage(DYConceptMetrics.railGlassKey) private var conceptRailGlass = true
     @AppStorage(DYDuoStatusPrefs.outerShowKey) private var outerStatusShown = false
     @AppStorage(DDFrameRateCap.key) private var cap60 = false
@@ -63,15 +64,21 @@ struct DYSettingsScreen: View {
                         .frame(width: 192)
                         .accessibilityIdentifier("settings.appearance")
                     }
+                    // 第十四轮追加：这里不再能切换模式，改成开关——打开允许模式切换、
+                    // 各界面左上角显示模式切换按钮；关闭左上角不显示并固定抖音
+                    //（当前在哔哩哔哩/YouTube 时切回抖音，避免没有返回入口）。
                     DDSettingRow(icon: "rectangle.3.group.fill", tint: DDSettingTint.gray, title: "界面模式",
-                                 subtitle: (DDHomeLayout(rawValue: homeLayout) ?? .youtube).subtitle + " · 主页左上角也可切换") {
-                        Picker("界面模式", selection: $homeLayout) {
-                            ForEach(DDHomeLayout.allCases) { m in
-                                Label(m.title, systemImage: m.symbol).tag(m.rawValue)
+                                 subtitle: layoutSwitchEnabled
+                                     ? "允许切换 · 左上角显示模式按钮，每次打开默认抖音"
+                                     : "已关闭 · 左上角不显示，固定抖音模式") {
+                        Toggle("界面模式", isOn: Binding(
+                            get: { layoutSwitchEnabled },
+                            set: { on in
+                                layoutSwitchEnabled = on
+                                if !on { homeLayout = DDHomeLayout.douyin.rawValue }
                             }
-                        }
-                        .labelsHidden()
-                        .accessibilityIdentifier("settings.chrome")
+                        )).labelsHidden().tint(Color(uiColor: .systemGreen))
+                            .accessibilityIdentifier("settings.layoutSwitch")
                     }
                     if chromeMode == DDChromeMode.conceptRail.rawValue {
                         DDSettingRow(icon: "capsule.portrait", tint: DDSettingTint.gray, title: "按钮胶囊",

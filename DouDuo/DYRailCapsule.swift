@@ -31,6 +31,8 @@ struct DYRailCapsule: View {
     var boost: DYBoostControl? = nil
     /// 概念模式的按钮列：胶囊底跟设置「按钮胶囊」走
     var concept = false
+    /// 胶囊末尾追加的控件（如「更多」菜单），与功能项同在一根胶囊里
+    var trailing: AnyView? = nil
     @Environment(\.appTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @Environment(\.horizontalSizeClass) private var hSize
@@ -46,6 +48,7 @@ struct DYRailCapsule: View {
     var body: some View {
         VStack(spacing: short ? 4 : theme.media.actionItemSpacing) {
             ForEach(slots.indices, id: \.self) { i in item(slots[i]) }
+            if let trailing { trailing }
         }
         .padding(.vertical, short ? 6 : DDCapsule.verticalPadding)
         .frame(width: railWidth)
@@ -104,6 +107,23 @@ struct DYRailMoreLabel: View {
         let d = DYRailCapsule.width(hSize)
         Image(systemName: "ellipsis")
             .font(.system(size: theme.media.moreGlyphSize, weight: .regular, design: .rounded))
+            .foregroundStyle(tint)
+            .frame(width: d, height: d)
+            .contentShape(Circle())
+            .ddMediaGlassCircle()
+            .frame(width: DYRailCapsule.columnWidth)
+    }
+}
+
+/// 第十四轮：沉浸功能区默认态——右下角搜索圆钮（放大镜），点开向上展开全部功能
+struct DYRailSearchLabel: View {
+    let tint: Color
+    @Environment(\.appTheme) private var theme
+    @Environment(\.horizontalSizeClass) private var hSize
+    var body: some View {
+        let d = DYRailCapsule.width(hSize)
+        Image(systemName: "magnifyingglass")
+            .font(.system(size: theme.media.moreGlyphSize, weight: .semibold, design: .rounded))
             .foregroundStyle(tint)
             .frame(width: d, height: d)
             .contentShape(Circle())

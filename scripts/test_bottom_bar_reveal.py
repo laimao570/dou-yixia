@@ -1,0 +1,41 @@
+#!/usr/bin/env python3
+"""第十四轮追加断言：下方功能栏默认隐藏、底部边缘上滑唤出、自动/下滑/点选隐藏、搜索保留、聊天不挂手势条。"""
+import pathlib, sys
+root = pathlib.Path(__file__).resolve().parent.parent
+def read(p): return (root / p).read_text()
+checks = []
+def ck(name, cond): checks.append((name, cond))
+
+dock = read("DouDuo/DYNavigationDock.swift")
+ck("reveal default hidden", "final class DYBottomBarReveal" in dock and "private(set) var shown = false" in dock)
+ck("auto hide 3.5s", "autoHideDelay: Duration = .seconds(3.5)" in dock and "scheduleHide()" in dock)
+ck("spring float in", "spring(response: 0.5, dampingFraction: 0.78)" in dock)
+ck("capsule slides down hidden", "offset(y: shown ? 0 : 96)" in dock and "allowsHitTesting(shown)" in dock)
+ck("item stagger", "DYBottomBarItemReveal" in dock and "Double(index) * 0.05" in dock)
+ck("edge strip 36 swipe up reveal", "DYBottomEdgeRevealArea" in dock and "static let height: CGFloat = 36" in dock
+   and "value.translation.height < -24" in dock and "DYBottomBarReveal.shared.reveal()" in dock)
+ck("edge swipe down hide", "value.translation.height > 24" in dock)
+ck("capsule swipe down hide", "value.translation.height > 30" in dock)
+ck("classic capsule reveal modifier", dock.count("DYBottomBarCapsuleReveal(shown: barShown)") == 1)
+ck("classic select hides", dock.count("DYBottomBarReveal.shared.hide(); onSelect") == 3
+   and "DYBottomBarReveal.shared.hide(); onDiscover()" in dock)
+ck("classic search retained no reveal modifier on search",
+   "DYDraggableSearchButton(storageKey: DYFloatingSearch.homeKey" in dock)
+ck("host edge area not in immersive", "if !immersive {\n                    DYBottomEdgeRevealArea" in dock)
+ck("context menu pokes timer", "more().onAppear { DYBottomBarReveal.shared.poke() }" in dock)
+
+home = read("DouDuo/DDHomeLayouts.swift")
+ck("card edge area gated by chat", "if !hidesBottomBar {\n                DYBottomEdgeRevealArea" in home)
+ck("card chat open force hide", "if hidden { DYBottomBarReveal.shared.hide() }" in home)
+ck("card capsule reveal modifier", "DYBottomBarCapsuleReveal(shown: barShown)" in home)
+ck("card select hides", "private func selectMainTab(_ tab: DYMainTab) {\n        DYBottomBarReveal.shared.hide()" in home)
+ck("card items stagger index", home.count("index: ") >= 4 and "DYBottomBarItemReveal(index: index" in home)
+ck("card search retained", "DYDraggableSearchButton(storageKey: DYFloatingSearch.homeKey, diameter: 62)" in home)
+
+feed = read("DouDuo/DouyinFeedView.swift")
+ck("classic tab change hides", ".onChange(of: mainTab) { old, selected in\n            DYBottomBarReveal.shared.hide()" in feed)
+
+failed = [n for n, ok in checks if not ok]
+for n, ok in checks:
+    print(("PASS " if ok else "FAIL ") + n)
+sys.exit(1 if failed else 0)

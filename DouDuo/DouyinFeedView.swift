@@ -1503,9 +1503,12 @@ extension EnvironmentValues {
 
 
 struct DYUpstreamFeedScreen: DYRecommendFeedHost {
-    init(bridge: DouyinBridge, feed: DYFeedModel) {
+    /// 从卡片主页点进沉浸页时的返回回调（并入左上角模式菜单）；抖音布局本身不需要返回，为 nil
+    let onBackHome: (() -> Void)?
+    init(bridge: DouyinBridge, feed: DYFeedModel, onBackHome: (() -> Void)? = nil) {
         self.bridge = bridge
         self.feed = feed
+        self.onBackHome = onBackHome
         // 从另一套界面切过来：接着播同一条、同一进度
         // 首次布局 LazyVStack 不认 scrollPosition 初值（会停在第一条），由 DYFeedPager.onAppear 显式滚到当前条。
         let handoff = feed.handoff()
@@ -1548,6 +1551,8 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
     @State private var showAppLogin = false
     @State private var showSettings = false
     @State private var settingsCoverID = UUID()
+    /// 第十四轮追加：发现板块（朋友/直播并入），简洁/极简从模块菜单打开
+    @State private var showDiscover = false
     @State var tab: DYTab = {
         let e = ProcessInfo.processInfo.environment
         if e["DOUDUO_STARTLIVE"] == "1" { return .live }
@@ -1652,6 +1657,13 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
                         Color.clear.preference(key: DYTopChromeFrameKey.self, value: proxy.frame(in: .named("douduo.feed")))
                     }
                 }
+            }
+            // 简洁/极简/概念没有顶栏：左上角单独挂模式按钮（与其它界面同一位置）；从卡片主页进沉浸时返回也在它菜单里，不丢返回入口
+            if railMode, !commentsOpen, !immersiveOn {
+                DDLayoutModeButton(onBack: onBackHome, backTitle: "返回首页")
+                    .padding(.leading, 14)
+                    .padding(.top, topBarTopPadding + 8)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
         }
         .overlayPreferenceValue(DYFeedRailPreference.self) { entries in
@@ -2253,6 +2265,27 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
         .onChange(of: statusBarHidden, initial: true) { _, on in DDStatusBarPolicy.shared.immersive = on }
         .onChange(of: coverStatusHidden, initial: true) { _, on in DDStatusBarPolicy.shared.concept = on }
         .onDisappear { DDStatusBarPolicy.shared.immersive = false; DDStatusBarPolicy.shared.concept = false }
+        .fullScreenCover(isPresented: $showDiscover, onDismiss: { DDPlayback.shared.releaseCover() }) {
+            ZStack(alignment: .topLeading) {
+                DYDiscoverScreen(onFriends: {
+                    showDiscover = false
+                    tapChannel(.follow, switchTab: selectTab)
+                }, onLive: {
+                    showDiscover = false
+                    tapChannel(.live, switchTab: selectTab)
+                }, bottomInset: 24)
+                Button { showDiscover = false } label: {
+                    Image(systemName: "chevron.backward")
+                        .font(.system(size: 17, weight: .semibold))
+                        .frame(width: 44, height: 44).contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .padding(.leading, 8).padding(.top, 4)
+                .accessibilityLabel("返回")
+                .accessibilityIdentifier("douyin.discover.back")
+            }
+            .onAppear { DDPlayback.shared.pauseAll(reason: .cover) }
+        }
         .fullScreenCover(isPresented: $showMine, onDismiss: { DDPlayback.shared.releaseCover() }) {
             DYMineScreen(bridge: bridge,
                          onLogin: { reloadAfterLogin() },
@@ -2269,56 +2302,15 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
 
     }
 
-    /// 第十三轮顶栏统一：左上角圆形界面模式按钮，中间推荐/直播纯文字页签居中（追加：关注/消息与底栏朋友/消息重合，顶栏去掉）
-    /// （与卡片主页图三同款；原右上角头像进我的去掉，我的在底栏）。自适应仅收紧间距。
+    /// 第十四轮追加：顶栏除左上角界面模式按钮不动，其他全部去掉（推荐/直播文字去掉）；
+    /// 主页默认为推荐，朋友（关注）与直播并入底栏「发现」板块（模块菜单「发现」）。
     private var topBar: some View {
-        ViewThatFits(in: .horizontal) {
-            topBarRow(spacing: topNudge > 0 ? 5 : 14, hPad: 16)
-            topBarRow(spacing: 0, hPad: 10)
-            topBarRow(spacing: 0, hPad: 8)
-            topBarRow(spacing: 0, hPad: 5)
-        }
-        .themeShadow(.mediaLabel)
-        // 第十三轮：与卡片主页同一左上角圆形模式按钮；顶栏只留推荐/直播居中
-        .overlay(alignment: .leading) {
-            DDLayoutModeButton().padding(.leading, 14)
-        }
-        .frame(maxWidth: .infinity, alignment: .center)
-        // 整行可点区域随内容高度撑开，避免点在文字上方的极窄条带时落空
-        .frame(minHeight: 54)
-        // 合屏避让：用右侧内缩把居中点推左（small move），绝不把页签推出屏幕
-        .padding(.trailing, topNudge)
-        // 外屏（compact）状态区更深：外屏时间约 85pt，内屏（regular）约 39pt
-        // 注意用 size class 判断，不能用容器宽度——评论栏打开时视频区会变窄。
-        .padding(.top, hSize == .regular ? 23 : 76)
-    }
-
-    private func topBarRow(spacing: CGFloat, hPad: CGFloat) -> some View {
-        // 触摸区左右各扩 hPad、上下各扩 14（图标与字号不动）
-        HStack(spacing: spacing) {
-            ForEach([DYTab.recommend, .live], id: \.self) { t in
-                Button { tapChannel(t, switchTab: selectTab) } label: {
-                    VStack(spacing: 3) {
-                        Text(t.title)
-                            .font(.headline.weight(tab == t ? .bold : .medium))
-                            .foregroundStyle(theme.media.onMedia.color(for: scheme).opacity(tab == t ? 1 : 0.62))
-                            .lineLimit(1).fixedSize()
-                        Capsule()
-                            .fill(theme.media.onMedia.color(for: scheme))
-                            .frame(width: 16, height: 3)
-                            .opacity(tab == t ? 1 : 0)
-                    }
-                    // 文字本身小，撑开触摸区，避免点不中/误判成下拉
-                    .padding(.horizontal, hPad)
-                    .padding(.vertical, 14)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("douyin.channel.\(t == .follow ? "follow" : t == .recommend ? "recommend" : "live")")
-                .accessibilityValue(t == .recommend && refreshing ? "正在刷新" : tab == t ? "已选择" : "")
-            }
-        }
-        .fixedSize()
+        DDLayoutModeButton(onBack: onBackHome, backTitle: "返回首页")
+            .padding(.leading, 14)
+            .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
+            .themeShadow(.mediaLabel)
+            .padding(.trailing, topNudge)
+            .padding(.top, hSize == .regular ? 23 : 76)
     }
 
     /// The selector and current video actions share the same outer-column geometry.
@@ -2488,8 +2480,8 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
     /// 概念简洁「更多」对话框：关注 / 搜索 / 沉浸，再接铺满、静音、听书、连播和设置
     private var conceptRailMoreItems: [DYConceptMoreItem] {
         [
-            DYConceptMoreItem(id: "douyin.concept.follow", title: "关注", icon: tab == .follow ? "person.2.fill" : "person.2") {
-                tapChannel(.follow, switchTab: selectTab)
+            DYConceptMoreItem(id: "douyin.concept.discover", title: "发现", icon: "safari") {
+                showDiscover = true
             },
             DYConceptMoreItem(id: "douyin.concept.search", title: "搜索", icon: "magnifyingglass") { openSearch() },
             DYConceptMoreItem(id: "douyin.concept.immersive", title: "沉浸", icon: "arrow.up.left.and.arrow.down.right") {
@@ -2650,14 +2642,15 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
                      attachmentAnchor: .point(opensUpward ? .top : (edge == .trailing ? .leading : .trailing)),
                      arrowEdge: opensUpward ? .bottom : (edge == .trailing ? .trailing : .leading)) {
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(DYTab.allCases, id: \.self) { target in
-                        // 当前所在模块的那一行变成「刷新关注 / 刷新推荐」，和推荐页完全同一套逻辑。
-                        let refreshable = target == tab && target != .live
-                        minimalMenuRow(refreshable ? "刷新\(target.title)" : target.title,
-                                       refreshable ? "arrow.clockwise" : target.symbol,
-                                       selected: tab == target, id: "douyin.module.item.\(target)") {
-                            tapChannel(target, switchTab: selectTab)
-                        }
+                    // 第十四轮追加：菜单与底栏同口径——首页（默认推荐）/ 发现（朋友+直播）/ 消息 / 我的
+                    minimalMenuRow(tab == .recommend ? "刷新首页" : "首页",
+                                   tab == .recommend ? "arrow.clockwise" : "house",
+                                   selected: tab == .recommend, id: "douyin.module.item.home") {
+                        tapChannel(.recommend, switchTab: selectTab)
+                    }
+                    minimalMenuRow("发现", "safari",
+                                   selected: tab == .follow || tab == .live, id: "douyin.module.item.discover") {
+                        showDiscover = true
                     }
                     if tab == .live {
                         Divider().padding(.vertical, 4)
@@ -3161,8 +3154,8 @@ struct DDImmersiveExitModifier: ViewModifier {
 
 struct DouyinFeedScreen: View {
     @AppStorage(DDChromeMode.key) private var chromeModeRaw = DDChromeMode.classic.rawValue
-    /// 首页界面排列（设置 → 界面模式）：抖音=沉浸页，其余三种=信息流首页，默认 YouTube
-    @AppStorage(DDHomeLayout.key) private var homeLayoutRaw = DDHomeLayout.youtube.rawValue
+    /// 首页界面排列（设置 → 界面模式）：抖音=沉浸页，其余两种=信息流首页；每次冷启动默认抖音
+    @AppStorage(DDHomeLayout.key) private var homeLayoutRaw = DDHomeLayout.douyin.rawValue
     @StateObject private var shared = DYFeedShared()
     /// 信息流首页底栏跳沉浸页（Shorts/订阅/直播…）时的临时覆盖，返回钮回信息流；
     /// 不改用户的布局设置，沉浸页与信息流共用同一份 feed/bridge，不换一批视频。
@@ -3175,7 +3168,7 @@ struct DouyinFeedScreen: View {
     @State private var immersiveMounted = false
     @State private var immersiveCoverHeld = false
     @State private var immersiveEntering = false
-    private var homeLayout: DDHomeLayout { DDHomeLayout(rawValue: homeLayoutRaw) ?? .youtube }
+    private var homeLayout: DDHomeLayout { DDHomeLayout(rawValue: homeLayoutRaw) ?? .douyin }
     private var immersiveVisible: Bool { homeLayout == .douyin || immersiveOverride }
 
     private func enterImmersive(channel: String, itemID: String?) {
@@ -3231,9 +3224,11 @@ struct DouyinFeedScreen: View {
                 DDFrozenWhenCovered(covered: !immersiveVisible) {
                     Group {
                         if #available(iOS 27.1, *), DDChromeMode.isClassic(chromeModeRaw) {
-                            DYClassicFeedScreen(bridge: shared.bridge, feed: shared.feed)
+                            DYClassicFeedScreen(bridge: shared.bridge, feed: shared.feed,
+                                                onBackHome: homeLayout != .douyin && immersiveOverride ? { exitImmersive() } : nil)
                         } else {
-                            DYUpstreamFeedScreen(bridge: shared.bridge, feed: shared.feed)
+                            DYUpstreamFeedScreen(bridge: shared.bridge, feed: shared.feed,
+                                                 onBackHome: homeLayout != .douyin && immersiveOverride ? { exitImmersive() } : nil)
                         }
                     }
                     .modifier(DDImmersiveExitModifier(exiting: immersiveExiting || immersiveEntering))
@@ -3243,27 +3238,10 @@ struct DouyinFeedScreen: View {
                 .accessibilityHidden(!immersiveVisible)
             }
         }
-        .overlay(alignment: .topLeading) {
-            if homeLayout != .douyin && immersiveOverride {
-                Button {
-                    exitImmersive()
-                } label: {
-                    Image(systemName: "chevron.backward")
-                        .font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
-                        .frame(width: DDCapsule.hitSize, height: DDCapsule.hitSize)
-                        .contentShape(Circle())
-                        .ddMediaGlassCircle()
-                }
-                .buttonStyle(.plain)
-                .padding(.leading, 12)
-                .padding(.top, 104) // 顶栏下方，不遮关注/推荐/直播与右上角个人主页头像
-                .accessibilityLabel("返回\(homeLayout.title)首页")
-                .accessibilityIdentifier("douyin.layout.backHome")
-            }
-        }
+        // 第十四轮修正：左侧独立返回圆钮去掉，返回并入左上角界面模式菜单（onBackHome）
         .onChange(of: homeLayoutRaw) { _, raw in
             immersiveOverride = false
-            if (DDHomeLayout(rawValue: raw) ?? .youtube) == .douyin {
+            if (DDHomeLayout(rawValue: raw) ?? .douyin) == .douyin {
                 immersiveMounted = true
                 if immersiveCoverHeld { DDPlayback.shared.releaseCover(); immersiveCoverHeld = false }
             } else if immersiveMounted, !immersiveCoverHeld {
@@ -3285,7 +3263,7 @@ struct DouyinFeedScreen: View {
         .background(alignment: .topLeading) {
             DYDMMonitorHost()
         }
-        .task { DYLaunchMute.announce(shared.feed); DDNewDefaults.announce(shared.feed); DDHomeLayout.announce(shared.feed) }
+        .task { DYLaunchMute.announce(shared.feed); DDNewDefaults.announce(shared.feed) }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
             DYLaunchMute.announce(shared.feed)
         }
@@ -3312,9 +3290,12 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
     @AppStorage(DDChromeMode.key) private var chromeModeRaw = DDChromeMode.classic.rawValue
     /// 概念模式：经典交互 + 右下角竖胶囊导航、无底板按钮列（见 DYConceptChrome.swift）
     private var conceptMode: Bool { DDChromeMode.isConcept(chromeModeRaw) }
-    init(bridge: DouyinBridge, feed: DYFeedModel) {
+    /// 从卡片主页点进沉浸页时的返回回调（并入左上角模式菜单）；抖音布局本身不需要返回，为 nil
+    let onBackHome: (() -> Void)?
+    init(bridge: DouyinBridge, feed: DYFeedModel, onBackHome: (() -> Void)? = nil) {
         self.bridge = bridge
         self.feed = feed
+        self.onBackHome = onBackHome
         // 从另一套界面切过来：接着播同一条、同一进度
         // 首次布局 LazyVStack 不认 scrollPosition 初值（会停在第一条），由 DYFeedPager.onAppear 显式滚到当前条。
         let handoff = feed.handoff()
@@ -3796,6 +3777,16 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
                 .tint(nil)
             }
             .badge(noticeUnread)
+            Tab("发现", systemImage: "safari", value: DYMainTab.discover) {
+                DYDiscoverScreen(onFriends: {
+                    mainTab = .home
+                    tapChannel(.follow)
+                }, onLive: {
+                    mainTab = .home
+                    tapChannel(.live)
+                }, bottomInset: DYClassicBottomBarHeight)
+                .tint(nil)
+            }
             Tab("首页", systemImage: "house", value: DYMainTab.home) {
                 NavigationStack {
                     layoutRoot
@@ -3849,22 +3840,31 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
                                             if mainTab != .home { mainTab = .home }
                                             cleanScreen.toggle()
                                         }, moreItems: conceptMoreItems,
-                                        showsChannels: false, onHome: { mainTab = .home },
-                                        onSettings: { showSettings = true })
+                                        showsChannels: false, onHome: {
+                                            mainTab = .home
+                                            if tab != .recommend { tapChannel(.recommend) }
+                                        },
+                                        onSettings: { showSettings = true },
+                                        onDiscover: { mainTab = .discover },
+                                        discoverSelected: mainTab == .discover || (mainTab == .home && tab != .recommend))
                         .ignoresSafeArea(.container, edges: [.bottom, .trailing])
                 }
             } else if !DYClassicBarState.shared.hidden.contains(mainTab) {
                 DYClassicBottomBarHost(tab: mainTab, channel: mainTab == .home ? tab : nil,
                                    unread: noticeUnread, immersive: cleanScreen && mainTab == .home,
                                    onSelect: { target in
-                                       // 首页再点 = 回推荐（已在推荐再点刷新，与卡片主页同口径）
-                                       if target == .home, mainTab == .home { tapChannel(.recommend) }
-                                       else { mainTab = target }
+                                       // 主页默认为推荐：点首页落推荐（已在推荐再点刷新，与卡片主页同口径）
+                                       if target == .home {
+                                           if mainTab == .home && tab == .recommend { tapChannel(.recommend) }
+                                           else {
+                                               mainTab = .home
+                                               if tab != .recommend { tapChannel(.recommend) }
+                                           }
+                                       } else { mainTab = target }
                                    },
-                                   onFriends: {
-                                       if mainTab != .home { mainTab = .home }
-                                       tapChannel(.follow)
-                                   },
+                                   onDiscover: { mainTab = .discover },
+                                   // 第十四轮追加：顶栏搜索已去掉，底栏可拖动搜索圆钮保留（消息页有自己的，不重复）
+                                   showsSearch: true,
                                    onSearch: { openSearch() },
                                    onImmersive: {
                                        if mainTab != .home { mainTab = .home }
@@ -3879,6 +3879,7 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
         // The tab container owns the system status bar when the toolbar axis changes.
         .dyCommentStatusVisibility(hidden: mainTab == .home && hidesCommentStatus)
         .onChange(of: mainTab) { old, selected in
+            DYBottomBarReveal.shared.hide()
             saveSession()
             if selected != .home { DDPlayback.shared.pauseAll(reason: .cover) }
             else if old != .home { DDPlayback.shared.releaseCover() }   // 回首页要成对释放，否则一直算「被遮住」
@@ -4220,50 +4221,13 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
 
     }
 
-    private var headerSearch: some View {
-        Button {
-            openSearch()
-        } label: {
-            Image(systemName: "magnifyingglass")
-                .font(.title2)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .accessibilityLabel("搜索")
-        .accessibilityIdentifier("douyin.search")
-        .accessibilityValue(showSearch ? "已打开" : "未打开")
-        .opacity(showSearch && searchIsSplit ? 0 : 1)
-        .allowsHitTesting(!(showSearch && searchIsSplit))
-        .accessibilityHidden(showSearch && searchIsSplit)
-    }
-
-    /// 顶栏只留推荐/直播（第十三轮追加：关注走底栏「朋友」，与其它模式一致）+ 右侧搜索。
+    /// 第十四轮追加：顶栏除左上角界面模式按钮不动，其他全部去掉（推荐/直播文字与右上角搜索去掉，
+    /// 搜索走底栏可拖动搜索圆钮）；主页默认为推荐，朋友/直播并入底栏「发现」板块。
     private var topBar: some View {
-        ZStack {
-          HStack(spacing: 0) {
-            ForEach([DYTab.recommend, .live], id: \.self) { channel in
-                Button { tapChannel(channel) } label: {
-                    VStack(spacing: 3) {
-                        Text(channel.title).font(.headline.weight(tab == channel ? .bold : .medium))
-                            .foregroundStyle(.white.opacity(tab == channel ? 1 : 0.62))
-                        Capsule().fill(.white).frame(width: 16, height: 3)
-                            .opacity(tab == channel ? 1 : 0)
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
-                    .accessibilityIdentifier("douyin.channel.\(channel == .follow ? "follow" : channel == .recommend ? "recommend" : "live")")
-                }
-                .buttonStyle(.plain)
-                .frame(maxWidth: .infinity)
-                .accessibilityValue(channel == .recommend && refreshing ? "正在刷新" : tab == channel ? "已选择" : "")
-                .accessibilityHint(channel == .recommend && tab == .recommend ? "再次点击刷新推荐" : "切换频道")
-            }
-          }
-          .frame(maxWidth: 220)
-          headerSearch.frame(maxWidth: .infinity, alignment: .trailing)
-        }
-        .frame(maxWidth: .infinity)
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("douduo.feed")) } action: { topChrome = $0 }
-        .themeShadow(.mediaLabel)
+        DDLayoutModeButton(onBack: onBackHome, backTitle: "返回首页")
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("douduo.feed")) } action: { topChrome = $0 }
+            .themeShadow(.mediaLabel)
     }
 
     @ViewBuilder
@@ -4479,6 +4443,15 @@ struct DYUpstreamVideoPage: View {
     @AppStorage("douyin_muted_v1") private var muted = false
     @AppStorage("douyin_bg_play_v1") private var bgPlay = false
     @State private var heart = false
+    /// 第十四轮：右侧功能区统一并入搜索圆钮——默认只剩右下角搜索圆钮（原三个点位），点开纵向向上展开，再点/点空白收起
+    @State private var railExpanded = false
+    /// 第十四轮追加：搜索圆钮长按拖动后的纵向偏移（与 DYDraggableSearchButton 同一份存储），
+    /// 功能区展开方向按拖到的位置自适应：拖到上半屏改朝下展开，不超出屏幕
+    @AppStorage(DYFloatingSearch.immersiveKey + "_y") private var railOffsetY = 0.0
+    private var railExpandsUp: Bool {
+        let h = UIScreen.main.bounds.height
+        return h - 170 + CGFloat(railOffsetY) > h * 0.5
+    }
     @State private var shareCoversOfflineVideo = false
     /// 概念简洁：转发对话框开着没有、分享键在屏幕上的位置（对话框的尖角指着它）
     @State private var showForwardBubble = false
@@ -4562,6 +4535,8 @@ struct DYUpstreamVideoPage: View {
                                musicURL: item.musicURL.flatMap(URL.init(string:)),
                                isActive: isCurrent,
                                muted: muted,
+                               topReserve: DYVideoFit.mediaTopReserve(safeTop: insets.top),
+                               bottomReserve: DYVideoFit.mediaBottomReserve(safeBottom: insets.bottom),
                                onDoubleTap: {
                                    onDoubleTap()
                                    heart = true
@@ -4577,6 +4552,15 @@ struct DYUpstreamVideoPage: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .transition(.scale.combined(with: .opacity))
                     .allowsHitTesting(false)
+            }
+
+            // 第十四轮：功能区展开时点视频空白处收起。这一层在播放器之上、作者信息/按钮列之下，
+            // 点按钮和作者头像不受影响；展开 footprint 与原来整列相同，不多挡作者信息和进度条。
+            if railExpanded, isCurrent, !commentsOpen {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { collapseRail() }
+                    .accessibilityHidden(true)
             }
 
             if commentsOpen {
@@ -4635,9 +4619,11 @@ struct DYUpstreamVideoPage: View {
         .preference(key: DYTouchpadActionsKey.self, value: isCurrent && onBack == nil ? DYTouchpadActions(id: item.id, view: AnyView(actions(fg))) : nil)
         .animation(.snappy, value: heart)
         .onChange(of: isCurrent) { _, c in
-            if !c { dm.showInput = false; showForwardBubble = false }
+            if !c { dm.showInput = false; showForwardBubble = false; railExpanded = false }
             if c, onBack == nil { DYBoostRouter.shared.adopt(boost) }
         }
+        // 评论打开时功能区收起，关掉评论回来也是默认的搜索圆钮
+        .onChange(of: commentsOpen) { _, open in if open { railExpanded = false } }
         .onAppear { if isCurrent, onBack == nil { DYBoostRouter.shared.adopt(boost) } }
         // 弹幕：轮到这条时才拉（一次拉整条视频的）——共用 DYDanmakuModel
         .task(id: isCurrent) { await dm.load(item, isCurrent: isCurrent, bridge: bridge) }
@@ -4758,7 +4744,8 @@ struct DYUpstreamVideoPage: View {
         .themeShadow(.mediaLabel)
     }
 
-    /// 小红书式右侧栏：一根竖向液态玻璃胶囊（赞 / 评论 / 收藏 / 搜索，数字在图标下），下方单独一颗「更多」圆按钮
+    /// 小红书式右侧栏（第十四轮整合）：默认只剩右下角搜索圆钮，点开纵向展开一根竖向
+    /// 液态玻璃胶囊（赞 / 评论 / 收藏 / 搜索 / 全屏 / 更多，数字在图标下）
     @Environment(\.dyRootRailTab) private var rootRailTab
 
     /// 概念简洁里不在首页按钮列里的视频（朋友发的、博主主页、我的作品、搜索…）：按钮列自己画，和首页同位置同尺寸
@@ -4821,20 +4808,54 @@ struct DYUpstreamVideoPage: View {
         .animation(.easeOut(duration: 0.15), value: boost.boosting)
     }
 
+    /// 第十四轮：右侧功能区统一并入搜索圆钮——默认只显示右下角搜索圆钮（放大镜，
+    /// 下移代替原沉浸功能区三个点的位置，不挡作者信息/进度条）；点击向上纵向展开
+    /// 全部功能（点赞/评论/收藏/搜索/全屏/更多自上而下、图标+数字，更多在胶囊末尾），
+    /// 再点搜索圆钮或点视频空白收起。单独三个点按钮去掉，更多菜单并入展开区。
+    private func toggleRail() {
+        guard !boost.blocksTap else { return }
+        withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) { railExpanded.toggle() }
+    }
+
+    private func collapseRail() {
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { railExpanded = false }
+    }
+
     private func actions(_ fg: Color) -> some View {
         VStack(spacing: theme.media.actionGroupSpacing) {
             if let onBack { backButton(fg, onBack) }
-            DYRailCapsule(slots: railSlots(fg), blocksTap: { boost.blocksTap }, boost: boost)
-                .opacity(chromeHidden ? 0 : 1)
-                .allowsHitTesting(!chromeHidden)
-                .accessibilityHidden(chromeHidden)
             if immersed {
                 DYImmersiveExitButton(tint: fg) { withAnimation(.easeOut(duration: 0.2)) { immersive.on = false } }
             } else {
-                moreMenu(fg)
+                // 第十四轮追加：搜索圆钮 + 展开胶囊整簇长按可拖动（放大+震动），
+                // 松手停住并记住位置（与消息页/主页分别记）；轻点仍展开/收起，
+                // 拖到上半屏后胶囊改朝下展开。展开区按钮落点不触发拖动。
+                VStack(spacing: theme.media.actionGroupSpacing) {
+                    if railExpanded, railExpandsUp { railCapsule(fg) }
+                    DYRailSearchLabel(tint: fg)
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityHint("长按可拖动到任意位置")
+                        .accessibilityAction { toggleRail() }
+                        .accessibilityLabel(railExpanded ? "收起功能区" : "展开点赞、评论、收藏、搜索、全屏和更多")
+                        .accessibilityIdentifier("douyin.rail.searchToggle")
+                    if railExpanded, !railExpandsUp { railCapsule(fg) }
+                }
+                .modifier(DYDraggableSearchButton(
+                    storageKey: DYFloatingSearch.immersiveKey, diameter: DYRailCapsule.width,
+                    anchor: railExpanded && !railExpandsUp ? .topCenter : .bottomCenter,
+                    onTap: toggleRail, onDragStart: { collapseRail() }))
             }
         }
         .themeShadow(.mediaLabel)
+    }
+
+    private func railCapsule(_ fg: Color) -> some View {
+        DYRailCapsule(slots: railSlots(fg), blocksTap: { boost.blocksTap }, boost: boost,
+                      trailing: immersed ? nil : AnyView(moreMenu(fg, inCapsule: true)))
+            .opacity(chromeHidden ? 0 : 1)
+            .allowsHitTesting(!chromeHidden)
+            .accessibilityHidden(chromeHidden)
+            .transition(.scale(scale: 0.4, anchor: railExpandsUp ? .bottom : .top).combined(with: .opacity))
     }
 
     /// 概念 / 概念简洁按钮列：点赞、收藏点完给一句提示（按点之前的状态说结果）
@@ -4903,7 +4924,7 @@ struct DYUpstreamVideoPage: View {
 
     /// 「更多」：转发 / 不感兴趣 / 下载 → 铺满宽度 / 倍速 / 静音 / 听书 / 自动连播 → 发弹幕 → 设置。
     @ViewBuilder
-    private func moreMenu(_ fg: Color, share: Bool = false) -> some View {
+    private func moreMenu(_ fg: Color, share: Bool = false, inCapsule: Bool = false) -> some View {
         Menu {
             ControlGroup {
                 if offlinePlayback?.onlineActionsAllowed == false {
@@ -4976,9 +4997,20 @@ struct DYUpstreamVideoPage: View {
                 DYConceptRailLabel(icon: "arrowshape.turn.up.right.fill", text: DYFormat.count(item.stats.share), tint: fg,
                                    scale: conceptRailLayout.glyph, number: conceptRailLayout.number)
                     .accessibilityLabel("分享")
+            } else if inCapsule {
+                // 展开胶囊末尾的「更多」：三个点图标，与功能项同宽，不再单独一颗圆钮
+                Image(systemName: "ellipsis")
+                    .font(.system(size: theme.media.moreGlyphSize, weight: .regular, design: .rounded))
+                    .foregroundStyle(fg)
+                    .frame(width: DYRailCapsule.width, height: 36)
+                    .contentShape(Rectangle())
+                    .accessibilityLabel("更多")
             } else {
                 DYRailMoreLabel(tint: fg)
             }
+        } primaryAction: {
+            // 第十四轮：展开/收起改搜索圆钮点按；胶囊内的「更多」点按直接打开菜单
+            if !share, !inCapsule { toggleRail() }
         }
         .menuStyle(.button)
         .buttonStyle(.plain)
@@ -5179,6 +5211,8 @@ struct DYClassicVideoPage: View {
                                isActive: isCurrent,
                                muted: DYGalleryAudio.globalMuted,
                                hidesIndex: cleanScreen,
+                               topReserve: cleanScreen ? 0 : DYVideoFit.mediaTopReserve(safeTop: insets.top),
+                               bottomReserve: cleanScreen ? 0 : DYDuoMetrics.mediaBottomPadding(mediaBottomInset) + 190,
                                onDoubleTap: {
                                    onDoubleTap()
                                    heart = true

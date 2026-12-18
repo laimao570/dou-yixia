@@ -139,6 +139,10 @@ struct DYImageGallery: View {
     let isActive: Bool
     let muted: Bool
     var hidesIndex = false
+    /// 顶部预留（模式按钮行）：画面在顶部预留与底部预留之间的可用区正中，不贴下
+    var topReserve: CGFloat = 0
+    /// 底部预留（作者信息 + 进度点）：同上，画面按可用区居中
+    var bottomReserve: CGFloat = 0
     /// 双击点赞
     var onDoubleTap: (() -> Void)? = nil
 
@@ -191,9 +195,16 @@ struct DYImageGallery: View {
                         DYLiveClipView(url: live)
                     }
                 }
+                // 画面在可用区（顶部模式按钮与底部作者信息/进度点之间）正中：
+                // 先按预留收可用区，再撑满整页居中。原来图集没撑满，
+                // 父级 ZStack 是 bottomLeading 对齐，画面被压到贴下、顶部大片黑。
+                .padding(.top, topReserve)
+                .padding(.bottom, bottomReserve)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .tag(index)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .tabViewStyle(.page(indexDisplayMode: hidesIndex ? .never : .always))
         .overlay {
             if isActive && audio.userPaused {

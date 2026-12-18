@@ -88,16 +88,19 @@ enum DYVideoFit {
         return CGSize(width: container.height * aspect, height: container.height)
     }
 
-    /// 完整画面（Fit）时上下留边：画面上沿的留边占总留边的比例。0.5 是正中，小于 0.5 偏上。
-    static let fitTopGapRatio: CGFloat = 0.38
+    /// 所有沉浸内容（视频/图文/直播）统一垂直居中的上下预留：
+    /// 顶部模式按钮行、底部作者信息+进度点/底栏。画面中心落在预留之间的可用区正中。
+    static func mediaTopReserve(safeTop: CGFloat) -> CGFloat { safeTop + 56 }
+    static func mediaBottomReserve(safeBottom: CGFloat) -> CGFloat { max(safeBottom, 18) + 196 }
 
-    /// 竖屏直板机上，Fit 画面（横屏视频、关掉铺满的竖视频）不放正中而是偏上，视觉重心和抖音一致。
-    /// 返回需要额外加的 y 偏移（向上为负）；铺满、横屏窗口、Duo 的合屏/半折窗格不偏移。
-    static func fitVerticalBias(viewport: CGSize, fitted: CGSize, isDuo: Bool) -> CGFloat {
+    /// 画面从屏幕正中移到可用区正中需要的 y 偏移（向上为负）。
+    /// 铺满（无留边）、横屏窗口、Duo 合屏/半折窗格不偏移；偏移钳制在留边内，画面不被推出屏幕。
+    static func mediaCenterOffset(viewport: CGSize, fitted: CGSize,
+                                  topReserve: CGFloat, bottomReserve: CGFloat, isDuo: Bool) -> CGFloat {
         guard !isDuo, viewport.height > viewport.width, fitted.width > 0, fitted.height > 0 else { return 0 }
         let slack = viewport.height - fitted.height
         guard slack > 2 else { return 0 }
-        return slack * (fitTopGapRatio - 0.5)
+        return min(max((topReserve - bottomReserve) / 2, -slack / 2), slack / 2)
     }
 
     /// Keep the pager and player at their original size while moving the rendered image.

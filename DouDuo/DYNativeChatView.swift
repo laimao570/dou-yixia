@@ -26,7 +26,7 @@ final class DYNativeChatModel: ObservableObject {
         if conversationID != id {
             conversationID = id
             conversation = nil
-            messages = DYNativeChatStore.load(id)
+            messages = DYNativeChatStore.load(id).filter { $0.createdMS > UInt64(UserDefaults.standard.integer(forKey: "dy_chat_cleared_v1_" + id)) }
             hasMore = true
             error = nil
             oldestIndex = 0
@@ -41,6 +41,21 @@ final class DYNativeChatModel: ObservableObject {
 
     func close() {
         poller?.cancel(); poller = nil
+    }
+
+    /// 本地清空水位：这个时间及以前的消息不再显示（服务端/对方不受影响，新消息照常进来）
+    private var clearedBeforeMS: UInt64 {
+        get { UInt64(UserDefaults.standard.integer(forKey: "dy_chat_cleared_v1_" + conversationID)) }
+        set { UserDefaults.standard.set(Int(newValue), forKey: "dy_chat_cleared_v1_" + conversationID) }
+    }
+    /// 清空聊天记录（仅本机）：清界面+本地缓存并记水位，轮询拉回旧消息也不会复活。不可恢复。
+    func clearLocalHistory() {
+        clearedBeforeMS = max(clearedBeforeMS, messages.map(\.createdMS).max() ?? UInt64(Date().timeIntervalSince1970 * 1000))
+        messages = []
+        hasMore = false
+        revision += 1
+        DYNativeChatStore.save(conversationID, [])
+        DYLiveModel.log("DDNATIVECHAT cleared local conv=\(conversationID.suffix(6))")
     }
 
     private func loadSenders() async {
@@ -125,7 +140,7 @@ final class DYNativeChatModel: ObservableObject {
                 byID[k] = nil
             }
         }
-        for m in incoming where m.visible(to: selfUID) { byID[m.id] = m }
+        for m in incoming where m.visible(to: selfUID) && m.createdMS > clearedBeforeMS { byID[m.id] = m }
         let next = byID.values.sorted { ($0.createdMS, $0.index) < ($1.createdMS, $1.index) }
         if next != messages {
             messages = next
@@ -222,6 +237,9 @@ struct DYNativeChatView: View {
     var onProfile: ((DYIMMessage) -> Void)?
     /// 长按删除（设置 › 原生开关 › 删除单条消息 打开时才有）
     var onDelete: ((DYIMMessage) -> Void)? = nil
+    /// 查找聊天内容定位：高亮行 + 每次定位自增触发滚动
+    var highlightKey: String? = nil
+    var locateTick: Int = 0
     @Environment(\.appTheme) private var theme
     @Environment(\.colorScheme) private var scheme
 
@@ -273,6 +291,10 @@ struct DYNativeChatView: View {
                 proxy.scrollTo("bottom", anchor: .bottom)
             }
             .onChange(of: bottomInset) { _, _ in proxy.scrollTo("bottom", anchor: .bottom) }
+            .onChange(of: locateTick) { _, _ in
+                guard let highlightKey else { return }
+                withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo(highlightKey, anchor: .center) }
+            }
         }
         .accessibilityIdentifier("douyin.messages.chat.native")
         .onChange(of: bottomInset, initial: true) { _, v in
@@ -296,7 +318,12 @@ struct DYNativeChatView: View {
         // 滚动时每条消息每次 body 求值都要多付一次 JSONSerialization，一屏 20 条就是 20 次白解析。
         let body = m.body
         if case .system(let t) = body {
-            Text(t).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+            if !t.isEmpty {
+                Text(t).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(highlightKey == m.rowKey ? Color.yellow.opacity(0.35) : Color.clear,
+                                in: .rect(cornerRadius: 8))
+            }
         } else {
             HStack(alignment: .top, spacing: 8) {
                 if mine {
@@ -304,6 +331,13 @@ struct DYNativeChatView: View {
                     if m.serverID == 0 { DYSendStateBadge(status: m.status) }
                 } else { avatar(for: m) }
                 content(m, mine: mine, body: body)
+                    .overlay {
+                        if highlightKey == m.rowKey {
+                            RoundedRectangle(cornerRadius: 16)
+                                .stroke(Color.yellow, lineWidth: 2.5)
+                                .padding(-3)
+                        }
+                    }
                     .contextMenu {
                         if let onDelete, m.serverID > 0 {
                             Button("删除", systemImage: "trash", role: .destructive) { onDelete(m) }
@@ -354,20 +388,21 @@ struct DYNativeChatView: View {
                 .padding(.horizontal, 12).padding(.vertical, 9)
                 .background(mine ? theme.accent.color(for: scheme) : Color(.secondarySystemBackground),
                             in: .rect(cornerRadius: 16))
+                .frame(maxWidth: 248, alignment: mine ? .trailing : .leading)
         case .sticker(let url, let w, let h):
-            media(url, w: w, h: h, maxSide: 120, corner: 0)
+            media(url, w: w, h: h, maxSide: 100, corner: 0)
                 .onTapGesture { if let url { onPhoto([url], 0) } }
         case .image(let url, let w, let h, let skey):
             if skey.isEmpty {
-                media(url, w: w, h: h, maxSide: 200, corner: 12)
+                media(url, w: w, h: h, maxSide: 150, corner: 12)
                     .onTapGesture { if let url { onPhoto([url], 0) } }
             } else {
-                DYEncryptedImage(url: url, skey: skey, size: Self.fit(w: w, h: h, maxSide: 200), onOpen: onPhotoData)
+                DYEncryptedImage(url: url, skey: skey, size: Self.fit(w: w, h: h, maxSide: 150), onOpen: onPhotoData)
             }
         case .video(let id, let cover, let title, let author, let w, let h):
-            let size = Self.fit(w: w > 0 ? w : 9, h: h > 0 ? h : 16, maxSide: 220)
+            let size = Self.fit(w: w > 0 ? w : 9, h: h > 0 ? h : 16, maxSide: 154)
             Button { if !id.isEmpty { onVideo(id) } } label: {
-                media(cover, w: w > 0 ? w : 9, h: h > 0 ? h : 16, maxSide: 220, corner: 12)
+                media(cover, w: w > 0 ? w : 9, h: h > 0 ? h : 16, maxSide: 154, corner: 12)
                     .overlay(alignment: .bottom) {
                         LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom)
                             .frame(height: size.height * 0.45)

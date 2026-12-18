@@ -5,6 +5,8 @@ import WebKit
 struct DYChatOptionsPopover: View {
     let web: WKWebView
     let conversationID: String
+    var nativeChat: DYNativeChatModel? = nil
+    var onLocate: ((String) -> Void)? = nil
     let onChange: () -> Void
     @Environment(\.dismiss) private var dismiss
     @Environment(\.appTheme) private var theme
@@ -13,11 +15,20 @@ struct DYChatOptionsPopover: View {
     @State private var loading = true
     @State private var working: String?
     @State private var error: String?
+    @State private var panel: Panel = .main
+    @State private var confirmClear = false
+    @State private var clearedNote = false
+    private enum Panel { case main, search, background }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("聊天设置").font(.headline)
+                if panel != .main {
+                    Button("返回", systemImage: "chevron.backward") { panel = .main }
+                        .labelStyle(.iconOnly).frame(width: 36, height: 44)
+                }
+                Text(panel == .search ? "查找聊天内容" : panel == .background ? "聊天背景" : "聊天设置")
+                    .font(.headline)
                 Spacer()
                 Button("关闭", systemImage: "xmark") { dismiss() }
                     .labelStyle(.iconOnly).frame(width: 44, height: 44)
@@ -25,7 +36,13 @@ struct DYChatOptionsPopover: View {
             }
             .padding(.leading, 18).padding(.trailing, 8).padding(.top, 8)
             Divider().padding(.horizontal, 18).padding(.bottom, 6)
-            if loading {
+            if panel == .search {
+                DYChatSearchPanel(messages: searchMessages) { key in
+                    onLocate?(key); dismiss()
+                }
+            } else if panel == .background {
+                DYChatBackgroundPicker(conversationID: conversationID)
+            } else if loading {
                 ProgressView().frame(maxWidth: .infinity).padding(24)
             } else {
                 ScrollView {
@@ -54,6 +71,14 @@ struct DYChatOptionsPopover: View {
                             .disabled(working != nil || option.disabled)
                             .accessibilityValue(option.checked.map { $0 ? "已开启" : "已关闭" } ?? "")
                         }
+                        Divider().padding(.horizontal, 18).padding(.vertical, 4)
+                        extraRow("查找聊天内容", "magnifyingglass", id: "douyin.messages.options.search") { panel = .search }
+                        extraRow("聊天背景", "photo.on.rectangle.angled", id: "douyin.messages.options.background") { panel = .background }
+                        extraRow("清空聊天记录", "trash", id: "douyin.messages.options.clear", destructive: true) { confirmClear = true }
+                        if clearedNote {
+                            Text("已清空本机聊天记录。服务端和对方的记录不受影响，新消息会正常显示。")
+                                .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 18).padding(.vertical, 6)
+                        }
                         if let error {
                             Text(error).font(.footnote).foregroundStyle(.secondary).padding(16)
                             Button("重试") { Task { await reload() } }.padding(.bottom, 16)
@@ -70,6 +95,49 @@ struct DYChatOptionsPopover: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("douyin.messages.options")
         .task { await reload() }
+        .confirmationDialog("清空聊天记录？", isPresented: $confirmClear, titleVisibility: .visible) {
+            Button("清空本机记录", role: .destructive) {
+                if let nativeChat, nativeChat.conversationID == DYChatBackgroundStore.bareID(conversationID) {
+                    nativeChat.clearLocalHistory()
+                } else {
+                    // 没打开原生聊天模型时也清本地缓存并记水位
+                    let id = DYChatBackgroundStore.bareID(conversationID)
+                    UserDefaults.standard.set(Int(Date().timeIntervalSince1970 * 1000),
+                                              forKey: "dy_chat_cleared_v1_" + id)
+                    DYNativeChatStore.save(id, [])
+                }
+                clearedNote = true
+                onChange()
+            }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("只清空这台设备上这个会话的记录，不可恢复。服务端没有提供清空接口，抖音官方和对方的记录不受影响；之后的新消息会正常显示。")
+        }
+    }
+
+    private var searchMessages: [DYIMMessage] {
+        if let nativeChat, nativeChat.conversationID == DYChatBackgroundStore.bareID(conversationID) {
+            return nativeChat.messages
+        }
+        return DYNativeChatStore.load(DYChatBackgroundStore.bareID(conversationID))
+    }
+
+    private func extraRow(_ title: String, _ symbol: String, id: String,
+                          destructive: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: symbol).font(.body)
+                    .foregroundStyle(destructive ? Color.red : Color.secondary).frame(width: 22)
+                Text(title).foregroundStyle(destructive ? Color.red : Color.primary)
+                Spacer(minLength: 16)
+                Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary)
+            }
+            .frame(minHeight: 48)
+            .padding(.horizontal, 18).padding(.vertical, 2)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(id)
     }
 
     private func symbol(for title: String) -> String {

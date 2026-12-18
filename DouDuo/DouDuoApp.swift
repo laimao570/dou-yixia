@@ -173,8 +173,8 @@ struct DouDuoApp: App {
         UserDefaults.standard.removeObject(forKey: DDHeatMonitor.key)
         DDChromeMode.migrateRetiredModes()
         DDNewDefaults.apply()
-        // 首页布局一次性切到 YouTube（之后用户在设置里改了不再覆盖）
-        DDHomeLayout.applyOnce()
+        // 第十四轮追加：每次冷启动默认抖音模式，不记上次模式（本次运行内仍可切换）
+        DDHomeLayout.resetForLaunch()
         DispatchQueue.main.async { DYDebugSeed.applyIfPresent() }
         // 关于页「去关注」：在抖多自己的作者页里打开，不跳抖音官方 App
         ODDouyinAccount.openInApp = { DYClipboardLinkWatcher.shared.openUser(sec: $0) }

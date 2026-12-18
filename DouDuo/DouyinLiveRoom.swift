@@ -1766,7 +1766,12 @@ struct DYLiveFeed: View {
                                   videoAspect: model.playbackVideoSize.height > 1
                                       ? model.playbackVideoSize.width / model.playbackVideoSize.height : 0,
                                   fills: fillWidth, isDuo: DYDuoMetrics.isDuoHardware, isClosed: hingeClosedRoot),
-                              y: videoFrame.midY)
+                              // 整屏直播与视频/图文统一可用区居中；分屏布局（layoutA 等）窗格内正中不变
+                              y: videoFrame.midY + (shown.layout == .existing ? DYVideoFit.mediaCenterOffset(
+                                  viewport: videoFrame.size, fitted: hostSize,
+                                  topReserve: DYVideoFit.mediaTopReserve(safeTop: DYDuoMetrics.windowSafeTop),
+                                  bottomReserve: DYVideoFit.mediaBottomReserve(safeBottom: DYDuoMetrics.windowBottomInset),
+                                  isDuo: DYDuoMetrics.isDuoHardware) : 0))
                     .allowsHitTesting(false)
                     .opacity(currentRoom?.isAudioOnly == true ? 0 : 1)
                 if model.rooms.isEmpty { emptyState }
@@ -2795,7 +2800,12 @@ private struct DYLiveRoomPage: View {
                         .position(x: geo.size.width / 2 + DYDuoMetrics.closedPortraitVideoOffset(
                                       viewport: geo.size, videoAspect: aspect, fills: fills,
                                       isDuo: DYDuoMetrics.isDuoHardware, isClosed: hingeClosed),
-                                  y: geo.size.height / 2)
+                                  // 预览封面与正式画面同一可用区居中，出画切换不跳位
+                                  y: geo.size.height / 2 + DYVideoFit.mediaCenterOffset(
+                                      viewport: geo.size, fitted: box,
+                                      topReserve: DYVideoFit.mediaTopReserve(safeTop: DYDuoMetrics.windowSafeTop),
+                                      bottomReserve: DYVideoFit.mediaBottomReserve(safeBottom: DYDuoMetrics.windowBottomInset),
+                                      isDuo: DYDuoMetrics.isDuoHardware))
                     }
                     .frame(width: geo.size.width, height: geo.size.height)
                     .allowsHitTesting(false)

@@ -216,7 +216,8 @@ final class DYMessageCache: ObservableObject {
         var v: Int = 1
         /// 3：通知 author 加了 follow/follower（互动消息头像红心 / 粉丝标签），旧缓存没有 → 清一次重拉
         /// 4：@我的（type 45）以前解析成空白「通知」，旧缓存里的这些行要重拉
-        static let currentV = 4
+        /// 5：通知封面改多候选 covers（评论/@我精简 aweme 首条常失效，整列灰块），旧缓存只有一条 → 清一次重拉
+        static let currentV = 5
         var pages: [String: DYCachedNoticePage] = [:]
         var counts: [Int: Int] = [:]
         var friends: [DYFriend] = []
@@ -815,6 +816,10 @@ struct DYMessagesScreen: View {
     /// 第十三轮追加：互动/粉丝/系统/陌生人合并进右下搜索圆钮，
     /// 默认只显示搜索图标（带四类未读汇总角标），点开扇形展开五项。
     @State private var showCategoryFan = false
+    /// 第十四轮追加：搜索圆钮长按拖动后的偏移（与 DYDraggableSearchButton 同一份存储），
+    /// 扇形展开方向按拖到的位置自适应，不超出屏幕
+    @AppStorage(DYFloatingSearch.messagesKey + "_x") private var fanOffsetX = 0.0
+    @AppStorage(DYFloatingSearch.messagesKey + "_y") private var fanOffsetY = 0.0
     @FocusState private var messageSearchFocused: Bool
     private var floatingCategories: Bool { bottomContentInset > 0 && !compactSidebar }
 
@@ -874,6 +879,8 @@ struct DYMessagesScreen: View {
     }
     @State private var chatAuthor: DYChatAuthorTarget?
     @State private var showChatOptions = false
+    @State private var chatHighlightKey: String?
+    @State private var chatLocateTick = 0
     /// 群聊表头点开的群信息页（整页 sheet，行快照在点开时定格）；成员主页等它关掉后再开，不叠 sheet
     @State private var groupInfoRow: DYConversationRow?
     /// 退出群聊自动路径失败时的可见官方页兜底
@@ -1226,7 +1233,8 @@ struct DYMessagesScreen: View {
                         await loadMoreConversations(minNewFriends: 8)
                     }
                 }
-                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                // 3 秒一轮足够（原生同步本身 8 秒节流）；2 秒轮询只多做数组比对和桥调用
+                do { try await Task.sleep(for: .seconds(3)) } catch { return }
             }
         }
         .onChange(of: navigation.detail) { old, current in
@@ -1434,7 +1442,8 @@ struct DYMessagesScreen: View {
                                 conceptRailItem("ellipsis", "更多", showChatOptions, 0, id: "douyin.messages.more", l) { showChatOptions = true }
                                     .popover(isPresented: $showChatOptions) {
                                         if let web = chatModel.web, let id = navigation.chatID {
-                                            DYChatOptionsPopover(web: web, conversationID: id) { Task { await readConversations() } }
+                                            DYChatOptionsPopover(web: web, conversationID: id, nativeChat: nativeChat,
+                        onLocate: { key in chatHighlightKey = key; chatLocateTick += 1 }) { Task { await readConversations() } }
                                                 .presentationCompactAdaptation(.popover)
                                         }
                                     }
@@ -1902,7 +1911,8 @@ struct DYMessagesScreen: View {
             .accessibilityIdentifier("douyin.messages.more")
             .popover(isPresented: $showChatOptions) {
                 if let web = chatModel.web, let id = navigation.chatID {
-                    DYChatOptionsPopover(web: web, conversationID: id) {
+                    DYChatOptionsPopover(web: web, conversationID: id, nativeChat: nativeChat,
+                        onLocate: { key in chatHighlightKey = key; chatLocateTick += 1 }) {
                         Task { await readConversations() }
                     }
                     .presentationCompactAdaptation(.popover)
@@ -2348,7 +2358,7 @@ struct DYMessagesScreen: View {
                 .accessibilityIdentifier("douyin.messages.chat.detail")
                 .accessibilityValue(lastOpenUsedSnapshot ? "snapshot" : "fresh")
             if showsNativeChat, navigation.isChat, let row = selectedChat {
-                Color.ddMessageChatBackground
+                DYChatBackgroundView(conversationID: row.id)
                 DYNativeChatView(model: nativeChat, row: row,
                     topInset: messageTopInset + 72,
                     bottomInset: max(composerBarHeight, composer.height) + composer.bottomInset + 12 + chatKeyboardOverlap,
@@ -2360,7 +2370,8 @@ struct DYMessagesScreen: View {
                         }
                     },
                     onProfile: { m in openBubbleProfile(row: row, message: m) },
-                    onDelete: DYNativeSwitch.deleteMessage.on ? { m in Task { await deleteNativeMessage(m) } } : nil)
+                    onDelete: DYNativeSwitch.deleteMessage.on ? { m in Task { await deleteNativeMessage(m) } } : nil,
+                    highlightKey: chatHighlightKey, locateTick: chatLocateTick)
                     .task { await DYEmojiStore.shared.load(bridge: bridge) }
             }
             if !DYNativeChat.enabled, !chatDOMReady, navigation.isChat {
@@ -2640,6 +2651,33 @@ struct DYMessagesScreen: View {
             + strangerBadge
     }
 
+    /// 扇形朝屏幕内侧展开：圆钮默认在右下（朝左上展开），拖到左半屏改朝右、
+    /// 拖到上半屏改朝下。默认圆钮中心约在 (屏宽-43, 屏高-123)。
+    /// 第十四轮修正：五项改半径 156、180°~90° 每 22.5° 一项，相邻圆心距约 61pt，
+    /// 大于 54pt 圆钮直径，互不遮挡；横向以半屏为界镜像，扇形最外缘
+    /// （156+27=183pt）在 375pt 窄屏上也不出屏。
+    private var fanExpandsLeft: Bool {
+        let w = UIScreen.main.bounds.width
+        return w - 43 + CGFloat(fanOffsetX) > w * 0.5
+    }
+    private var fanExpandsUp: Bool {
+        let h = UIScreen.main.bounds.height
+        return h - 123 + CGFloat(fanOffsetY) > h * 0.45
+    }
+
+    private func fanMainTap() {
+        if showMessageSearch {
+            withAnimation(.easeOut(duration: 0.22)) {
+                showMessageSearch = false
+                messageSearchText = ""
+            }
+        } else if showCategoryFan {
+            collapseCategoryFan()
+        } else {
+            withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) { showCategoryFan = true }
+        }
+    }
+
     /// 第十三轮追加：原整排悬浮胶囊（互动/粉丝/系统/陌生人）合并进右方搜索圆钮。
     /// 默认只显示搜索图标圆钮（四类未读汇总角标）；点击后包围展开——
     /// 互动/粉丝/系统/陌生人/搜索五项小圆钮绕圆钮扇形展开（图标+文字、各自角标），
@@ -2678,13 +2716,13 @@ struct DYMessagesScreen: View {
                         fanCategory(.interactive, title: "互动", icon: "heart.fill", tint: .pink,
                                     badge: DYMessageCache.interactiveBadge(counts), index: 0, angle: 180)
                         fanCategory(.fans, title: "粉丝", icon: "person.fill", tint: .blue,
-                                    badge: counts[DYNoticeGroup.fans.rawValue] ?? 0, index: 1, angle: 153.75)
+                                    badge: counts[DYNoticeGroup.fans.rawValue] ?? 0, index: 1, angle: 157.5)
                         fanCategory(.system, title: "系统", icon: "bell.fill", tint: .gray,
-                                    badge: counts[DYNoticeGroup.system.rawValue] ?? 0, index: 2, angle: 127.5)
+                                    badge: counts[DYNoticeGroup.system.rawValue] ?? 0, index: 2, angle: 135)
                         fanCategory(.stranger, title: "陌生人", icon: "person.crop.circle.badge.questionmark",
-                                    tint: .orange, badge: strangerBadge, index: 3, angle: 101.25)
+                                    tint: .orange, badge: strangerBadge, index: 3, angle: 112.5)
                         fanItem(title: "搜索", icon: "magnifyingglass", tint: Color.primary,
-                                badge: 0, selected: false, index: 4, angle: 75,
+                                badge: 0, selected: false, index: 4, angle: 90,
                                 id: "douyin.messages.search.open") {
                             collapseCategoryFan()
                             withAnimation(.easeOut(duration: 0.22)) { showMessageSearch = true }
@@ -2693,8 +2731,12 @@ struct DYMessagesScreen: View {
                     }
                     fanMainButton
                 }
-                // 展开时整簇左移一点，最右一项不顶出屏幕
-                .offset(x: showCategoryFan ? -20 : 0)
+                // 第十四轮追加：长按圆钮整簇拖动（放大+震动），松手停住并记住位置；
+                // 轻点仍扇形展开。扇形为朝内侧的四分之一圆（180°~90°），
+                // 展开时主圆钮不挪位，最外一项也不顶出屏幕
+                .modifier(DYDraggableSearchButton(storageKey: DYFloatingSearch.messagesKey, diameter: 58,
+                                                  onTap: fanMainTap,
+                                                  onDragStart: { collapseCategoryFan() }))
             }
             .padding(.horizontal, 14)
             .padding(.bottom, bottomContentInset - 6) // 主底栏顶上方，不重叠
@@ -2709,20 +2751,9 @@ struct DYMessagesScreen: View {
         withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { showCategoryFan = false }
     }
 
-    /// 默认态搜索圆钮：展开时变 ×（再点收起），搜索框打开时变 ×（点关搜索）
+    /// 默认态搜索圆钮：展开时变 ×（再点收起），搜索框打开时变 ×（点关搜索）。
+    /// 轻点/长按拖动由整簇的 DYDraggableSearchButton 接管，这里只画样子
     private var fanMainButton: some View {
-        Button {
-            if showMessageSearch {
-                withAnimation(.easeOut(duration: 0.22)) {
-                    showMessageSearch = false
-                    messageSearchText = ""
-                }
-            } else if showCategoryFan {
-                collapseCategoryFan()
-            } else {
-                withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) { showCategoryFan = true }
-            }
-        } label: {
             Image(systemName: showCategoryFan || showMessageSearch ? "xmark" : "magnifyingglass")
                 .font(.system(size: 21, weight: .semibold))
                 .foregroundStyle(Color.primary)
@@ -2739,9 +2770,10 @@ struct DYMessagesScreen: View {
                             .offset(x: 4, y: -2)
                     }
                 }
-        }
-        .buttonStyle(.plain)
         .glassEffect(.regular.interactive(), in: .circle)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint("长按可拖动到任意位置")
+        .accessibilityAction { fanMainTap() }
         .accessibilityLabel(showMessageSearch ? "关闭搜索"
             : showCategoryFan ? "收起分类"
             : categoryFanBadge > 0 ? "展开互动、粉丝、系统、陌生人和搜索，\(categoryFanBadge) 条未读"
@@ -2761,7 +2793,8 @@ struct DYMessagesScreen: View {
         }
     }
 
-    /// 扇形展开的一项：54pt 玻璃小圆钮（图标+文字），绕主圆钮半径 112 排布
+    /// 扇形展开的一项：54pt 玻璃小圆钮（图标+文字），绕主圆钮半径 156 排布，
+    /// 相邻两项圆心距约 61pt > 直径 54pt，互不遮挡（角标也不压邻钮）
     private func fanItem(title: String, icon: String, tint: Color, badge: Int,
                          selected: Bool, index: Int, angle: Double, id: String,
                          label: String? = nil, value: String = "",
@@ -2796,7 +2829,9 @@ struct DYMessagesScreen: View {
         }
         .buttonStyle(.plain)
         .glassEffect(.regular.interactive(), in: .circle)
-        .offset(x: CGFloat(cos(rad) * 112), y: CGFloat(-sin(rad) * 112))
+        // 展开方向自适应：默认朝左上，拖到左/上半屏后镜像朝右/下，不超出屏幕
+        .offset(x: CGFloat(cos(rad) * 156) * (fanExpandsLeft ? 1 : -1),
+                y: CGFloat(-sin(rad) * 156) * (fanExpandsUp ? 1 : -1))
         .transition(.scale(scale: 0.3).combined(with: .opacity))
         .animation(.spring(response: 0.34, dampingFraction: 0.8)
             .delay(Double(index) * 0.03), value: showCategoryFan)
@@ -2895,7 +2930,8 @@ struct DYMessagesScreen: View {
                    id: "douyin.messages.more") { showChatOptions = true }
             .popover(isPresented: $showChatOptions) {
                 if let web = chatModel.web, let id = navigation.chatID {
-                    DYChatOptionsPopover(web: web, conversationID: id) {
+                    DYChatOptionsPopover(web: web, conversationID: id, nativeChat: nativeChat,
+                        onLocate: { key in chatHighlightKey = key; chatLocateTick += 1 }) {
                         Task { await readConversations() }
                     }
                     .presentationCompactAdaptation(.popover)
@@ -3078,6 +3114,94 @@ struct DYMessagesScreen: View {
         let row = (conversations + cache.strangerRows + cache.unfollowedRows).first { $0.kind == 1 && $0.sec == sec }
         let friend = friends.first { $0.secUid == sec }
         openProfile(name: row?.name ?? friend?.name ?? "", avatar: row?.avatar ?? friend?.avatar, sec: sec, source: "web")
+    }
+}
+
+/// 互动列表右侧作品缩略图：封面候选依次试（同一封面多镜像 + 备用字段），
+/// 全失败且有 awemeID 时按作品详情再取一次封面兜底（同作品多行只拉一次）；
+/// 实在无图显示渐变底 + 播放图标占位，不再灰块（第十四轮：提及通知整列灰）。
+private struct DYNoticeCoverImage: View {
+    let urls: [URL]
+    let awemeID: String?
+    let bridge: DouyinBridge
+    @State private var uiImage: UIImage?
+
+    private var taskKey: String { (awemeID ?? "") + "|" + urls.map(\.absoluteString).joined(separator: ",") }
+
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [Color(red: 0.16, green: 0.18, blue: 0.26),
+                                    Color(red: 0.30, green: 0.20, blue: 0.34)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            if let uiImage {
+                Image(uiImage: uiImage).resizable().scaledToFill()
+            } else {
+                Image(systemName: "play.rectangle.fill")
+                    .font(.system(size: 18)).foregroundStyle(.white.opacity(0.85))
+                    .accessibilityLabel("作品封面")
+            }
+        }
+        .frame(width: 44, height: 58)
+        .clipShape(RoundedRectangle(cornerRadius: 4))
+        .task(id: taskKey) { await load() }
+    }
+
+    private func load() async {
+        // 同步内存命中先上图，滚动回收重建不闪占位
+        if let hit = urls.lazy.compactMap({ ImageCache.shared.memoryThumb($0, maxPixel: 176) }).first {
+            uiImage = hit
+            return
+        }
+        for url in urls {
+            if Task.isCancelled { return }
+            if let img = await ImageCache.shared.loadThumb(url, maxPixel: 176) {
+                if !Task.isCancelled { uiImage = img }
+                return
+            }
+        }
+        // 候选全失效/没有候选：按作品详情取封面（精简 aweme 没给全时这是唯一画面来源）
+        guard let awemeID, !awemeID.isEmpty, awemeID != "0" else { return }
+        let extra = await DYNoticeCoverResolver.shared.coverURLs(awemeID: awemeID, bridge: bridge)
+        for url in extra where !urls.contains(url) {
+            if Task.isCancelled { return }
+            if let img = await ImageCache.shared.loadThumb(url, maxPixel: 176) {
+                if !Task.isCancelled { uiImage = img }
+                return
+            }
+        }
+    }
+}
+
+/// 通知封面详情兜底：同作品多行共用一次 awemeDetail，结果/失败都记下不重复拉。
+@MainActor
+private final class DYNoticeCoverResolver {
+    static let shared = DYNoticeCoverResolver()
+    private var resolved: [String: [URL]] = [:]
+    private var inflight: [String: Task<[URL], Never>] = [:]
+
+    func coverURLs(awemeID: String, bridge: DouyinBridge) async -> [URL] {
+        if let hit = resolved[awemeID] { return hit }
+        if let running = inflight[awemeID] { return await running.value }
+        let task = Task<[URL], Never> {
+            guard let item = try? await bridge.awemeDetail(awemeID) else { return [] }
+            var seen = Set<String>()
+            return [item.cover, item.coverAlt, item.images.first, item.author.avatar]
+                .compactMap { $0 }
+                .compactMap { raw -> String? in
+                    var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if s.hasPrefix("//") { s = "https:" + s }
+                    else if s.hasPrefix("http://") { s = "https://" + s.dropFirst(7) }
+                    return s.hasPrefix("https://") ? s : nil
+                }
+                .filter { seen.insert($0).inserted }
+                .compactMap(URL.init(string:))
+        }
+        inflight[awemeID] = task
+        let urls = await task.value
+        inflight[awemeID] = nil
+        resolved[awemeID] = urls
+        if urls.isEmpty { DYLiveModel.log("DDNOTICE cover-detail-empty aweme=\(awemeID)") }
+        return urls
     }
 }
 
@@ -3548,10 +3672,10 @@ struct DYNoticeListScreen: View {
                 Text(DYFormat.time(n.time)).font(.caption2).foregroundStyle(Color.primary.opacity(0.45))
             }
             Spacer(minLength: 8)
-            if let c = n.cover, let u = URL(string: c) {
-                CachedAsyncImage(url: u) { img in img.resizable().scaledToFill() } placeholder: { Color.primary.opacity(0.06) }
-                    .frame(width: 44, height: 58)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
+            // 作品缩略图：候选依次试（镜像/备用字段），全失败再按 awemeID 拉详情封面兜底；
+            // 实在无图显示占位图标，不再灰块。关注/系统等无作品的行不占位。
+            if (n.awemeID?.isEmpty == false) || !n.coverURLs.isEmpty {
+                DYNoticeCoverImage(urls: n.coverURLs, awemeID: n.awemeID, bridge: bridge)
             }
         }
         .padding(.horizontal, 16)

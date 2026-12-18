@@ -11,6 +11,24 @@ struct DYNotice: Identifiable, Codable, Equatable {
     let action: String
     let detail: String
     let cover: String?
+    /// 作品封面候选（按优先序，含同一封面的多个镜像地址）：首条加载失败依次换下一条。
+    /// 评论/@我类通知的 aweme 是精简对象，封面常只有一条且可能是 http/协议相对/已失效镜像，
+    /// 只取一条就会整列灰块（第十四轮 Kai 截图）。旧缓存缺字段为空，兼容解码。
+    var covers: [String]? = nil
+    /// 封面候选 URL：规范化（协议相对补 https、http 升 https 防 ATS 拦截）+ 去重。
+    /// 旧缓存只有 cover 一条时也走这里规范化。
+    var coverURLs: [URL] {
+        var seen = Set<String>()
+        return (covers ?? [cover].compactMap { $0 })
+            .compactMap { raw -> String? in
+                var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                if s.hasPrefix("//") { s = "https:" + s }
+                else if s.hasPrefix("http://") { s = "https://" + s.dropFirst(7) }
+                return s.hasPrefix("https://") ? s : nil
+            }
+            .filter { seen.insert($0).inserted }
+            .compactMap(URL.init(string:))
+    }
     /// 评论配图缩略图地址（仅评论类通知有），缺字段为空，兼容旧缓存
     var images: [String]? = nil
     let awemeID: String?
@@ -118,6 +136,8 @@ private struct DYFollowRead: Decodable {
     let msg: String?
     /// 我是否已拉黑对方（profile/other 的 user.is_block）。缺字段当没拉黑。
     var blocked: Bool? = nil
+    /// 是否已设为特别关注（profile/other 的 user.special_follow_status）。缺字段当没设。
+    var special: Bool? = nil
 }
 
 private struct DYFollowWrite: Decodable {
@@ -192,6 +212,11 @@ extension DouyinBridge {
         if p.code == 8 { throw DYError.bad("抖音未登录") }
         guard p.status == 200 else { throw DYError.blocked(p.msg ?? "HTTP \(p.status)") }
         DYLiveModel.log("DDNOTICE_FETCH group=\(group) markRead=\(markRead) min=\(minTime) n=\(p.items.count)\(p.msg.map { " msg=\($0)" } ?? "")")
+        // 诊断：有作品却没封面候选的通知（互动列表灰块/占位图标来源），记类型便于定位字段层级
+        let noCover = p.items.filter { ($0.awemeID?.isEmpty == false) && $0.coverURLs.isEmpty }
+        if !noCover.isEmpty {
+            DYLiveModel.log("DDNOTICE cover-missing group=\(group) n=\(noCover.count) types=\(noCover.map { String($0.type) }.joined(separator: ","))")
+        }
         return (p.items, p.maxTime, p.hasMore)
     }
 
@@ -235,12 +260,12 @@ extension DouyinBridge {
     }
 
     /// 只读关注状态，给按钮初值。不发关注。
-    func followState(sec: String) async throws -> (followed: Bool, uid: String?, blocked: Bool) {
+    func followState(sec: String) async throws -> (followed: Bool, uid: String?, blocked: Bool, special: Bool) {
         let d = try await call(Self.followReadJS, args: ["sec": sec], attempts: 1)
         let p = try JSONDecoder().decode(DYFollowRead.self, from: d)
         if p.code == 8 { throw DYError.bad("抖音未登录") }
         guard p.status == 200 else { throw DYError.blocked(p.msg ?? "HTTP \(p.status)") }
-        return (p.follow > 0, p.uid, p.blocked ?? false)
+        return (p.follow > 0, p.uid, p.blocked ?? false, p.special ?? false)
     }
 
     /// Resolve a video author and publish the same follow state to every surface.
@@ -308,17 +333,39 @@ extension DouyinBridge {
       return { name: u.nickname || '', avatar: first(u.avatar_thumb) || first(u.avatar_larger), secUid: u.sec_uid || null, uid: u.uid ? String(u.uid) : null,
                follow: typeof u.follow_status === 'number' ? u.follow_status : null, follower: typeof u.follower_status === 'number' ? u.follower_status : null };
     };
-    const coverOf = a => {
-      if (!a) return null;
-      const v = a.video || {};
-      return first(v.cover) || first(v.origin_cover) || (a.images && a.images[0] && first(a.images[0])) || null;
+    // 封面候选：同一封面的 url_list 全部镜像 + 各层级备用字段，依次试到能加载为止。
+    // 评论/@我类通知的 aweme 是精简对象：封面可能不在 video.cover，而在 aweme 顶层
+    // cover/cover_url、图文 images[0]，或 url_list 首条是 http/协议相对/失效镜像——
+    // 只取首条就会整列灰块（赞通知 aweme 完整所以有图，提及通知全灰）。
+    const normURL = u => {
+      if (typeof u !== 'string') return null;
+      u = u.trim();
+      if (u.startsWith('//')) u = 'https:' + u;
+      else if (u.startsWith('http://')) u = 'https://' + u.slice(7);
+      return /^https:\/\//.test(u) ? u : null;
     };
-    const urlOf = o => first(o) || (o && o.url_list && o.url_list[0]) || null;
+    const urlsOf = o => {
+      if (!o) return [];
+      if (typeof o === 'string') return [normURL(o)].filter(Boolean);
+      const l = [...(Array.isArray(o.url_list) ? o.url_list : []),
+                 ...(Array.isArray(o.download_url_list) ? o.download_url_list : [])];
+      if (typeof o.uri === 'string' && /^(https?:)?\/\//.test(o.uri)) l.push(o.uri);
+      return l.map(normURL).filter(Boolean);
+    };
+    const coverListOf = a => {
+      if (!a) return [];
+      const v = a.video || {};
+      const img = (Array.isArray(a.images) && a.images[0]) || null;
+      return [...urlsOf(v.cover), ...urlsOf(v.origin_cover), ...urlsOf(v.dynamic_cover),
+              ...urlsOf(a.cover), ...urlsOf(a.cover_url), ...urlsOf(img),
+              ...urlsOf(img && img.download_url), ...urlsOf(a.thumbnail), ...urlsOf(v.thumbnail)];
+    };
+    const urlOf = o => urlsOf(o)[0] || null;
     const row = n => {
       const t = Number(n.type || 0);
       const gn = n.general_notice || {};
       const inn = n.interactive_notice || {};
-      let name = '', avatar = null, action = gn.title || '通知', detail = gn.content || '', cover = null, awemeID = n.aweme_id ? String(n.aweme_id) : null, author = null, images = null;
+      let name = '', avatar = null, action = gn.title || '通知', detail = gn.content || '', covers = [], awemeID = n.aweme_id ? String(n.aweme_id) : null, author = null, images = null;
       let cid = null, parentCid = null, quote = null, diggCount = 0;
       if (t === 31 && n.comment) {
         const c = n.comment.comment || {};
@@ -338,7 +385,7 @@ extension DouyinBridge {
         quote = (n.comment.reply_comment && n.comment.reply_comment.text) || null;
         action = parentCid ? '回复了你的评论' : '评论了你';
         detail = c.text || gn.content || '';
-        cover = coverOf(n.comment.aweme);
+        covers = coverListOf(n.comment.aweme);
         // 评论配图（image_list）：缩略图优先级与评论区一致 medium > thumb > crop > origin
         images = (c.image_list || []).map(x => first(x.medium_url) || first(x.thumb_url) || first(x.crop_url) || first(x.origin_url)).filter(Boolean);
         awemeID = (c.aweme_id && String(c.aweme_id)) || (n.comment.aweme && n.comment.aweme.aweme_id && String(n.comment.aweme.aweme_id)) || awemeID;
@@ -352,7 +399,7 @@ extension DouyinBridge {
         avatar = first(u.avatar_thumb);
         action = '赞了你的作品';
         detail = n.digg.content || '';
-        cover = coverOf(n.digg.aweme);
+        covers = coverListOf(n.digg.aweme);
         awemeID = (n.digg.aweme && n.digg.aweme.aweme_id && String(n.digg.aweme.aweme_id)) || awemeID;
         author = authorOf(u);
       } else if ((t === 33 || t === 98) && n.follow) {
@@ -371,7 +418,7 @@ extension DouyinBridge {
         avatar = first(u.avatar_thumb);
         action = Number(at.sub_type || 0) === 2 ? '在评论中提到了你' : '在发布作品时提到了你';
         detail = (at.comment_status === 0) ? (Number(at.sub_type || 0) === 2 ? '此评论已删除' : '此作品已删除') : (at.content || gn.content || '');
-        cover = coverOf(at.aweme);
+        covers = [...coverListOf(at.aweme), ...urlsOf(at.cover), ...urlsOf(at.image_url), ...urlsOf(at.cover_url)];
         awemeID = (n.aweme_id ? String(n.aweme_id) : null) || (at.aweme && at.aweme.aweme_id ? String(at.aweme.aweme_id) : null);
         const m = String(at.schema_url || '').match(/cid=(\d+)/);
         cid = (Number(at.sub_type || 0) === 2 && m) ? m[1] : null;
@@ -382,7 +429,7 @@ extension DouyinBridge {
         avatar = first(u.avatar_thumb) || urlOf(inn.avatar_url);
         action = t === 9009 ? '推荐了你的视频' : (inn.title || gn.title || '推荐了作品');
         detail = inn.content || inn.desc || gn.content || '';
-        cover = urlOf(inn.image_url) || coverOf(inn.aweme);
+        covers = [...urlsOf(inn.image_url), ...urlsOf(inn.cover_url), ...coverListOf(inn.aweme)];
         awemeID = (inn.aweme && inn.aweme.aweme_id && String(inn.aweme.aweme_id)) || awemeID;
         author = authorOf(u);
       } else {
@@ -390,7 +437,9 @@ extension DouyinBridge {
         detail = gn.content || '';
         action = gn.title || '通知';
       }
-      if (!cover) cover = urlOf(inn.image_url);
+      // 各类型通用兜底层级：interactive/general 通知自带图、顶层 image_url/cover
+      covers.push(...urlsOf(inn.image_url), ...urlsOf(inn.cover_url), ...urlsOf(gn.image_url), ...urlsOf(gn.cover_url), ...urlsOf(n.image_url), ...urlsOf(n.cover));
+      covers = [...new Set(covers)].slice(0, 8);
       // 系统通知的字段类型不固定（标题/内容/作者可能是对象、时间可能是字符串）：一律压成 App 要的类型，
       // 否则一条不合格整页解码失败（「系统」进不去：The data couldn't be read…）
       const str = v => v === null || v === undefined ? '' : typeof v === 'string' ? v : typeof v === 'number' || typeof v === 'boolean' ? String(v)
@@ -402,7 +451,7 @@ extension DouyinBridge {
       return {
         id: String(n.nid_str || n.nid || (t + '-' + (n.create_time || 0))),
         type: Number.isFinite(t) ? Math.trunc(t) : 0, time: Number(n.create_time) || 0, name: str(name), avatar: opt(avatar), action: str(action) || '通知',
-        detail: str(detail), cover: opt(cover), images: (images && images.length) ? images.map(opt).filter(Boolean) : null, awemeID: opt(awemeID), author: au,
+        detail: str(detail), cover: covers[0] || null, covers: covers.length ? covers : null, images: (images && images.length) ? images.map(opt).filter(Boolean) : null, awemeID: opt(awemeID), author: au,
         hasRead: !!(n.has_read || n.read_time), cid: opt(cid), parentCid: opt(parentCid), quote: opt(quote), diggCount: diggCount ? Math.trunc(Number(diggCount)) || null : null
       };
     };
@@ -450,7 +499,7 @@ extension DouyinBridge {
     const r = await req('GET', '/aweme/v1/web/user/profile/other/?' + q({ sec_user_id: sec, publish_video_strategy_type: '2', personal_center_strategy: '1' }));
     const d = parse(r.t) || {};
     const u = d.user || {};
-    return JSON.stringify({ status: r.s, code: d.status_code ?? null, follow: u.follow_status || 0, uid: u.uid ? String(u.uid) : null, blocked: !!u.is_block, msg: d.status_msg || null });
+    return JSON.stringify({ status: r.s, code: d.status_code ?? null, follow: u.follow_status || 0, uid: u.uid ? String(u.uid) : null, blocked: !!u.is_block, special: Number(u.special_follow_status || 0) > 0, msg: d.status_msg || null });
     """#
 
     private static let followWriteJS = #"""

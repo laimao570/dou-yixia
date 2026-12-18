@@ -91,7 +91,7 @@ final class DYPreloader {
         guard !deferred.isEmpty else { return }
         Task { @MainActor [weak self] in
             for a in deferred {
-                try? await Task.sleep(for: .milliseconds(50))
+                try? await Task.sleep(for: .milliseconds(120))  // 错峰拉开：滑动动画期间不连建播放器抢帧
                 guard let self, self.prepGeneration == generation,
                       self.window[a.id] != nil, self.players[a.id] == nil,
                       !self.handedOut.contains(a.id) else { continue }
@@ -104,7 +104,9 @@ final class DYPreloader {
     private func prepare(_ a: DYAweme, items: [DYAweme], index: Int,
                          window: [DYAweme], localOnly: Bool) {
         guard a.images.isEmpty, let s = a.play, let url = URL(string: s) else {
-            for c in a.images.prefix(4).compactMap(URL.init(string:)) { Task { _ = await ImageCache.shared.load(c) } }
+            for c in a.images.prefix(4).compactMap(URL.init(string:)) {
+                Task(priority: .utility) { _ = await ImageCache.shared.loadThumb(c, maxPixel: 900) }
+            }
             // 图文没有视频要解码，直接算「可播」，否则分页器会一直把它拦下（图文页根本划不过去）
             DYReadiness.mark(a.id)
             return
@@ -155,7 +157,7 @@ final class DYPreloader {
         if let c = a.cover.flatMap(URL.init(string:)) {
             // 封面类黑边填充：预热时顺手把封面色 / 模糊图算好缓存，页面出现时同步取到
             let art = DYLetterboxFill.on
-            Task { if art { _ = await DYCoverArt.load(c) } else { _ = await ImageCache.shared.load(c) } }
+            Task(priority: .utility) { if art { _ = await DYCoverArt.load(c) } else { _ = await ImageCache.shared.loadThumb(c, maxPixel: 900) } }
         }
         // 头像预取（Moumusic 式图片预取计划）：右侧按钮列头像只有 48pt，
         // 提前按 144px 下采样备好，滑到这一页时同步命中、不现解码原图。
