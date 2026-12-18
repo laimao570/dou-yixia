@@ -1073,6 +1073,14 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
       }
       return out.some(Boolean) ? out : null;
     };
+    // 播放量只认官方字段 statistics.play_count（第十八轮追加，Kai：要真实数据不要造假）：
+    // 抖音多数作品不公开播放量，网页接口该字段返回 0（未提供而非真 0），
+    // 没有别的官方字段能拿到他人作品播放量——>0 才显示，拿不到给 null 界面隐藏，
+    // 绝不估算/拿点赞冒充。自己作品等官方给真值的场景自动显示。
+    const playCountOf = a => {
+      const n = Number((a.statistics || {}).play_count);
+      return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
+    };
     const mapA = a => {
       const v = a.video || {}, urls = (v.play_addr && v.play_addr.url_list) || [];
       const st = a.statistics || {};
@@ -1109,7 +1117,7 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
         publicationCityCode: typeof a.city === 'string' ? a.city : Number.isSafeInteger(a.city) ? String(a.city) : null,
         publicationCountry: a.region == null ? null : typeof a.region === 'string' ? a.region : '?',
         aiDeclaration: a.risk_infos && typeof a.risk_infos.content === 'string' && /(?:\bAI\b|人工智能)/i.test(a.risk_infos.content) ? (a.risk_infos.content.trim() || null) : null,
-        stats: { digg: st.digg_count || 0, comment: st.comment_count || 0, collect: st.collect_count || 0, share: st.share_count || 0, play: st.play_count == null ? null : Number(st.play_count) },
+        stats: { digg: st.digg_count || 0, comment: st.comment_count || 0, collect: st.collect_count || 0, share: st.share_count || 0, play: playCountOf(a) },
         music: (a.music && a.music.title) || '',
         musicURL: galleryMusic(a),
         musicID: (a.music && (a.music.id_str || (a.music.id != null ? String(a.music.id) : ''))) || null,
@@ -3876,6 +3884,7 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
                                    // 第十四轮追加：顶栏搜索已去掉，底栏可拖动搜索圆钮保留（消息页有自己的，不重复）
                                    showsSearch: true,
                                    onSearch: { openSearch() },
+                                   onSettings: { showSettings = true },
                                    onImmersive: {
                                        if mainTab != .home { mainTab = .home }
                                        cleanScreen.toggle()

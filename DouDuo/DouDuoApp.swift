@@ -162,7 +162,7 @@ final class DouDuoAppDelegate: NSObject, UIApplicationDelegate {
 struct DouDuoApp: App {
     @UIApplicationDelegateAdaptor(DouDuoAppDelegate.self) private var appDelegate
     @Environment(\.scenePhase) private var scenePhase
-    @AppStorage(DDAppearance.key) private var appearance = DDAppearance.dark.rawValue
+    @AppStorage(DDAppearance.key) private var appearance = DDAppearance.system.rawValue
     /// 进直播间 / 沉浸模式隐藏时间 / 信号：只能挂在根上才生效（页面嵌在分页容器里，它自己的 statusBarHidden 传不到窗口）
     @ObservedObject private var statusBar = DDStatusBarPolicy.shared
     @AppStorage(DDChromeMode.key) private var chromeModeRaw = DDChromeMode.classic.rawValue

@@ -3303,17 +3303,17 @@ final class DouDuoUITests: XCTestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [featured], timeout: 40), .completed)
     }
 
-    func testMinePlayCountsAndCachedMessages() throws {
+    func testMineCollectShareCountsAndCachedMessages() throws {
         let app = XCUIApplication()
         app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
         app.launchEnvironment["DOUDUO_OPEN"] = "mine"
         app.launch()
-        let count = app.descendants(matching: .any).matching(identifier: "douyin.grid.playCount").firstMatch
+        let count = app.descendants(matching: .any).matching(identifier: "douyin.grid.collectShareCount").firstMatch
         XCTAssertTrue(count.waitForExistence(timeout: 45), app.debugDescription)
-        XCTAssertTrue(count.label.contains("播放量"))
+        XCTAssertTrue(count.label.contains("收藏量"))
         XCTAssertFalse(count.label.contains("未提供"), count.label)
-        print("DDMINE_PLAY=\(count.label)")
+        print("DDMINE_COLLECT_SHARE=\(count.label)")
         print("DDCHAT_SHOT_MINE"); sleep(4)
         app.buttons["douyin.mine.back"].tap()
         app.buttons["douyin.messages.top"].tap()

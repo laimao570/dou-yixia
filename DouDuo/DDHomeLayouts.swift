@@ -247,6 +247,9 @@ struct DDLayoutHomeView: View {
     @State private var lastPlayedID: String?
     @State private var searchSession: DYSearchSession?
     @State private var searchIsSplit = false
+    /// 第十八轮修正：设置进下方悬浮胶囊（我的后面），点开原设置页
+    @State private var showSettings = false
+    @State private var settingsCoverID = UUID()
     /// 底栏主 tab：消息 / 我的直接在主框架内切换（像抖音 tab），不弹 sheet 跳转；
     /// 第一次切过去后常驻隐藏，状态保留，切回来不重建。
     @State private var mainTab: DYMainTab = .home
@@ -401,6 +404,11 @@ struct DDLayoutHomeView: View {
             prefetchCovers()
         }
         .modifier(DYSearchPresentation(bridge: bridge, session: $searchSession, isSplit: $searchIsSplit))
+        .sheet(isPresented: $showSettings) { DYSettingsScreen() }
+        .onChange(of: showSettings) { _, open in
+            if open { DDPlayback.shared.beginSettingsCover(settingsCoverID) }
+            else { DDPlayback.shared.endSettingsCover(settingsCoverID) }
+        }
         .sheet(item: $authorTarget) { author in
             NavigationStack { DYAuthorScreen(bridge: bridge, author: author, onWeb: { u in web = DYWebTarget(url: u) }) }
         }
@@ -1042,14 +1050,16 @@ struct DDLayoutHomeView: View {
         .accessibilityIdentifier("douyin.home.categoryPage.\(cat.id)")
     }
 
-    // MARK: 底栏（Telegram 式悬浮功能区：液态玻璃胶囊四项 + 右侧独立圆形搜索钮）
+    // MARK: 底栏（Telegram 式悬浮功能区：液态玻璃胶囊五项居中 + 右侧独立圆形搜索钮）
 
     private var bottomBar: some View {
-        // 第十四轮追加：胶囊默认隐藏（底部边缘上滑唤出），搜索圆钮一直保留
+        // 第十四轮追加：胶囊默认隐藏（底部边缘上滑唤出），搜索圆钮一直保留。
+        // 第十八轮修正（Kai：别瞎改，设置加到悬浮胶囊、放在我的后面，胶囊居中）：
+        // 胶囊五项 首页/消息/发现/我的/设置，水平居中；搜索圆钮不再占胶囊一行，
+        // 胶囊出现时浮到胶囊上方右侧（不压住「设置」），隐藏时回右下，短按拖动不变。
         let barShown = DYBottomBarReveal.shared.shown
-        return HStack(spacing: 10) {
+        return ZStack(alignment: .bottom) {
             HStack(spacing: 0) {
-                // 第十四轮追加：底栏统一 首页/消息/发现/我的；点选后胶囊自动隐藏
                 bottomTab("首页", symbol: mainTab == .home ? "house.fill" : "house",
                           selected: mainTab == .home, index: 0) {
                     DYBottomBarReveal.shared.hide()
@@ -1069,14 +1079,20 @@ struct DDLayoutHomeView: View {
                           selected: mainTab == .mine, index: 3) {
                     DYBottomBarReveal.shared.hide(); selectMainTab(.mine)
                 }
+                bottomTab("设置", symbol: "gearshape", selected: false, index: 4) {
+                    DYBottomBarReveal.shared.hide(); showSettings = true
+                }
+                .accessibilityIdentifier("douyin.bottomBar.settings")
             }
             .padding(.horizontal, 4)
+            .frame(maxWidth: 340)
             .frame(height: 62)
             .glassEffect(.regular.tint(DDPalette.glassTint).interactive(), in: .capsule)
             .modifier(DYBottomBarCapsuleReveal(shown: barShown))
+            .frame(maxWidth: .infinity)
             // 消息页有自己的悬浮功能区搜索圆钮，这里不重复放
             if mainTab != .messages {
-                // 第十四轮追加：主页搜索圆钮长按可拖动，位置记住（与经典底栏共用一份）
+                // 第十四轮追加：主页搜索圆钮短按可拖动，位置记住（与经典底栏共用一份）
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 22, weight: .semibold))
                     .foregroundStyle(fg)
@@ -1095,10 +1111,12 @@ struct DDLayoutHomeView: View {
                     }
                     .accessibilityLabel("搜索")
                     .accessibilityIdentifier("douyin.home.search")
+                    .padding(.bottom, barShown ? 74 : 0)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .animation(.spring(response: 0.45, dampingFraction: 0.82), value: barShown)
                     .transition(.scale.combined(with: .opacity))
             }
         }
-        .frame(maxWidth: 600)
         .frame(maxWidth: .infinity)
         .animation(.easeOut(duration: 0.22), value: mainTab)
         .accessibilityElement(children: .contain)
@@ -1206,11 +1224,6 @@ private extension DYAweme {
     var liveViewersText: String? {
         guard let v = live?.viewers, !v.isEmpty else { return nil }
         return v
-    }
-    var playCountText: String {
-        if let v = liveViewersText { return "\(v)人在看" }
-        if let play = stats.play, play > 0 { return "\(DYFormat.count(play))次观看" }
-        return "\(DYFormat.count(stats.digg))赞"
     }
 }
 
@@ -1355,7 +1368,7 @@ private struct DDYouTubeCard: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(item.cardTitle).font(.body.weight(.semibold)).foregroundStyle(fg)
                             .lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
-                        Text(metaText).font(.footnote).foregroundStyle(subFg).lineLimit(1)
+                        metaLine
                     }
                     Spacer(minLength: 0)
                 }
@@ -1364,14 +1377,33 @@ private struct DDYouTubeCard: View {
         }
         .buttonStyle(.plain)
     }
-    private var metaText: String {
-        var parts = [item.author.name, item.playCountText]
-        if let t = item.publicationText() { parts.append(t) }
-        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
+    /// 第十八轮小修（Kai：转改成符号，不要用文字）：收藏星标 + 转发箭头符号，
+    /// 与哔哩哔哩卡片/作品格同口径；直播保留「N人在看」。
+    private var metaLine: some View {
+        HStack(spacing: 4) {
+            Text(item.author.name)
+            if let viewers = item.liveViewersText {
+                Text("· \(viewers)人在看")
+            } else {
+                if item.stats.collect > 0 {
+                    Text("·")
+                    Label(DYFormat.count(item.stats.collect), systemImage: "star.fill")
+                }
+                if item.stats.share > 0 {
+                    Text("·")
+                    Label(DYFormat.count(item.stats.share), systemImage: "arrowshape.turn.up.right.fill")
+                }
+            }
+            if let t = item.publicationText() {
+                Text("· \(t)")
+            }
+        }
+        .font(.footnote).foregroundStyle(subFg).lineLimit(1)
+        .accessibilityLabel("收藏量 \(item.stats.collect)，转发量 \(item.stats.share)")
     }
 }
 
-/// 哔哩哔哩：双列 16:9 封面 + 标题两行 + 头像昵称/播放量
+/// 哔哩哔哩：双列 16:9 封面 + 标题两行 + 头像昵称/收藏转发量
 private struct DDBilibiliCard: View {
     let item: DYAweme
     let fg: Color
@@ -1384,13 +1416,29 @@ private struct DDBilibiliCard: View {
                 DDLayoutCover(item: item, maxPixel: 600, aspect: 16 / 9)
                     .clipShape(.rect(cornerRadius: 8))
                     .overlay(alignment: .bottomLeading) {
-                        HStack(spacing: 3) {
-                            Image(systemName: item.live != nil ? "person.2.fill" : "play.fill").font(.caption2)
-                            Text(item.liveViewersText ?? DYFormat.count(item.stats.play ?? item.stats.digg))
-                                .font(.caption2.weight(.semibold))
+                        // 第十八轮追加：原播放量位置改官方收藏量/转发量
+                        // （statistics.collect_count/share_count），拿不到隐藏不显示 0
+                        if let viewers = item.liveViewersText {
+                            HStack(spacing: 3) {
+                                Image(systemName: "person.2.fill").font(.caption2)
+                                Text(viewers).font(.caption2.weight(.semibold))
+                            }
+                            .foregroundStyle(DDPalette.onMedia).padding(6)
+                            .shadow(color: .black.opacity(0.6), radius: 3)
+                        } else if item.stats.collect > 0 || item.stats.share > 0 {
+                            HStack(spacing: 8) {
+                                if item.stats.collect > 0 {
+                                    Label(DYFormat.count(item.stats.collect), systemImage: "star.fill")
+                                }
+                                if item.stats.share > 0 {
+                                    Label(DYFormat.count(item.stats.share), systemImage: "arrowshape.turn.up.right.fill")
+                                }
+                            }
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(DDPalette.onMedia).padding(6)
+                            .shadow(color: .black.opacity(0.6), radius: 3)
+                            .accessibilityLabel("收藏量 \(item.stats.collect)，转发量 \(item.stats.share)")
                         }
-                        .foregroundStyle(DDPalette.onMedia).padding(6)
-                        .shadow(color: .black.opacity(0.6), radius: 3)
                     }
                     .overlay(alignment: .bottomTrailing) { DDDurationBadge(item: item).padding(6) }
                 Text(item.cardTitle).font(.subheadline).foregroundStyle(fg)

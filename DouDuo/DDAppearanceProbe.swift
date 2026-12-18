@@ -15,7 +15,7 @@ struct DDAppearanceStateProbe: View {
 
 struct DDAppearanceWebProbe: View {
     @Environment(\.colorScheme) private var scheme
-    @AppStorage(DDAppearance.key) private var appearance = DDAppearance.dark.rawValue
+    @AppStorage(DDAppearance.key) private var appearance = DDAppearance.system.rawValue
     @StateObject private var model = DouyinWebModel()
     @State private var report = ""
 

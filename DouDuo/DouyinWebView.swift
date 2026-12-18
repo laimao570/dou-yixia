@@ -629,7 +629,7 @@ struct DouyinWebContainer: UIViewRepresentable {
         #if DEBUG
         wv.isInspectable = true
         #endif
-        let stored = UserDefaults.standard.string(forKey: DDAppearance.key) ?? DDAppearance.dark.rawValue
+        let stored = UserDefaults.standard.string(forKey: DDAppearance.key) ?? DDAppearance.system.rawValue
         let initialScheme = scheme ?? DDAppearance(rawValue: stored)?.colorScheme
             ?? (wv.traitCollection.userInterfaceStyle == .dark ? .dark : .light)
         DDWebAppearance.apply(to: wv, scheme: initialScheme, chat: isChat)

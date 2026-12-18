@@ -1269,7 +1269,7 @@ struct DYGrid: View {
     let error: String?
     let onLoadMore: () -> Void
     let onOpen: (Int) -> Void
-    var showsPlayCount = false
+    var showsCollectShare = false
     /// 长按格子出的移除项（例如「移出稍后再看」）。两个都给了才有长按菜单。
     var removeTitle: String? = nil
     var onRemove: ((DYAweme) -> Void)? = nil
@@ -1418,11 +1418,28 @@ struct DYGrid: View {
                 VStack(alignment: .leading, spacing: 2) {
                     // 标题区预留两行等高：短标题/无标题的格子底部信息也对齐
                     Text(a.desc.isEmpty ? " " : a.desc).font(.caption2).lineLimit(2, reservesSpace: true)
-                    Label(showsPlayCount ? a.stats.play.map(DYFormat.count) ?? "—" : DYFormat.count(a.stats.digg),
-                          systemImage: showsPlayCount ? "play" : "heart")
-                        .font(.caption2.weight(.semibold))
-                        .accessibilityLabel(showsPlayCount ? "播放量 \(a.stats.play.map(String.init) ?? "未提供")" : "点赞量 \(a.stats.digg)")
-                        .accessibilityIdentifier(showsPlayCount ? "douyin.grid.playCount" : "douyin.grid.likeCount")
+                    // 第十八轮追加：作品格原播放量位置改官方收藏量/转发量
+                    // （statistics.collect_count/share_count），拿不到隐藏不显示 0
+                    if showsCollectShare {
+                        if a.stats.collect > 0 || a.stats.share > 0 {
+                            HStack(spacing: 8) {
+                                if a.stats.collect > 0 {
+                                    Label(DYFormat.count(a.stats.collect), systemImage: "star.fill")
+                                }
+                                if a.stats.share > 0 {
+                                    Label(DYFormat.count(a.stats.share), systemImage: "arrowshape.turn.up.right.fill")
+                                }
+                            }
+                            .font(.caption2.weight(.semibold))
+                            .accessibilityLabel("收藏量 \(a.stats.collect)，转发量 \(a.stats.share)")
+                            .accessibilityIdentifier("douyin.grid.collectShareCount")
+                        }
+                    } else {
+                        Label(DYFormat.count(a.stats.digg), systemImage: "heart")
+                            .font(.caption2.weight(.semibold))
+                            .accessibilityLabel("点赞量 \(a.stats.digg)")
+                            .accessibilityIdentifier("douyin.grid.likeCount")
+                    }
                 }
                 .foregroundStyle(DDPalette.onMedia)
                 .shadow(color: .black.opacity(0.8), radius: 2)
@@ -2656,22 +2673,17 @@ struct DYMineScreen: View {
                 // 左缘右滑返回（和左上「返回」同条件：经典模式下「我的」是底部 Tab，没有上一层）
                 .dyEdgeBack(enabled: !embedded && !DDChromeMode.isClassic(chromeModeRaw)) { dismiss() }
                 .modifier(DYSystemTabBar())
-                .navigationTitle(user?.name ?? "我的")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar(embedded ? .hidden : .automatic, for: .navigationBar)
                 .toolbar {
-                    if !embedded && !DDChromeMode.isClassic(chromeModeRaw) {
-                        ToolbarItem(placement: .navigation) { Button("返回", systemImage: "chevron.backward") { dismiss() } }
-                    }
-                    // 嵌在信息页（简洁 / 极简）时「账号」在右侧栏，顶栏不放，免得跟返回键挤在一起
+                    // 第十八轮追加（Kai：左上返回钮和右上双人钮无功能，删除，标题居中）：
+                    // 顶栏只留居中标题 + 右上设置齿轮，其他主页内容不动
                     if !embedded {
-                        ToolbarItem(placement: .primaryAction) {
-                            HStack(spacing: 18) {
-                                Button("账号", systemImage: "person.2.circle") { showAccounts = true }
-                                    .accessibilityIdentifier("douyin.mine.accounts.toolbar")
-                                settingsButton
-                            }
+                        ToolbarItem(placement: .principal) {
+                            Text(user?.name ?? "我的").font(.headline)
+                                .accessibilityIdentifier("douyin.mine.title")
                         }
+                        ToolbarItem(placement: .primaryAction) { settingsButton }
                     }
                 }
         }
@@ -2756,10 +2768,12 @@ struct DYMineScreen: View {
         VStack(spacing: 0) {
             if embedded {
                 // 跟信息页「消息」标题同字号、同高度、同位置
-                HStack {
+                ZStack {
                     Text("我的").font(.title2.weight(.semibold))
-                    Spacer(minLength: 0)
-                    settingsButton
+                    HStack {
+                        Spacer(minLength: 0)
+                        settingsButton
+                    }
                 }
                 .padding(.horizontal, 20)
                 .frame(height: theme.messages.headerHeight)
@@ -2852,7 +2866,7 @@ struct DYMineScreen: View {
                 .id(collectSub)
                 .scrollContentBackground(.hidden)
             } else if let m = models[kind] {
-                DYMineList(model: m, showsPlayCount: kind.isWorks,
+                DYMineList(model: m, showsCollectShare: kind.isWorks,
                            removeTitle: kind == .later ? "移出稍后再看" : nil,
                            onRemove: kind == .later ? { a in Task { await removeLater(a, from: m) } } : nil,
                            onRefresh: { await pullRefresh(m) },
@@ -3184,7 +3198,7 @@ struct DYMineScreen: View {
 
 private struct DYMineList: View {
     @ObservedObject var model: DYPagedModel
-    var showsPlayCount = false
+    var showsCollectShare = false
     var removeTitle: String? = nil
     var onRemove: ((DYAweme) -> Void)? = nil
     var onRefresh: (() async -> Void)? = nil
@@ -3192,7 +3206,7 @@ private struct DYMineList: View {
     let onOpen: (Int) -> Void
     var body: some View {
         DYGrid(items: model.items, hasMore: model.hasMore, loading: model.loading, error: model.error,
-               onLoadMore: { Task { await model.loadMore() } }, onOpen: onOpen, showsPlayCount: showsPlayCount,
+               onLoadMore: { Task { await model.loadMore() } }, onOpen: onOpen, showsCollectShare: showsCollectShare,
                removeTitle: removeTitle, onRemove: onRemove, onRefresh: onRefresh, selection: selection)
     }
 }

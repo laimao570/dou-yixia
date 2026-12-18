@@ -2731,7 +2731,7 @@ struct DYMessagesScreen: View {
                     }
                     fanMainButton
                 }
-                // 第十四轮追加：长按圆钮整簇拖动（放大+震动），松手停住并记住位置；
+                // 第十四轮追加：短按圆钮整簇拖动（放大+震动），松手停住并记住位置；
                 // 轻点仍扇形展开。扇形为朝内侧的四分之一圆（180°~90°），
                 // 展开时主圆钮不挪位，最外一项也不顶出屏幕
                 .modifier(DYDraggableSearchButton(storageKey: DYFloatingSearch.messagesKey, diameter: 58,
@@ -2752,7 +2752,7 @@ struct DYMessagesScreen: View {
     }
 
     /// 默认态搜索圆钮：展开时变 ×（再点收起），搜索框打开时变 ×（点关搜索）。
-    /// 轻点/长按拖动由整簇的 DYDraggableSearchButton 接管，这里只画样子
+    /// 轻点/短按拖动由整簇的 DYDraggableSearchButton 接管，这里只画样子
     private var fanMainButton: some View {
             Image(systemName: showCategoryFan || showMessageSearch ? "xmark" : "magnifyingglass")
                 .font(.system(size: 21, weight: .semibold))

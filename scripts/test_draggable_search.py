@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""第十四轮追加：悬浮搜索圆钮长按拖动的静态回归。"""
+"""第十四轮追加：悬浮搜索圆钮短按拖动的静态回归。"""
 import pathlib
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 dock = (ROOT / 'DouDuo/DYNavigationDock.swift').read_text()
@@ -7,14 +7,15 @@ home = (ROOT / 'DouDuo/DDHomeLayouts.swift').read_text()
 msgs = (ROOT / 'DouDuo/DouyinMessages.swift').read_text()
 feed = (ROOT / 'DouDuo/DouyinFeedView.swift').read_text()
 
-# 共用修饰器：长按 0.35 进入拖动、放大+震动、松手持久化、钳制窗口内、轻点判定
+# 共用修饰器：短按位移过阈值进入拖动（第十八轮追加，不用长按）、放大+震动、松手持久化、钳制窗口内、轻点判定
 assert 'struct DYDraggableSearchButton: ViewModifier' in dock
-assert 'LongPressGesture(minimumDuration: 0.35)' in dock
+assert 'DragGesture(minimumDistance: 8, coordinateSpace: .global)' in dock
+assert 'LongPressGesture' not in dock
 assert 'scaleEffect(dragging ? 1.12 : 1' in dock
 assert 'UIImpactFeedbackGenerator(style: .medium)' in dock
 assert 'storedX = Double(final.width)' in dock and 'storedY = Double(final.height)' in dock
 assert 'windowSize.width - r' in dock and 'windowSize.height - r' in dock  # 钳制不出屏
-assert 'suppressTapUntil' in dock  # 长按松手不误触发轻点
+assert 'suppressTapUntil' in dock  # 拖动松手不误触发轻点
 assert 'coordinateSpace: .global' in dock  # 拖动全局坐标防反馈抖动
 
 # 三处位置分别记住

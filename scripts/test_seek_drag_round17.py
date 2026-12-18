@@ -28,9 +28,9 @@ checks = [
     # 搜索圆钮：baseCenter 不再被 offset 污染，落点本地判定
     ("圆钮原位不减offset", "frame.minX - appliedOffset.width" not in dock
      and "let base = CGPoint(x: frame.minX + buttonCenter.x" in dock),
-    ("圆钮落点本地判定", "touchLocal" in dock and "guard hitsButton(local) else { return }" in dock),
+    ("圆钮落点本地判定", "touchLocal" in dock and "guard hitsButton(local) else { dragRejected = true; return }" in dock),
     ("圆钮位置持久化不变", 'storageKey + "_x"' in dock and 'storageKey + "_y"' in dock),
-    ("圆钮轻点判定保留", "hitsButton(start.location)" in dock),
+    ("圆钮轻点判定保留", "SpatialTapGesture" in dock and "hitsButton(value.location)" in dock),
 ]
 failed = [n for n, ok in checks if not ok]
 for n, ok in checks:

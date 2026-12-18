@@ -35,7 +35,7 @@ extension DDAppearance {
     /// 以前用 SwiftUI 的 preferredColorScheme：从「暗色」改回「跟随系统」（传 nil）时，
     /// 已弹出的设置页会停在暗色，不跟系统实时变化；.unspecified 才会把外观真正交还给系统。
     @MainActor static func applyToWindows(_ raw: String) {
-        let style = (DDAppearance(rawValue: raw) ?? .dark).interfaceStyle
+        let style = (DDAppearance(rawValue: raw) ?? .system).interfaceStyle
         for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
             for window in scene.windows where window.overrideUserInterfaceStyle != style {
                 window.overrideUserInterfaceStyle = style

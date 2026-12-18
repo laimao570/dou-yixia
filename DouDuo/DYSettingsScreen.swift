@@ -12,7 +12,7 @@ struct DYSettingsScreen: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.appTheme) private var theme
     @Environment(\.colorScheme) private var scheme
-    @AppStorage(DDAppearance.key) private var appearance = DDAppearance.dark.rawValue
+    @AppStorage(DDAppearance.key) private var appearance = DDAppearance.system.rawValue
     @AppStorage(DDChromeMode.key) private var chromeMode = DDChromeMode.classic.rawValue
     @AppStorage(DDHomeLayout.key) private var homeLayout = DDHomeLayout.douyin.rawValue
     @AppStorage(DDHomeLayout.switchEnabledKey) private var layoutSwitchEnabled = true
@@ -44,9 +44,6 @@ struct DYSettingsScreen: View {
     @State private var cacheBytes: Int64?
     @State private var feedback = FCFeedbackStore.shared
     @ObservedObject private var notices = ODNoticeStore.shared
-    /// 打开动画期间只构建首屏分区（界面/清晰度/播放），下方分区等动画走完再建，
-    /// 避免一次性构建全部 Section + 多个 Picker/Menu 把弹出动画拖卡。
-    @State private var deferredReady = false
 
     private var accent: Color { theme.accent.color(for: scheme) }
     var body: some View {
@@ -187,7 +184,7 @@ struct DYSettingsScreen: View {
                     }
                 }
 
-                if deferredReady { deferredSections }
+                deferredSections // 第十八轮：全部分区立即出现（LazyVStack 本就懒建），不再延迟 650ms 让人以为设置丢了
               }
               .padding(.horizontal, 16)
               .padding(.top, 8)
@@ -208,12 +205,7 @@ struct DYSettingsScreen: View {
                 }
             }
             .task {
-                // 第十二轮：等弹出动画完全走完（约 0.5s）再建下方分区，插入不带动画；
-                // 之前 380ms 正撞动画收尾 + 布局，点设置时能感到一顿。
-                try? await Task.sleep(for: .milliseconds(650))
-                var tx = Transaction(); tx.disablesAnimations = true
-                withTransaction(tx) { deferredReady = true }
-                // 缓存统计再晚一点：它回来会触发整表重排，别和下方分区构建/用户首滑撞在一起
+                // 缓存统计晚一点：它回来会触发整表重排，别和用户首滑撞在一起
                 try? await Task.sleep(for: .milliseconds(900))
                 await loadCacheSize()
             }
