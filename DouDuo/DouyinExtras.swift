@@ -3200,7 +3200,7 @@ struct DYSelfProfileBackdrop: View {
                 // 概念模式信息页把右侧系统竖栏那一列也给了内容区：那时右侧安全区是有意占用的，不能再扣，
                 // 否则封面只铺到原来的位置，跟下面的内容错开一截
                 let width = max(0, geo.size.width - inset.leading - (trailingClaimed ? 0 : inset.trailing))
-                CachedAsyncImage(url: url, thumbnailMaxPixel: 480)  // 只作模糊铺底，480px 模糊后与原图无差，解码/GPU 省一大截 { image in
+                CachedAsyncImage(url: url, thumbnailMaxPixel: 480) { image in  // 只作模糊铺底，480px 模糊后与原图无差，解码/GPU 省一大截
                     image.resizable().scaledToFill()
                         .blur(radius: 24)
                         .scaleEffect(1.15)
