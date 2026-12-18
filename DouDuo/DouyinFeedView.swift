@@ -3206,8 +3206,9 @@ struct DouyinFeedScreen: View {
                 } label: {
                     Image(systemName: "chevron.backward")
                         .font(.system(size: 15, weight: .semibold)).foregroundStyle(.white)
-                        .frame(width: 38, height: 38)
-                        .background(Circle().fill(.black.opacity(0.45)))
+                        .frame(width: DDCapsule.hitSize, height: DDCapsule.hitSize)
+                        .contentShape(Circle())
+                        .ddMediaGlassCircle()
                 }
                 .buttonStyle(.plain)
                 .padding(.leading, 12)
