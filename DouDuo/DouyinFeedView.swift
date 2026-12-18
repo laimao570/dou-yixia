@@ -2037,10 +2037,17 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
         .onReceive(DYLikeSyncCenter.shared.$lastChange) { feed.applyExternalLikeChange($0) }
         // 首页布局（YouTube/B站）的底栏「订阅/动态/直播」等跳到沉浸页对应频道
         .onReceive(NotificationCenter.default.publisher(for: DDHomeLayout.channelNotification)) { note in
+            let itemID = note.userInfo?["itemID"] as? String
             switch note.userInfo?["channel"] as? String {
-            case "follow": selectTab(.follow)
+            case "follow":
+                selectTab(.follow)
+                if let itemID { followCurrentID = itemID }
             case "live": selectTab(.live)
-            default: selectTab(.recommend)
+            default:
+                selectTab(.recommend)
+                if let itemID, feed.items.contains(where: { $0.id == itemID }) {
+                    currentID = itemID; scrollID = itemID
+                }
             }
         }
     }
@@ -3184,19 +3191,26 @@ struct DouyinFeedScreen: View {
     @State private var immersiveOverride = false
     private var homeLayout: DDHomeLayout { DDHomeLayout(rawValue: homeLayoutRaw) ?? .youtube }
     var body: some View {
-        Group {
-            if homeLayout != .douyin && !immersiveOverride {
-                DDLayoutHomeView(bridge: shared.bridge, feed: shared.feed, layout: homeLayout) { channel in
+        ZStack {
+            // 卡片主页常驻底层：进沉浸播放页再返回，滚动位置不丢
+            if homeLayout != .douyin {
+                DDLayoutHomeView(bridge: shared.bridge, feed: shared.feed, layout: homeLayout) { channel, itemID in
+                    if let itemID { shared.feed.handoffCurrentID = itemID }
                     immersiveOverride = true
-                    // 等沉浸页挂上再发频道通知，免得通知发在它 onReceive 之前丢掉
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-                        DDHomeLayout.openChannel(channel)
+                        DDHomeLayout.openChannel(channel, itemID: itemID)
                     }
                 }
-            } else if #available(iOS 27.1, *), DDChromeMode.isClassic(chromeModeRaw) {
-                DYClassicFeedScreen(bridge: shared.bridge, feed: shared.feed)
-            } else {
-                DYUpstreamFeedScreen(bridge: shared.bridge, feed: shared.feed)
+                .opacity(immersiveOverride ? 0 : 1)
+                .allowsHitTesting(!immersiveOverride)
+                .accessibilityHidden(immersiveOverride)
+            }
+            if homeLayout == .douyin || immersiveOverride {
+                if #available(iOS 27.1, *), DDChromeMode.isClassic(chromeModeRaw) {
+                    DYClassicFeedScreen(bridge: shared.bridge, feed: shared.feed)
+                } else {
+                    DYUpstreamFeedScreen(bridge: shared.bridge, feed: shared.feed)
+                }
             }
         }
         .overlay(alignment: .topLeading) {
@@ -3212,7 +3226,7 @@ struct DouyinFeedScreen: View {
                 }
                 .buttonStyle(.plain)
                 .padding(.leading, 12)
-                .padding(.top, 54)
+                .padding(.top, 104) // 顶栏下方，不遮关注/推荐/直播与右上角个人主页头像
                 .accessibilityLabel("返回\(homeLayout.title)首页")
                 .accessibilityIdentifier("douyin.layout.backHome")
             }
@@ -3693,10 +3707,17 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
         // 首页布局（YouTube/B站）的底栏「订阅/动态/直播」等跳到沉浸页对应频道
         .onReceive(NotificationCenter.default.publisher(for: DDHomeLayout.channelNotification)) { note in
             mainTab = .home
+            let itemID = note.userInfo?["itemID"] as? String
             switch note.userInfo?["channel"] as? String {
-            case "follow": selectTab(.follow)
+            case "follow":
+                selectTab(.follow)
+                if let itemID { followCurrentID = itemID }
             case "live": selectTab(.live)
-            default: selectTab(.recommend)
+            default:
+                selectTab(.recommend)
+                if let itemID, feed.items.contains(where: { $0.id == itemID }) {
+                    currentID = itemID; scrollID = itemID
+                }
             }
         }
     }
