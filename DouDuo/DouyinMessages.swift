@@ -774,6 +774,13 @@ struct DYMessagesScreen: View {
     @State private var mineMounted = false
     let onWeb: (URL) -> Void
     var forwardedShare: DYForwardReceipt? = nil
+    /// 卡片布局框架传入：底部悬浮五项栏占高。>0 时分类功能区从列表顶部下移到
+    /// 五项栏上方悬浮（Telegram 式），顶部只留标题，搜索并入右侧圆钮；
+    /// =0（沉浸/经典等其它入口）保持原顶部横排，不动。
+    var bottomContentInset: CGFloat = 0
+    @State private var showMessageSearch = false
+    @FocusState private var messageSearchFocused: Bool
+    private var floatingCategories: Bool { bottomContentInset > 0 && !compactSidebar }
 
     @State private var navigation = DYMessageNavigation()
     @State private var visitedRoutes: Set<DYMsgRoute> = []
@@ -834,7 +841,6 @@ struct DYMessagesScreen: View {
     /// 群聊表头点开的群信息页（整页 sheet，行快照在点开时定格）；成员主页等它关掉后再开，不叠 sheet
     @State private var groupInfoRow: DYConversationRow?
     /// 退出群聊自动路径失败时的可见官方页兜底
-    @State private var showMessageSearch = false
     @State private var messageSearchText = ""
     @State private var pendingGroupProfile: (name: String, avatar: String?, sec: String?)?
     @State private var changingConversation: String?
@@ -2463,27 +2469,18 @@ struct DYMessagesScreen: View {
                 }
                 Text("消息").font(compactSidebar ? .headline : .title2.weight(.semibold))
                 Spacer(minLength: 0)
-                Button {
-                    withAnimation(.easeOut(duration: 0.18)) {
-                        showMessageSearch.toggle()
-                        if !showMessageSearch { messageSearchText = "" }
-                    }
-                } label: {
-                    Image(systemName: "magnifyingglass").font(.body.weight(.semibold))
-                        .frame(width: 36, height: 36).contentShape(Circle())
-                }
-                .buttonStyle(.plain).accessibilityLabel("搜索会话")
-                .accessibilityIdentifier("douyin.messages.search")
             }
             .padding(.horizontal, 16)
             .frame(height: theme.messages.headerHeight)
             .padding(.top, messageTopInset)
             .background(theme.messages.sidebarTint)
             .accessibilityIdentifier("douyin.messages.list.title")
-            if showMessageSearch {
-                HStack(spacing: 8) {
+            // Telegram 式常驻圆角搜索栏：不用先点图标展开。
+            // 悬浮功能区模式下搜索并入底部右侧圆钮，顶部不再重复放搜索栏。
+            if !floatingCategories {
+            HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("搜索会话", text: $messageSearchText)
+                    TextField("搜索", text: $messageSearchText)
                         .textFieldStyle(.plain).autocorrectionDisabled()
                     if !messageSearchText.isEmpty {
                         Button { messageSearchText = "" } label: {
@@ -2493,15 +2490,17 @@ struct DYMessagesScreen: View {
                 }
                 .padding(.horizontal, 12).padding(.vertical, 9)
                 .background(Color.primary.opacity(0.07), in: .capsule)
-                .padding(.horizontal, 16).padding(.bottom, 8)
-                .background(theme.messages.sidebarTint)
+                .accessibilityIdentifier("douyin.messages.search")
+                .padding(.horizontal, 16).padding(.bottom, 10)
+            .background(theme.messages.sidebarTint)
             }
             Divider()
             List {
                 Group {
                     friendStrip
-                    // 官方样式：互动/粉丝/系统/陌生人横排入口常驻列表顶部，不再放右侧竖栏
-                    categoryStrip
+                    // 互动/粉丝/系统/陌生人：悬浮模式下移到页面底部功能区，
+                    // 其它入口保持横排在列表顶部
+                    if !floatingCategories { categoryStrip }
                     conversationRows
                     if let error, recent.isEmpty {
                         VStack(spacing: 10) {
@@ -2516,6 +2515,8 @@ struct DYMessagesScreen: View {
                 .listRowBackground(Color.clear)
             }
             .listStyle(.plain)
+            // 悬浮功能区 + 五项栏盖在列表上，底部留白让最后一条能滚出来
+            .contentMargins(.bottom, floatingCategories ? bottomContentInset + 68 : 0, for: .scrollContent)
             .scrollEdgeEffectHidden(true, for: .all)
             .scrollContentBackground(.hidden)
             .scrollIndicators(.hidden)
@@ -2527,6 +2528,112 @@ struct DYMessagesScreen: View {
         }
         .background(theme.messages.sidebarTint)
         .foregroundStyle(Color.primary)
+        .overlay(alignment: .bottom) {
+            if floatingCategories {
+                floatingCategoryBar
+                    .padding(.horizontal, 14)
+                    .padding(.bottom, bottomContentInset - 6) // 五项栏顶 84 + 间距 10
+            }
+        }
+    }
+
+    /// Telegram 式底部悬浮功能区：互动/粉丝/系统/陌生人液态玻璃胶囊
+    /// （图标+文字、选中高亮、各自红点）+ 右侧独立圆形搜索按钮，
+    /// 悬浮在 App 五项栏上方，不重叠；点搜索圆钮展开会话搜索框。
+    private var floatingCategoryBar: some View {
+        VStack(spacing: 10) {
+            if showMessageSearch {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("搜索会话", text: $messageSearchText)
+                        .textFieldStyle(.plain).autocorrectionDisabled()
+                        .focused($messageSearchFocused)
+                    if !messageSearchText.isEmpty {
+                        Button { messageSearchText = "" } label: {
+                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                        }.buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 16).frame(height: 48)
+                .glassEffect(.regular, in: .capsule)
+                .accessibilityIdentifier("douyin.messages.search")
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            HStack(spacing: 10) {
+                HStack(spacing: 0) {
+                    floatingCategory(.interactive, title: "互动", icon: "heart.fill", tint: .pink,
+                                     badge: DYMessageCache.interactiveBadge(counts))
+                    floatingCategory(.fans, title: "粉丝", icon: "person.fill", tint: .blue,
+                                     badge: counts[DYNoticeGroup.fans.rawValue] ?? 0)
+                    floatingCategory(.system, title: "系统", icon: "bell.fill", tint: .gray,
+                                     badge: counts[DYNoticeGroup.system.rawValue] ?? 0)
+                    floatingCategory(.stranger, title: "陌生人", icon: "person.crop.circle.badge.questionmark",
+                                     tint: .orange, badge: strangerBadge)
+                }
+                .padding(.horizontal, 4)
+                .frame(height: 58)
+                .glassEffect(.regular.interactive(), in: .capsule)
+                Button {
+                    withAnimation(.easeOut(duration: 0.22)) {
+                        showMessageSearch.toggle()
+                        if !showMessageSearch { messageSearchText = "" }
+                    }
+                    if showMessageSearch { messageSearchFocused = true }
+                } label: {
+                    Image(systemName: showMessageSearch ? "xmark" : "magnifyingglass")
+                        .font(.system(size: 21, weight: .semibold))
+                        .foregroundStyle(Color.primary)
+                        .frame(width: 58, height: 58)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .circle)
+                .accessibilityLabel(showMessageSearch ? "关闭搜索" : "搜索会话")
+                .accessibilityIdentifier("douyin.messages.search.toggle")
+            }
+        }
+        .frame(maxWidth: 600)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("douyin.messages.floatingCategories")
+    }
+
+    private func floatingCategory(_ route: DYMsgRoute, title: String, icon: String,
+                                  tint: Color, badge: Int) -> some View {
+        let selected = navigation.category == route
+        return Button { selectCategory(route) } label: {
+            VStack(spacing: 2) {
+                Image(systemName: icon)
+                    .font(.system(size: 19, weight: .semibold))
+                    .foregroundStyle(selected ? tint : Color.primary.opacity(0.75))
+                    .overlay(alignment: .topTrailing) {
+                        if badge > 0 {
+                            Text(badge > 99 ? "99+" : String(badge))
+                                .font(.system(size: 9, weight: .bold).monospacedDigit())
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 4).frame(minWidth: 15, minHeight: 15)
+                                .background(Capsule().fill(theme.accent.color(for: scheme)))
+                                .fixedSize()
+                                .offset(x: 13, y: -6)
+                        }
+                    }
+                Text(title)
+                    .font(.caption2.weight(selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? Color.primary : Color.secondary)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 7)
+            .background {
+                if selected {
+                    Capsule().fill(Color.primary.opacity(0.12)).padding(.horizontal, 2)
+                }
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(route == .system ? "系统消息" : route.title)
+        .accessibilityValue(badge > 0 ? "\(badge) 条未读" : "")
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier("douyin.messages.\(route)")
     }
 
     @ViewBuilder
