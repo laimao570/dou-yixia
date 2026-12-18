@@ -1,6 +1,6 @@
 # 可调上下翻页速度
 
-基线：`2515c86dcf366325a351dae488deb6d3944f4aa4`，抖多 1.3.14。关联 issue #22。
+基线：`2515c86dcf366325a351dae488deb6d3944f4aa4`，dou一下 1.3.14。关联 issue #22。
 
 ## 改了什么
 
@@ -42,7 +42,7 @@
 
 ```sh
 python3 scripts/test_paging_speed.py
-xcodebuild -project DouDuo.xcodeproj -scheme DouDuo \
+xcodebuild -project DouDuo.xcodeproj -scheme dou一下 \
   -destination 'platform=iOS Simulator,id=<模拟器 UUID>' -jobs 2 \
   -only-testing:DouDuoUITests/DouDuoUITests/testPagingSpeedSettingAndVerticalNavigation \
   test CODE_SIGNING_ALLOWED=NO

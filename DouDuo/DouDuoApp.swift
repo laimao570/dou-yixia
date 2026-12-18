@@ -176,9 +176,9 @@ struct DouDuoApp: App {
         // 第十四轮追加：每次冷启动默认抖音模式，不记上次模式（本次运行内仍可切换）
         DDHomeLayout.resetForLaunch()
         DispatchQueue.main.async { DYDebugSeed.applyIfPresent() }
-        // 关于页「去关注」：在抖多自己的作者页里打开，不跳抖音官方 App
+        // 关于页「去关注」：在dou一下自己的作者页里打开，不跳抖音官方 App
         ODDouyinAccount.openInApp = { DYClipboardLinkWatcher.shared.openUser(sec: $0) }
-        // 通知里的抖音视频 / 主页链接也在抖多里打开
+        // 通知里的抖音视频 / 主页链接也在dou一下里打开
         ODNoticeStore.openInApp = { DYClipboardLinkWatcher.shared.openLink($0) }
         // 信息里的图片/封面都走网页：默认的 URLCache 又小又是内存为主，进聊天每次都要重新下载。
         // 放大到 128MB 磁盘（跨启动复用）：聊天图够用，再大只是堆着占空间。

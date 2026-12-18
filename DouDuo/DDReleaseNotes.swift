@@ -22,7 +22,7 @@ enum DDReleaseNotes {
         let session = URLSession(configuration: cfg)
         for url in sources(tag) {
             var req = URLRequest(url: url, timeoutInterval: 10)
-            req.setValue("DouDuo-iOS", forHTTPHeaderField: "User-Agent")
+            req.setValue("dou-yixia-iOS", forHTTPHeaderField: "User-Agent")
             guard let (d, r) = try? await session.data(for: req),
                   (r as? HTTPURLResponse)?.statusCode == 200,
                   let s = String(data: d, encoding: .utf8),
@@ -129,7 +129,7 @@ struct DDReleaseNotesSheet: View {
                 }
             }
         }
-        // 说明里的抖音链接（演示视频、主页）在抖多里直接打开，不跳官方抖音
+        // 说明里的抖音链接（演示视频、主页）在dou一下里直接打开，不跳官方抖音
         .environment(\.openURL, OpenURLAction { url in
             guard DYShareLink.target(for: url) != nil else { return .systemAction }
             dismiss()

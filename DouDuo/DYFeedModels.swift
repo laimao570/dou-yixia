@@ -1,4 +1,4 @@
-// 抖多数据模型：从 DouyinFeedView.swift 拆出（借鉴 Moumusic 拆文件），行为不变。
+// dou一下数据模型：从 DouyinFeedView.swift 拆出（借鉴 Moumusic 拆文件），行为不变。
 import Foundation
 
 // MARK: - 数据

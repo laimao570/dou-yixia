@@ -1,6 +1,6 @@
 import XCTest
 
-/// 抖多核心流程：推荐流加载 → 视频在走 → 上滑切下一条 → 左滑作者/右滑关注 → 点作者进主页 → 能返回原生页
+/// dou一下核心流程：推荐流加载 → 视频在走 → 上滑切下一条 → 左滑作者/右滑关注 → 点作者进主页 → 能返回原生页
 final class DouDuoUITests: XCTestCase {
     func testShortVideoAutoPiPSettingPersists() throws {
         continueAfterFailure = false
@@ -4798,7 +4798,7 @@ final class DouDuoUITests: XCTestCase {
     }
 
 
-    /// 只读采样手机上已安装的正式抖音 UI；默认跳过，不能用抖多页面冒充原版。
+    /// 只读采样手机上已安装的正式抖音 UI；默认跳过，不能用dou一下页面冒充原版。
     func testOriginalLiveReference() throws {
         guard ProcessInfo.processInfo.environment["DOUDUO_ORIGINAL_REF"] == "1" else {
             throw XCTSkip("仅在连接已安装正式抖音的真机时手动启用")

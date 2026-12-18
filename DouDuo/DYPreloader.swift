@@ -1,4 +1,4 @@
-// 抖多预热池：从 DouyinFeedView.swift 拆出（借鉴 Moumusic 拆文件/状态隔离），行为不变。
+// dou一下预热池：从 DouyinFeedView.swift 拆出（借鉴 Moumusic 拆文件/状态隔离），行为不变。
 import AVFoundation
 import Foundation
 

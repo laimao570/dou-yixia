@@ -45,7 +45,7 @@ enum DDUpdateChecker {
         let session = URLSession(configuration: cfg)
         // 1. 本仓库软件源：apps[0].version 就是最新版
         var src = URLRequest(url: sourceURL, timeoutInterval: 12)
-        src.setValue("DouDuo-iOS", forHTTPHeaderField: "User-Agent")
+        src.setValue("dou-yixia-iOS", forHTTPHeaderField: "User-Agent")
         src.cachePolicy = .reloadIgnoringLocalCacheData
         if let (data, resp) = try? await session.data(for: src),
            (resp as? HTTPURLResponse)?.statusCode == 200,
@@ -56,7 +56,7 @@ enum DDUpdateChecker {
         for page in ["https://github.com/\(repo)/releases/latest"] {
             guard let url = URL(string: page) else { continue }
             var req = URLRequest(url: url, timeoutInterval: 12)
-            req.setValue("DouDuo-iOS", forHTTPHeaderField: "User-Agent")
+            req.setValue("dou-yixia-iOS", forHTTPHeaderField: "User-Agent")
             guard let (_, resp) = try? await session.data(for: req),
                   let http = resp as? HTTPURLResponse, http.statusCode == 200,
                   let final = http.url,

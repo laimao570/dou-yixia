@@ -1,4 +1,4 @@
-// 统一通知（抖多 / 果多 / 一键签 / 音多共用一份 dl.oneduo.app/oneduo/notices.json，发布用 oneduo-release/notice.py）。
+// 统一通知（dou一下 / 果多 / 一键签 / 音多共用一份 dl.oneduo.app/oneduo/notices.json，发布用 oneduo-release/notice.py）。
 // 规则跟音多一致：新通知（popup 不为 false、没弹过、没读过）打开 App 时弹一次；设置 →「通知」看历史，未读有红点。
 // 只在屏幕上没有别的弹窗 / 全屏页时才弹（不打断更新提示、播放），这次没弹成下次打开再弹。
 import SwiftUI
@@ -32,7 +32,7 @@ final class ODNoticeStore: ObservableObject {
     /// 本 App 在通知里的名字
     static let app = "douduo"
     static let url = URL(string: "https://dl.oneduo.app/oneduo/notices.json")!
-    /// App 自己能打开的链接（抖多：抖音视频 / 主页在抖多里开），返回 false 再交给系统
+    /// App 自己能打开的链接（dou一下：抖音视频 / 主页在dou一下里开），返回 false 再交给系统
     static var openInApp: ((URL) -> Bool)?
 
     @Published private(set) var items: [ODNotice] = []

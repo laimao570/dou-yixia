@@ -38,7 +38,7 @@ final class DYClipboardLinkWatcher: ObservableObject {
     /// App 内直接打开某人主页（关于页「去关注」用）
     func openUser(sec: String) { pendingUserSec = sec }
 
-    /// App 内点到的抖音链接（更新说明里的视频 / 主页）：认得出就在抖多里打开，返回 true
+    /// App 内点到的抖音链接（更新说明里的视频 / 主页）：认得出就在dou一下里打开，返回 true
     func openLink(_ url: URL) -> Bool {
         guard let target = DYShareLink.target(for: url) else { return false }
         switch target {

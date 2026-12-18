@@ -1,6 +1,6 @@
-# DouDuo 改动说明（Kai 版）
+# dou一下 改动说明（Kai 版）
 
-改动见下文。本版为 **1.1.2**（第十五轮，版本号顺次 1.0.0→…→1.0.9→1.1.0→1.1.1→1.1.2）。命名标准：Release 标题「dou一下 版本号」不带改版次数，包名 `DouDuo-版本号-unsigned.ipa` 不带 build 号。
+改动见下文。本版为 **1.1.2**（第十五轮，版本号顺次 1.0.0→…→1.0.9→1.1.0→1.1.1→1.1.2）。命名标准：Release 标题「dou一下 版本号」不带改版次数，包名 `dou-yixia-版本号-unsigned.ipa` 不带 build 号。
 
 ## 第十五轮
 
@@ -206,7 +206,7 @@ Kai 反馈：①画面下面有一条灰褐色横条带进度滑杆，问是不�
 评论功能（发评论/点赞/回复/图片/表情）全部保留。未做：行 Equatable 化、解码挪后台、停留预取（风险中高，无真机验证，记录待办）。
 
 ### ③ 新图标
-原创绘制（代码绘图，非抖音官方素材、非原 DouDuo 图标）：深色底 + 白色音符 + 青/红错位描边。1024×1024 PNG 已替换 `DouDuo/Assets.xcassets/AppIcon.appiconset/icon-1024.png`（Contents.json 不变，XcodeGen 工程 ASSETCATALOG_COMPILER_APPICON_NAME=AppIcon 直接引用）。预览图 `douduo-新图标.png`。二进制文件，推送需走浏览器 Upload files。
+原创绘制（代码绘图，非抖音官方素材、非原 dou一下 图标）：深色底 + 白色音符 + 青/红错位描边。1024×1024 PNG 已替换 `DouDuo/Assets.xcassets/AppIcon.appiconset/icon-1024.png`（Contents.json 不变，XcodeGen 工程 ASSETCATALOG_COMPILER_APPICON_NAME=AppIcon 直接引用）。预览图 `douyixia-新图标.png`。二进制文件，推送需走浏览器 Upload files。
 
 ### 风险
 本地无 Swift 工具链，未编译验证。设置下方分区延迟 380ms 构建，快速下滑可能短暂看到下方空白；评论背景改实色是视觉变化；弹幕在评论打开期间暂停，关闭后重排位置可能跳变。需真机确认。
@@ -258,7 +258,7 @@ Kai 反馈：①底部渐变问题依然存在；②点击群聊头像闪退；�
 - `scripts/` 全量 129 个测试：**67 通过 / 62 环境失败**，与改动前基线逐个对比，无新增失败、无翻转。
 - 改动文件逐个括号平衡核对；新文件通读做类型人工检查。
 - 本地无 Swift/Xcode 工具链，**未编译、未真机运行**：五种布局的实际渲染、点卡片播放、底栏跳转、群头像点击、底部色带消失都需编译后真机确认。
-- 预览图：`~/workspace/your_files/douduo-五种布局预览.png`（五张拼图）+ 每种单独一张 `douduo-布局-<名字>.png`，按实现的结构/配色/tab/卡片排列绘制，封面为渐变色块示意。
+- 预览图：`~/workspace/your_files/douyixia-五种布局预览.png`（五张拼图）+ 每种单独一张 `douyixia-布局-<名字>.png`，按实现的结构/配色/tab/卡片排列绘制，封面为渐变色块示意。
 
 ## 第五轮修正（1.0.2）
 
@@ -278,7 +278,7 @@ Kai 纠正第四轮：五种布局融入抖音，主体还是抖音，只换主�
 ### 自查
 - scripts 全量 129 个：67 通过 / 62 环境失败，与基线一致，无新增失败。
 - 本地无 Swift 工具链，未编译未真机：排列渲染、关注/直播频道、群信息成员数据需编译后真机确认。
-- 预览：~/workspace/your_files/douduo-五种布局预览2.png、douduo-群信息页预览.png。
+- 预览：~/workspace/your_files/douyixia-五种布局预览2.png、douyixia-群信息页预览.png。
 
 ### ③ 三点菜单/进设置卡顿 + 抖音布局下滑卡顿 + 新图标（Kai 1.0.1 实测追加）
 
