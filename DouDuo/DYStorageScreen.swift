@@ -104,7 +104,7 @@ struct DYStorageScreen: View {
                     let share = Double(usage.total) / Double(capacity)
                     Text("占手机总容量的 \(percent(share))")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DDPalette.textSecondary)
                         .accessibilityIdentifier("storage.device-share")
                     ProgressView(value: min(share, 1))
                         .tint(.accentColor)
@@ -113,13 +113,13 @@ struct DYStorageScreen: View {
                 } else {
                     Text("暂时无法读取手机总容量")
                         .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DDPalette.textSecondary)
                 }
             }
             if usage.isPartial {
                 Text("部分目录无法读取，当前仅显示已统计的占用。")
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DDPalette.textSecondary)
                     .accessibilityIdentifier("storage.partial")
             }
         }
@@ -146,7 +146,7 @@ struct DYStorageScreen: View {
                     Text(title)
                     Text(percent(ratio))
                         .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DDPalette.textSecondary)
                 }
             }
         }
@@ -163,7 +163,7 @@ struct DYStorageScreen: View {
                         .accessibilityHidden(true)
                 }
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DDPalette.textSecondary)
                 .accessibilityIdentifier("storage.result")
                 .transition(.opacity)
             }
@@ -174,7 +174,7 @@ struct DYStorageScreen: View {
                     .frame(maxWidth: .infinity, minHeight: 24)
             }
             .buttonStyle(.glassProminent)
-            .tint(Color(red: 1, green: 59.0 / 255, blue: 48.0 / 255))
+            .tint(DDPalette.accent)
             .buttonBorderShape(.capsule)
             .controlSize(.large)
             .disabled(scanning || clearing)

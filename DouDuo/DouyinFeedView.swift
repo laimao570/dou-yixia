@@ -2214,7 +2214,7 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
                 recommendArea
             }
             if let t = feed.toast {
-                Text(t).font(.footnote.weight(.medium)).foregroundStyle(.white)
+                Text(t).font(.footnote.weight(.medium)).foregroundStyle(DDPalette.onMedia)
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .background(Capsule().fill(.black.opacity(0.62)))
                     .frame(maxHeight: .infinity, alignment: .center)
@@ -2725,7 +2725,7 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
                 VStack(spacing: WuWeiDesign.Spacing.md) {
                     if let e = feed.error {
                         Text(e).font(.footnote).multilineTextAlignment(.center)
-                            .foregroundStyle(Color.secondary)
+                            .foregroundStyle(DDPalette.textSecondary)
                         HStack {
                             Button("重试") { Task { await retryEmptyRecommendations() } }
                                 .buttonStyle(.borderedProminent)
@@ -2734,7 +2734,7 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
                         }
                         DYHashtagFilterButton(tags: []).buttonStyle(.bordered)
                     } else {
-                        ProgressView().tint(.primary)
+                        ProgressView().tint(DDPalette.textPrimary)
                     }
                 }
                 .padding()
@@ -3153,6 +3153,7 @@ struct DDImmersiveExitModifier: ViewModifier {
 }
 
 struct DouyinFeedScreen: View {
+    @Environment(\.colorScheme) private var scheme
     @AppStorage(DDChromeMode.key) private var chromeModeRaw = DDChromeMode.classic.rawValue
     /// 首页界面排列（设置 → 界面模式）：第十六轮起抖音=一级推荐主页（每日推荐+分类行），
     /// 点封面才进沉浸页；每次冷启动默认抖音
@@ -3209,15 +3210,23 @@ struct DouyinFeedScreen: View {
 
     var body: some View {
         ZStack {
+            // 第十七轮追加：根底色与主页同口径跟随系统，浅色退出不闪深蓝
+            (homeLayout == .douyin
+                ? (DDPalette.background)
+                : DDPalette.elevated)
+                .ignoresSafeArea()
             // 一级主页常驻底层（抖音每日推荐/哔哩哔哩/YouTube）：进沉浸播放页再返回，滚动位置不丢
             if true {
-                // 沉浸页盖着时冻结主页 body：feed 更新不再触发整表卡片重算，退出那帧也不整表重绘
-                DDFrozenWhenCovered(covered: immersiveOverride && !immersiveExiting) {
+                // 第十七轮：冻结真正生效（.equatable 以前漏加，冻结是假的）；
+                // 退出动画全程保持冻结，动画结束才解冻重算一次，不和滑出抢帧；
+                // 主页保持不透明常驻底层（沉浸页盖住看不见），图层不被回收，
+                // 退出时直接揭开现成画面，不白屏闪、不重绘整表
+                DDFrozenWhenCovered(covered: immersiveOverride) {
                     DDLayoutHomeView(bridge: shared.bridge, feed: shared.feed, layout: homeLayout) { channel, itemID in
                         enterImmersive(channel: channel, itemID: itemID)
                     }
                 }
-                .opacity(immersiveOverride && !immersiveExiting ? 0 : 1)
+                .equatable()
                 .allowsHitTesting(!immersiveOverride)
                 .accessibilityHidden(immersiveOverride)
             }
@@ -3235,6 +3244,7 @@ struct DouyinFeedScreen: View {
                     }
                     .modifier(DDImmersiveExitModifier(exiting: immersiveExiting || immersiveEntering))
                 }
+                .equatable()
                 .opacity(immersiveVisible ? 1 : 0)
                 .allowsHitTesting(immersiveVisible && !immersiveExiting)
                 .accessibilityHidden(!immersiveVisible)
@@ -4144,7 +4154,7 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
                 if width > 1 { channelWidth = width }
             }
             if let t = feed.toast {
-                Text(t).font(.footnote.weight(.medium)).foregroundStyle(.white)
+                Text(t).font(.footnote.weight(.medium)).foregroundStyle(DDPalette.onMedia)
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .background(Capsule().fill(.black.opacity(0.62)))
                     .frame(maxHeight: .infinity, alignment: .center)
@@ -4171,7 +4181,7 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
                     .frame(maxWidth: 440)
                     .frame(maxWidth: .infinity)
                 .buttonStyle(.plain)
-                .foregroundStyle(.white)
+                .foregroundStyle(DDPalette.onMedia)
                 .padding(.horizontal, 8 + (sidePanelOpen && !compactDuoHeader ? 0 : max(headerInsets.leading, headerInsets.trailing,
                     hingeClosed && !showComments ? DYDuoMetrics.trailingOcclusionInset(header,
                         pane: CGRect(x: 0, y: 0, width: header.size.width, height: 96)) : 0)))
@@ -4277,7 +4287,7 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
                 VStack(spacing: WuWeiDesign.Spacing.md) {
                     if let e = feed.error {
                         Text(e).font(.footnote).multilineTextAlignment(.center)
-                            .foregroundStyle(Color.secondary)
+                            .foregroundStyle(DDPalette.textSecondary)
                         HStack {
                             Button("重试") { Task { await retryEmptyRecommendations() } }
                                 .buttonStyle(.borderedProminent)
@@ -4286,7 +4296,7 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
                         }
                         DYHashtagFilterButton(tags: []).buttonStyle(.bordered)
                     } else {
-                        ProgressView().tint(.primary)
+                        ProgressView().tint(DDPalette.textPrimary)
                     }
                 }
                 .padding()
@@ -5514,7 +5524,7 @@ struct DYClassicVideoPage: View {
                         .frame(width: d * 36 / 34, height: d * 36 / 34)
                 } else {
                     Image(systemName: "person.crop.circle.fill").resizable().scaledToFit()
-                        .foregroundStyle(.white.opacity(0.8))
+                        .foregroundStyle(DDPalette.onMedia.opacity(0.8))
                 }
             }
             .frame(width: d, height: d)
@@ -5893,7 +5903,7 @@ struct DYCommentPanel: View {
         .accessibilityIdentifier("douyin.comments.panel")
         .padding(.trailing, fillsPane ? trailingInset : 0)
         .background {
-            if fillsPane { Color.ddBackground } else { Color(uiColor: .secondarySystemBackground) } // 原 GlassBackground 与外壳 dyPanelGlass 双层模糊压在播放中的视频上，打开/滚动每帧重算
+            if fillsPane { Color.ddBackground } else { DDPalette.card } // 原 GlassBackground 与外壳 dyPanelGlass 双层模糊压在播放中的视频上，打开/滚动每帧重算
         }
         .modifier(DYRailReservedNudge(disabled: fillsPane))
         .onDisappear { saveCommentPosition() }
@@ -5903,7 +5913,7 @@ struct DYCommentPanel: View {
     private var classicBody: some View {
         panelContent
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(fillsPane ? Color(uiColor: .secondarySystemBackground) : .clear)
+            .background(fillsPane ? DDPalette.card : .clear)
             .clipped()
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("douyin.comments.panel")
@@ -6077,7 +6087,7 @@ struct DYCommentPanel: View {
                         .clipShape(RoundedRectangle(cornerRadius: 8))
                     Button { clearCommentImage() } label: {
                         Image(systemName: "xmark.circle.fill").font(.body)
-                            .symbolRenderingMode(.palette).foregroundStyle(.white, .black.opacity(0.6))
+                            .symbolRenderingMode(.palette).foregroundStyle(DDPalette.onMedia, .black.opacity(0.6))
                     }
                     .buttonStyle(.plain)
                     .offset(x: 6, y: -6)
@@ -6578,7 +6588,7 @@ struct DYCommentPanel: View {
                     authorLink(c) { Text(c.name).font(.caption.weight(.semibold)).lineLimit(1) }
                     if isVideoAuthor(c) {
                         Text("作者").font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(DDPalette.onMedia)
                             .padding(.horizontal, 5).padding(.vertical, 1)
                             .background(Capsule().fill(theme.status.danger.color(for: scheme)))
                             .accessibilityIdentifier("douyin.comment.authorBadge")
@@ -6837,7 +6847,7 @@ struct DYCommentMedia: View {
                     thumb(img, maxSide: pics.count == 1 ? 160 : 96)
                         .overlay(alignment: .bottomTrailing) {
                             if i == 2, pics.count > 3 {
-                                Text("+\(pics.count - 3)").font(.caption.weight(.bold)).foregroundStyle(.white)
+                                Text("+\(pics.count - 3)").font(.caption.weight(.bold)).foregroundStyle(DDPalette.onMedia)
                                     .padding(4).background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 4))
                                     .padding(4)
                             }
@@ -6878,7 +6888,7 @@ struct DYCommentImageViewer: View {
             TabView(selection: $page) {
                 ForEach(Array(target.images.enumerated()), id: \.offset) { i, img in
                     CachedAsyncImage(url: URL(string: img.full)) { v in v.resizable().scaledToFit() }
-                        placeholder: { ProgressView().tint(.white) }
+                        placeholder: { ProgressView().tint(DDPalette.onMedia) }
                         .tag(i)
                 }
             }
@@ -6886,7 +6896,7 @@ struct DYCommentImageViewer: View {
             .ignoresSafeArea()
             .onTapGesture { dismiss() }
             Button { dismiss() } label: {
-                Image(systemName: "xmark").font(.headline.weight(.semibold)).foregroundStyle(.white)
+                Image(systemName: "xmark").font(.headline.weight(.semibold)).foregroundStyle(DDPalette.onMedia)
                     .frame(width: 44, height: 44).background(Circle().fill(.black.opacity(0.4)))
             }
             .padding(16)

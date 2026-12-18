@@ -446,8 +446,8 @@ struct FCAttachmentSection: View {
             } else if let p = v.progress {
                 Color.black.opacity(0.45)
                 VStack(spacing: 4) {
-                    ProgressView(value: p).progressViewStyle(.circular).tint(.white)
-                    Text("\(Int(p * 100))%").font(.caption2.monospacedDigit().weight(.semibold)).foregroundStyle(.white)
+                    ProgressView(value: p).progressViewStyle(.circular).tint(DDPalette.onMedia)
+                    Text("\(Int(p * 100))%").font(.caption2.monospacedDigit().weight(.semibold)).foregroundStyle(DDPalette.onMedia)
                 }
             } else {
                 VStack {
@@ -457,7 +457,7 @@ struct FCAttachmentSection: View {
                         Text(fcDuration(v.duration)).font(.caption2.monospacedDigit())
                         Spacer(minLength: 0)
                     }
-                    .foregroundStyle(.white)
+                    .foregroundStyle(DDPalette.onMedia)
                     .padding(.horizontal, 6).padding(.vertical, 4)
                     .background(LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom))
                 }
@@ -499,7 +499,7 @@ struct FCAttachmentSection: View {
         Button(action: action) {
             Image(systemName: "xmark.circle.fill")
                 .symbolRenderingMode(.palette)
-                .foregroundStyle(.white, .black.opacity(0.6))
+                .foregroundStyle(DDPalette.onMedia, .black.opacity(0.6))
                 .font(.system(size: 20))
         }
         .buttonStyle(.plain)
@@ -729,7 +729,7 @@ struct FCLogRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: "doc.text.magnifyingglass")
-                .font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
+                .font(.system(size: 14, weight: .semibold)).foregroundStyle(DDPalette.onMedia)
                 .frame(width: 29, height: 29)
                 .background(Color.indigo.gradient, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {

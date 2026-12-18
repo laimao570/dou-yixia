@@ -383,6 +383,8 @@ struct DYDraggableSearchButton: ViewModifier {
     @State private var safeTop: CGFloat = 0
     @State private var suppressTapUntil = Date.distantPast
     @State private var touchStart: (date: Date, location: CGPoint)?
+    /// 本次触摸在整簇本地坐标里的落点（长按拖动判定用，不依赖全局位置推算）
+    @State private var touchLocal: CGPoint?
 
     init(storageKey: String, diameter: CGFloat, anchor: Anchor = .center,
          onTap: @escaping () -> Void, onDragStart: @escaping () -> Void = {}) {
@@ -431,9 +433,11 @@ struct DYDraggableSearchButton: ViewModifier {
             .animation(.spring(response: 0.3, dampingFraction: 0.8), value: dragging)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
                 if frame.size != contentSize { contentSize = frame.size }
-                // frame 含 offset：减回去、再换到圆钮中心，就是布局原位（默认位置），拖动中也稳定
-                let base = CGPoint(x: frame.minX - appliedOffset.width + buttonCenter.x,
-                                   y: frame.minY - appliedOffset.height + buttonCenter.y)
+                // frame 是布局坐标（不含 .offset 渲染位移）：圆钮布局原位 = frame 原点 + 簇内中心。
+                // 以前误减 appliedOffset，拖过一次后 baseCenter 被偏移量污染：钳制把圆钮拽回
+                // 屏幕中间、长按落点判定拿旧位置比对永远不命中 → 停在中间再也拖不动（消息页实测）。
+                let base = CGPoint(x: frame.minX + buttonCenter.x,
+                                   y: frame.minY + buttonCenter.y)
                 if baseCenter == nil || abs(base.x - baseCenter!.x) > 1 || abs(base.y - baseCenter!.y) > 1 {
                     baseCenter = base
                 }
@@ -450,9 +454,10 @@ struct DYDraggableSearchButton: ViewModifier {
                 DragGesture(minimumDistance: 0, coordinateSpace: .local)
                     .onChanged { value in
                         if touchStart == nil { touchStart = (Date(), value.startLocation) }
+                        if touchLocal == nil { touchLocal = value.startLocation }
                     }
                     .onEnded { value in
-                        defer { touchStart = nil }
+                        defer { touchStart = nil; touchLocal = nil }
                         guard let start = touchStart, !dragging, Date() > suppressTapUntil,
                               Date().timeIntervalSince(start.date) < 0.4,
                               hypot(value.translation.width, value.translation.height) < 10,
@@ -465,11 +470,17 @@ struct DYDraggableSearchButton: ViewModifier {
                     .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
                     .onChanged { value in
                         guard case .second(true, let drag?) = value else { return }
-                        if !dragging, let baseCenter {
-                            let c = CGPoint(x: baseCenter.x + appliedOffset.width,
-                                            y: baseCenter.y + appliedOffset.height)
-                            guard hypot(drag.startLocation.x - c.x, drag.startLocation.y - c.y) <= diameter / 2 + 8
-                            else { return }
+                        if !dragging {
+                            // 落点判定优先用本地坐标（整簇内圆钮位置是确定的）；
+                            // 全局中心推算只作兜底，避免位置推算偏差把拖动整段拦死
+                            if let local = touchLocal {
+                                guard hitsButton(local) else { return }
+                            } else if let baseCenter {
+                                let c = CGPoint(x: baseCenter.x + appliedOffset.width,
+                                                y: baseCenter.y + appliedOffset.height)
+                                guard hypot(drag.startLocation.x - c.x, drag.startLocation.y - c.y) <= diameter / 2 + 8
+                                else { return }
+                            }
                         }
                         if !dragging {
                             dragging = true
@@ -528,7 +539,7 @@ struct DYClassicBottomBar<More: View>: View {
                         .frame(width: 62, height: 62).contentShape(Circle())
                 }
                 .buttonStyle(.plain)
-                .glassEffect(.regular.interactive(), in: .circle)
+                .glassEffect(.regular.tint(DDPalette.glassTint).interactive(), in: .circle)
                 .modifier(DYHiddenWhilePlaying(enabled: true))
                 .accessibilityLabel("退出沉浸")
                 .accessibilityIdentifier("douyin.immersive")
@@ -559,7 +570,7 @@ struct DYClassicBottomBar<More: View>: View {
                     }
                     .padding(.horizontal, 4)
                     .frame(height: 62)
-                    .glassEffect(.regular.interactive(), in: .capsule)
+                    .glassEffect(.regular.tint(DDPalette.glassTint).interactive(), in: .capsule)
                     .modifier(DYBottomBarCapsuleReveal(shown: barShown))
                     .contextMenu { more().onAppear { DYBottomBarReveal.shared.poke() } }
                     .accessibilityIdentifier("douyin.more")
@@ -569,7 +580,7 @@ struct DYClassicBottomBar<More: View>: View {
                             .font(.system(size: 22, weight: .semibold))
                             .foregroundStyle(ink)
                             .frame(width: 62, height: 62).contentShape(Circle())
-                            .glassEffect(.regular.interactive(), in: .circle)
+                            .glassEffect(.regular.tint(DDPalette.glassTint).interactive(), in: .circle)
                             .modifier(DYDraggableSearchButton(storageKey: DYFloatingSearch.homeKey,
                                                               diameter: 62, onTap: {
                                 DYBottomBarReveal.shared.hide(); onSearch()
@@ -604,7 +615,7 @@ struct DYClassicBottomBar<More: View>: View {
                         if badge > 0 {
                             Text(badge > 99 ? "99+" : "\(badge)")
                                 .font(.system(size: 10, weight: .bold).monospacedDigit())
-                                .foregroundStyle(.white)
+                                .foregroundStyle(DDPalette.onMedia)
                                 .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
                                 .background(Capsule().fill(theme.status.danger.color(for: scheme)))
                                 .offset(x: 12, y: -6)
@@ -689,7 +700,7 @@ struct DYNativeVideoActions: View {
         Button(action: { if actions?.boost?.blocksTap != true { onToggleClean() } }) {
             Image(systemName: isClean ? "eye" : "eye.slash")
                 .font(.title3)
-                .foregroundStyle(.white)
+                .foregroundStyle(DDPalette.onMedia)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -701,7 +712,7 @@ struct DYNativeVideoActions: View {
     private func backButton(_ onBack: @escaping () -> Void) -> some View {
         Button("返回", systemImage: "chevron.backward", action: { if actions?.boost?.blocksTap != true { onBack() } })
             .labelStyle(.iconOnly)
-            .foregroundStyle(.white)
+            .foregroundStyle(DDPalette.onMedia)
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
             .accessibilityIdentifier(backIdentifier)
@@ -761,7 +772,6 @@ struct DYNativeVideoActions: View {
                     }
                     .padding(.vertical, 5)
                     .background { Capsule().fill(Color.black.opacity(0.45)); Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.5) } // 实色底：玻璃下滑每帧重采样视频拖帧率
-                    .environment(\.colorScheme, .dark)
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("douyin.video.actions")
                     .padding(.bottom, standaloneBottomClearance)
@@ -874,7 +884,7 @@ struct DYAuthorFollowMark: View {
         ZStack {
             Circle().fill(followed ? theme.status.success.color(for: scheme) : theme.status.danger.color(for: scheme))
             if !busy { Image(systemName: followed ? "checkmark" : "plus")
-                .font(.system(size: symbolSize, weight: .heavy)).foregroundStyle(.white) }
+                .font(.system(size: symbolSize, weight: .heavy)).foregroundStyle(DDPalette.onMedia) }
         }
         .frame(width: diameter, height: diameter)
         .overlay(Circle().stroke(.black.opacity(0.35), lineWidth: 0.5))
@@ -882,7 +892,7 @@ struct DYAuthorFollowMark: View {
         // foreground treatment. The red fill must remain opaque over video.
         .drawingGroup()
         .overlay {
-            if busy { ProgressView().controlSize(.mini).tint(.white) }
+            if busy { ProgressView().controlSize(.mini).tint(DDPalette.onMedia) }
         }
     }
 }

@@ -969,7 +969,7 @@ struct DYMessagesScreen: View {
                     .background {
                         GeometryReader { _ in
                             if sidebarVisible {
-                                Rectangle().fill(.regularMaterial).overlay(theme.messages.sidebarTint)
+                                Rectangle().fill(DDPalette.glassTint).overlay(theme.messages.sidebarTint)
                                     .frame(width: sidebarWidth)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .ignoresSafeArea(.all, edges: [.top, .bottom])
@@ -1419,7 +1419,7 @@ struct DYMessagesScreen: View {
                         Button { backFromMessage() } label: {
                             Image(systemName: "chevron.backward")
                                 .font(.title2.weight(.medium))
-                                .foregroundStyle(Color.primary)
+                                .foregroundStyle(DDPalette.textPrimary)
                                 .frame(width: DYConceptMetrics.width, height: DYConceptMetrics.width)
                                 .contentShape(Circle())
                         }
@@ -1490,7 +1490,7 @@ struct DYMessagesScreen: View {
                     if badge > 0 {
                         Text(badge > 99 ? "99+" : String(badge))
                             .font(.system(size: 9, weight: .bold)).monospacedDigit()
-                            .foregroundStyle(.white)
+                            .foregroundStyle(DDPalette.onMedia)
                             .padding(.horizontal, 4).padding(.vertical, 1.5)
                             .background(theme.status.danger.color(for: scheme), in: .capsule)
                             .offset(x: -2, y: -2)
@@ -1514,7 +1514,7 @@ struct DYMessagesScreen: View {
                 } label: {
                     Image(systemName: "chevron.backward")
                         .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(Color.primary)
+                        .foregroundStyle(DDPalette.textPrimary)
                         .frame(width: 50, height: 50)
                         .contentShape(Circle())
                 }
@@ -1635,7 +1635,7 @@ struct DYMessagesScreen: View {
                         if badge > 0 {
                             Text(badge > 99 ? "99+" : String(badge))
                                 .font(.system(size: 9, weight: .bold)).monospacedDigit()
-                                .foregroundStyle(.white)
+                                .foregroundStyle(DDPalette.onMedia)
                                 .padding(.horizontal, 4).padding(.vertical, 1.5)
                                 .background(theme.status.danger.color(for: scheme), in: .capsule)
                                 .offset(x: 8, y: -3)
@@ -1705,7 +1705,7 @@ struct DYMessagesScreen: View {
     private var conversationRows: some View {
         Group {
             if conversations.isEmpty {
-                Text(chatStatus).font(.footnote).foregroundStyle(.secondary).padding(20)
+                Text(chatStatus).font(.footnote).foregroundStyle(DDPalette.textSecondary).padding(20)
             }
             ForEach(friendConversations.filter {
                 messageSearchText.isEmpty || $0.name.localizedCaseInsensitiveContains(messageSearchText)
@@ -1747,7 +1747,7 @@ struct DYMessagesScreen: View {
                     if loadingMoreConversations {
                         HStack(spacing: 8) { ProgressView(); Text("正在加载更早的会话…") }
                     } else if conversationsExhausted {
-                        Text("没有更多会话了").foregroundStyle(.secondary)
+                        Text("没有更多会话了").foregroundStyle(DDPalette.textSecondary)
                     } else {
                         Button("加载更多会话") { Task { await loadMoreConversations(minNewFriends: 10) } }
                     }
@@ -1906,7 +1906,7 @@ struct DYMessagesScreen: View {
         Button("更多", systemImage: "ellipsis") { showChatOptions = true }
             .labelStyle(.iconOnly)
             .fixedSize()
-            .tint(.primary)
+            .tint(DDPalette.textPrimary)
             .accessibilityLabel("更多")
             .accessibilityIdentifier("douyin.messages.more")
             .popover(isPresented: $showChatOptions) {
@@ -2385,7 +2385,7 @@ struct DYMessagesScreen: View {
                             .frame(width: chatPlaceholder.size.width, height: chatPlaceholder.size.height)
                             .accessibilityIdentifier("douyin.messages.chat.snapshot")
                     } else {
-                        ProgressView().tint(.primary)
+                        ProgressView().tint(DDPalette.textPrimary)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
@@ -2436,7 +2436,7 @@ struct DYMessagesScreen: View {
                         }
                         .accessibilityIdentifier("douyin.messages.composer.retry")
                     } else {
-                        HStack(spacing: 8) { ProgressView(); Text("输入框连接中…").font(.footnote).foregroundStyle(.secondary) }
+                        HStack(spacing: 8) { ProgressView(); Text("输入框连接中…").font(.footnote).foregroundStyle(DDPalette.textSecondary) }
                     }
                 }
                     .padding(.horizontal, 16).padding(.vertical, 12)
@@ -2452,7 +2452,7 @@ struct DYMessagesScreen: View {
         }
         .overlay(alignment: .center) {
             if let tip = videoTip {
-                Text(tip).font(.footnote.weight(.medium)).foregroundStyle(.white)
+                Text(tip).font(.footnote.weight(.medium)).foregroundStyle(DDPalette.onMedia)
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .background(Capsule().fill(.black.opacity(0.7)))
                     .allowsHitTesting(false)
@@ -2579,12 +2579,12 @@ struct DYMessagesScreen: View {
             // 悬浮模式下搜索并入右下圆钮（扇形展开里的一项），顶部不再重复放搜索栏。
             if !floatingCategories {
             HStack(spacing: 8) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    Image(systemName: "magnifyingglass").foregroundStyle(DDPalette.textSecondary)
                     TextField("搜索", text: $messageSearchText)
                         .textFieldStyle(.plain).autocorrectionDisabled()
                     if !messageSearchText.isEmpty {
                         Button { messageSearchText = "" } label: {
-                            Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                            Image(systemName: "xmark.circle.fill").foregroundStyle(DDPalette.textSecondary)
                         }.buttonStyle(.plain)
                     }
                 }
@@ -2604,7 +2604,7 @@ struct DYMessagesScreen: View {
                     conversationRows
                     if let error, recent.isEmpty {
                         VStack(spacing: 10) {
-                            Text(error).font(.footnote).foregroundStyle(Color.primary.opacity(0.7)).multilineTextAlignment(.center)
+                            Text(error).font(.footnote).foregroundStyle(DDPalette.textPrimary.opacity(0.7)).multilineTextAlignment(.center)
                             Button("重试") { Task { await loadRoot() } }.buttonStyle(.bordered)
                         }
                         .padding(24)
@@ -2627,7 +2627,7 @@ struct DYMessagesScreen: View {
             .refreshable { await loadRoot() }
         }
         .background(theme.messages.sidebarTint)
-        .foregroundStyle(Color.primary)
+        .foregroundStyle(DDPalette.textPrimary)
         .overlay {
             // 聊天打开时圆钮一起隐藏（与主底栏同口径），不挡回复输入框
             if floatingCategories && !navigation.isChat {
@@ -2695,13 +2695,13 @@ struct DYMessagesScreen: View {
             VStack(alignment: .trailing, spacing: 10) {
                 if showMessageSearch {
                     HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                        Image(systemName: "magnifyingglass").foregroundStyle(DDPalette.textSecondary)
                         TextField("搜索会话", text: $messageSearchText)
                             .textFieldStyle(.plain).autocorrectionDisabled()
                             .focused($messageSearchFocused)
                         if !messageSearchText.isEmpty {
                             Button { messageSearchText = "" } label: {
-                                Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                                Image(systemName: "xmark.circle.fill").foregroundStyle(DDPalette.textSecondary)
                             }.buttonStyle(.plain)
                         }
                     }
@@ -2756,14 +2756,14 @@ struct DYMessagesScreen: View {
     private var fanMainButton: some View {
             Image(systemName: showCategoryFan || showMessageSearch ? "xmark" : "magnifyingglass")
                 .font(.system(size: 21, weight: .semibold))
-                .foregroundStyle(Color.primary)
+                .foregroundStyle(DDPalette.textPrimary)
                 .frame(width: 58, height: 58)
                 .contentShape(Circle())
                 .overlay(alignment: .topTrailing) {
                     if !showCategoryFan && !showMessageSearch && categoryFanBadge > 0 {
                         Text(categoryFanBadge > 99 ? "99+" : String(categoryFanBadge))
                             .font(.system(size: 10, weight: .bold).monospacedDigit())
-                            .foregroundStyle(.white)
+                            .foregroundStyle(DDPalette.onMedia)
                             .padding(.horizontal, 5).frame(minWidth: 17, minHeight: 17)
                             .background(Capsule().fill(theme.accent.color(for: scheme)))
                             .fixedSize()
@@ -2807,7 +2807,7 @@ struct DYMessagesScreen: View {
                     .foregroundStyle(tint)
                 Text(title)
                     .font(.system(size: 10, weight: selected ? .semibold : .regular))
-                    .foregroundStyle(Color.primary)
+                    .foregroundStyle(DDPalette.textPrimary)
                     .lineLimit(1).minimumScaleFactor(0.8)
             }
             .frame(width: 54, height: 54)
@@ -2819,7 +2819,7 @@ struct DYMessagesScreen: View {
                 if badge > 0 {
                     Text(badge > 99 ? "99+" : String(badge))
                         .font(.system(size: 9, weight: .bold).monospacedDigit())
-                        .foregroundStyle(.white)
+                        .foregroundStyle(DDPalette.onMedia)
                         .padding(.horizontal, 4).frame(minWidth: 15, minHeight: 15)
                         .background(Capsule().fill(theme.accent.color(for: scheme)))
                         .fixedSize()
@@ -2859,7 +2859,7 @@ struct DYMessagesScreen: View {
                                 .overlay(Circle().stroke(Color.primary.opacity(0.18), lineWidth: 1))
                                 Text(p.name)
                                     .font(.caption)
-                                    .foregroundStyle(Color.primary.opacity(0.85))
+                                    .foregroundStyle(DDPalette.textPrimary.opacity(0.85))
                                     .lineLimit(1)
                                     .frame(width: 64)
                             }
@@ -2947,7 +2947,7 @@ struct DYMessagesScreen: View {
     private var rootBackButton: some View {
         Button("返回", systemImage: "chevron.backward") { if let onClose { onClose() } else { dismissRoot() } }
             .labelStyle(.iconOnly)
-            .tint(.primary)
+            .tint(DDPalette.textPrimary)
             .frame(minWidth: 44, minHeight: 44)
             .accessibilityIdentifier("douyin.messages.close")
     }
@@ -2955,7 +2955,7 @@ struct DYMessagesScreen: View {
     private var detailBackButton: some View {
         Button("返回", systemImage: "chevron.backward", action: backFromMessage)
             .labelStyle(.iconOnly)
-            .tint(.primary)
+            .tint(DDPalette.textPrimary)
             .frame(minWidth: 44, minHeight: 44)
             .disabled(openingChat != nil)
             .accessibilityIdentifier("douyin.messages.back")
@@ -2983,7 +2983,7 @@ struct DYMessagesScreen: View {
                 .contentShape(.rect)
                 .overlay(alignment: .topTrailing) {
                     if badge > 0 {
-                        Text(badge > 99 ? "99+" : String(badge)).font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                        Text(badge > 99 ? "99+" : String(badge)).font(.system(size: 9, weight: .bold)).foregroundStyle(DDPalette.onMedia)
                             .padding(.horizontal, 4).padding(.vertical, 1.5)
                             .background(theme.accent.color(for: scheme), in: .capsule)
                             .offset(x: 2, y: 2)
@@ -3000,11 +3000,11 @@ struct DYMessagesScreen: View {
         Button { selectCategory(route) } label: {
             VStack(spacing: 7) {
                 Image(systemName: icon).font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(.white).frame(width: 34, height: 34)
+                    .foregroundStyle(DDPalette.onMedia).frame(width: 34, height: 34)
                     .background(tint, in: .circle)
                     .overlay(alignment: .topTrailing) {
                         if badge > 0 {
-                            Text(badge > 99 ? "99+" : String(badge)).font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                            Text(badge > 99 ? "99+" : String(badge)).font(.system(size: 9, weight: .bold)).foregroundStyle(DDPalette.onMedia)
                                 .padding(.horizontal, 4).padding(.vertical, 2)
                                 .background(theme.accent.color(for: scheme), in: .capsule)
                                 .offset(x: 8, y: -4)
@@ -3130,14 +3130,13 @@ private struct DYNoticeCoverImage: View {
 
     var body: some View {
         ZStack {
-            LinearGradient(colors: [Color(red: 0.16, green: 0.18, blue: 0.26),
-                                    Color(red: 0.30, green: 0.20, blue: 0.34)],
+            LinearGradient(colors: [DDPalette.placeholder, DDPalette.elevated],
                            startPoint: .topLeading, endPoint: .bottomTrailing)
             if let uiImage {
                 Image(uiImage: uiImage).resizable().scaledToFill()
             } else {
                 Image(systemName: "play.rectangle.fill")
-                    .font(.system(size: 18)).foregroundStyle(.white.opacity(0.85))
+                    .font(.system(size: 18)).foregroundStyle(DDPalette.onMedia.opacity(0.85))
                     .accessibilityLabel("作品封面")
             }
         }
@@ -3271,13 +3270,13 @@ struct DYNoticeListScreen: View {
 
     var body: some View {
         presentedList.frame(maxWidth: .infinity, maxHeight: .infinity)
-        .overlay { if opening { ProgressView().tint(.primary) } }
+        .overlay { if opening { ProgressView().tint(DDPalette.textPrimary) } }
         .background(Color.ddBackground.ignoresSafeArea())
         .dyReloginSheet(isPresented: $showRelogin, bridge: bridge) { ok in
             replyErr = ok ? "已核验账号资料；评论权限未确认，草稿已保留，请勿连续重发" : "未完成账号核验；原登录和草稿未自动清理"
         }
 
-        .foregroundStyle(Color.primary)
+        .foregroundStyle(DDPalette.textPrimary)
         .task(id: "\(group.rawValue):\(isActive)") {
             guard isActive else { return }
             // 进哪个分类就记下它对应的服务端分组，退出时一起标已读（评论+赞同属互动）
@@ -3321,7 +3320,7 @@ struct DYNoticeListScreen: View {
         }
         .overlay(alignment: .bottom) {
             if let t = toast {
-                Text(t).font(.footnote.weight(.medium)).foregroundStyle(.white)
+                Text(t).font(.footnote.weight(.medium)).foregroundStyle(DDPalette.onMedia)
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .background(Capsule().fill(.black.opacity(0.7)))
                     .padding(.bottom, replying == nil ? 40 : 120)
@@ -3396,10 +3395,10 @@ struct DYNoticeListScreen: View {
         VStack(alignment: .leading, spacing: 6) {
             if let n = replying {
                 HStack(spacing: 6) {
-                    Text("回复 @\(n.name.isEmpty ? "抖音用户" : n.name)").font(.caption).foregroundStyle(Color.primary.opacity(0.6)).lineLimit(1)
+                    Text("回复 @\(n.name.isEmpty ? "抖音用户" : n.name)").font(.caption).foregroundStyle(DDPalette.textPrimary.opacity(0.6)).lineLimit(1)
                     Spacer()
                     Button { closeReply() } label: { Image(systemName: "xmark.circle.fill").font(.caption) }
-                        .buttonStyle(.plain).foregroundStyle(Color.primary.opacity(0.6))
+                        .buttonStyle(.plain).foregroundStyle(DDPalette.textPrimary.opacity(0.6))
                         .accessibilityIdentifier("douyin.notice.reply.cancel")
                 }
             }
@@ -3425,12 +3424,12 @@ struct DYNoticeListScreen: View {
                     Button { replyFocused = false } label: {
                         Image(systemName: "keyboard.chevron.compact.down").font(.body)
                     }
-                    .buttonStyle(.plain).foregroundStyle(.white.opacity(0.7))
+                    .buttonStyle(.plain).foregroundStyle(DDPalette.onMedia.opacity(0.7))
                     .accessibilityLabel("收起键盘")
                 }
                 let empty = replyDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 Button { Task { await sendReply() } } label: {
-                    if replySending { ProgressView().controlSize(.small).tint(.primary) }
+                    if replySending { ProgressView().controlSize(.small).tint(DDPalette.textPrimary) }
                     else { Image(systemName: "paperplane.fill").font(.body.weight(.semibold)) }
                 }
                 .buttonStyle(.plain)
@@ -3440,7 +3439,7 @@ struct DYNoticeListScreen: View {
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
-        .background(.ultraThinMaterial)
+        .background(DDPalette.glassTint)
 
     }
 
@@ -3529,15 +3528,15 @@ struct DYNoticeListScreen: View {
     private var list: some View {
         if let error, items.isEmpty {
             VStack(spacing: 12) {
-                Text(error).font(.footnote).foregroundStyle(Color.primary.opacity(0.75)).multilineTextAlignment(.center)
+                Text(error).font(.footnote).foregroundStyle(DDPalette.textPrimary.opacity(0.75)).multilineTextAlignment(.center)
                 Button("重试") { Task { await reload(reset: true) } }.buttonStyle(.bordered)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding()
         } else if items.isEmpty && loading {
-            ProgressView().tint(.primary).frame(maxWidth: .infinity, maxHeight: .infinity)
+            ProgressView().tint(DDPalette.textPrimary).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if visibleItems.isEmpty && !hasMore {
-            Text("暂无消息").font(.footnote).foregroundStyle(Color.primary.opacity(0.5))
+            Text("暂无消息").font(.footnote).foregroundStyle(DDPalette.textPrimary.opacity(0.5))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             // List 才能用系统左滑露出整高彩色块（微信式）；行内边距/分隔线自己画，与原 ScrollView 一致
@@ -3557,7 +3556,7 @@ struct DYNoticeListScreen: View {
                                         .font(.caption).padding(.leading, 54).padding(.bottom, 8)
                                 }
                                 .buttonStyle(.plain)
-                                .foregroundStyle(Color.primary.opacity(0.6))
+                                .foregroundStyle(DDPalette.textPrimary.opacity(0.6))
                                 .accessibilityIdentifier("douyin.notice.digglist")
                             }
                             Divider().background(Color.primary.opacity(0.08))
@@ -3585,7 +3584,7 @@ struct DYNoticeListScreen: View {
                     }
                     if hasMore {
                         // id 跟条数走：加载完一页后转圈仍在屏幕上也会重新触发下一页
-                        ProgressView().tint(.primary).padding()
+                        ProgressView().tint(DDPalette.textPrimary).padding()
                             .id(items.count)
                             .onAppear { Task { await reload(reset: false) } }
                     }
@@ -3639,23 +3638,23 @@ struct DYNoticeListScreen: View {
                     }
                     if pref.muted == true {
                         Image(systemName: "bell.slash.fill").font(.system(size: 11))
-                            .foregroundStyle(.secondary).accessibilityLabel("消息免打扰")
+                            .foregroundStyle(DDPalette.textSecondary).accessibilityLabel("消息免打扰")
                     }
                     if let label = rel.label { DYRelationTag(label: label) }
                 }
                 if n.isComment || n.isMention {
-                    Text(n.action).font(.caption).foregroundStyle(Color.primary.opacity(0.5))
+                    Text(n.action).font(.caption).foregroundStyle(DDPalette.textPrimary.opacity(0.5))
                     commentText(n)
                     if let q = n.quote, !q.isEmpty {
                         HStack(spacing: 6) {
                             Rectangle().fill(Color.primary.opacity(0.25)).frame(width: 2)
-                            emojiStore.rich(q).font(.caption).foregroundStyle(Color.primary.opacity(0.5)).lineLimit(2)
+                            emojiStore.rich(q).font(.caption).foregroundStyle(DDPalette.textPrimary.opacity(0.5)).lineLimit(2)
                         }
                         .fixedSize(horizontal: false, vertical: true)
                     }
                 } else {
                     emojiStore.rich(n.detail.isEmpty ? n.action : "\(n.action) · \(n.detail)")
-                        .font(.footnote).foregroundStyle(Color.primary.opacity(0.75)).lineLimit(2)
+                        .font(.footnote).foregroundStyle(DDPalette.textPrimary.opacity(0.75)).lineLimit(2)
                 }
                 // 评论配图：最多显示 3 张缩略图
                 if let imgs = n.images, !imgs.isEmpty {
@@ -3669,7 +3668,7 @@ struct DYNoticeListScreen: View {
                     .padding(.top, 2)
                     .accessibilityIdentifier("douyin.notice.commentImages")
                 }
-                Text(DYFormat.time(n.time)).font(.caption2).foregroundStyle(Color.primary.opacity(0.45))
+                Text(DYFormat.time(n.time)).font(.caption2).foregroundStyle(DDPalette.textPrimary.opacity(0.45))
             }
             Spacer(minLength: 8)
             // 作品缩略图：候选依次试（镜像/备用字段），全失败再按 awemeID 拉详情封面兜底；
@@ -3693,7 +3692,7 @@ struct DYNoticeListScreen: View {
         #endif
         let text = emojiStore.rich(detail).font(.subheadline)
         return text
-            .foregroundStyle(Color.primary.opacity(0.92))
+            .foregroundStyle(DDPalette.textPrimary.opacity(0.92))
             .lineLimit(open ? nil : 3)
             .fixedSize(horizontal: false, vertical: true)
             .background {
@@ -3736,7 +3735,7 @@ struct DYNoticeListScreen: View {
     private func followRequestActions(_ n: DYNotice) -> some View {
         HStack(spacing: 12) {
             if approved.contains(n.id) {
-                Text("已通过").font(.caption).foregroundStyle(.secondary)
+                Text("已通过").font(.caption).foregroundStyle(DDPalette.textSecondary)
             } else {
                 Button("通过") {
                     Task {
@@ -3797,7 +3796,7 @@ struct DYNoticeListScreen: View {
         }
         .buttonStyle(.plain)
         .font(.caption.weight(.medium))
-        .foregroundStyle(Color.primary.opacity(0.7))
+        .foregroundStyle(DDPalette.textPrimary.opacity(0.7))
         .padding(.leading, 70)
         .padding(.trailing, 16)
         // 按钮自己带了上下 10pt 点按区，外边距相应收一点，整行视觉间距比原来宽松但不至于空
@@ -4448,7 +4447,7 @@ struct DYStrangerListScreen: View {
         List {
             Group {
                 if allRows.isEmpty {
-                    Text(status).font(.footnote).foregroundStyle(Color.primary.opacity(0.6)).padding(28)
+                    Text(status).font(.footnote).foregroundStyle(DDPalette.textPrimary.opacity(0.6)).padding(28)
                 }
                 ForEach(allRows) { row in
                     Button { Task { await open(row) } } label: { line(row) }
@@ -4484,8 +4483,8 @@ struct DYStrangerListScreen: View {
             Button("取消", role: .cancel) { deletingRow = nil }
         } message: { Text("会话将从消息列表移除。") }
         .background(Color.ddBackground.ignoresSafeArea())
-        .foregroundStyle(Color.primary)
-        .overlay { if opening != nil { ProgressView().tint(.primary) } }
+        .foregroundStyle(DDPalette.textPrimary)
+        .overlay { if opening != nil { ProgressView().tint(DDPalette.textPrimary) } }
         .task(id: isActive) { if isActive { await refresh() } else { await DYChatOpener.cancelStrangerScan() } }
     }
 
@@ -4772,7 +4771,7 @@ struct DYForwardScreen: View {
                     }
                 }
                 .padding(.horizontal, 12).frame(height: 40)
-                .background(Color(uiColor: .tertiarySystemFill), in: RoundedRectangle(cornerRadius: 10))
+                .background(DDPalette.placeholder, in: RoundedRectangle(cornerRadius: 10))
                 .contentShape(Rectangle())
                 .onAppear { DYLiveModel.log("DDFWDSEARCH sheet-appear contacts=\(model.contacts.count)") }
                 .padding(.horizontal, 16).padding(.vertical, 8)
@@ -4783,7 +4782,7 @@ struct DYForwardScreen: View {
                             HStack(spacing: 12) {
                                 Image(systemName: "person.2.fill").font(.body)
                                     .frame(width: 44, height: 44)
-                                    .background(Color(uiColor: .tertiarySystemFill), in: Circle())
+                                    .background(DDPalette.placeholder, in: Circle())
                                 Text("我的群聊").foregroundStyle(.themeTextPrimary)
                                 Spacer()
                                 Text("\(model.contacts.filter { $0.kind == 2 }.count)").foregroundStyle(.themeTextSecondary)
@@ -4865,7 +4864,7 @@ struct DYForwardScreen: View {
                 .font(.subheadline)
                 .padding(.horizontal, WuWeiDesign.Spacing.md)
                 .frame(minHeight: 36)
-                .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+                .background(DDPalette.placeholder, in: Capsule())
                 .padding(.horizontal, WuWeiDesign.Spacing.lg)
                 .padding(.bottom, WuWeiDesign.Spacing.xs)
                 .task(id: pickQuery) {
@@ -6284,7 +6283,7 @@ private struct DYChatWorkPlayer: View {
                          loadOlder: { await loadOlderCards() },
                          onAuthor: { _ in }, hardStopOnDismiss: true, presentsAuthor: true)
             if let toast {
-                Text(toast).font(.footnote.weight(.medium)).foregroundStyle(.white)
+                Text(toast).font(.footnote.weight(.medium)).foregroundStyle(DDPalette.onMedia)
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .background(Capsule().fill(.black.opacity(0.62)))
                     .padding(.top, 60)
@@ -6372,7 +6371,6 @@ struct DYForwardBubblePresentation: ViewModifier {
             if isPresented {
                 DYForwardScreen(item: item, fromOfflineLibrary: fromOfflineLibrary, onlineActionsAllowed: onlineActionsAllowed,
                                 bubbleAnchor: anchor, onBubbleClose: { Self.set($isPresented, false) })
-                    .environment(\.colorScheme, .dark)
                     .ignoresSafeArea()
                     .onAppear { DYLiveModel.log("DDFORWARD bubble shown") }
                     .onDisappear { DYLiveModel.log("DDFORWARD bubble gone") }

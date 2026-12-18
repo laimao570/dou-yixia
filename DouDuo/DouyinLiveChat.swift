@@ -759,16 +759,16 @@ struct DYLiveChatOverlay: View {
                     CachedAsyncImage(url: url) { $0.resizable().scaledToFit() } placeholder: { Color.clear }
                         .frame(width: 40, height: 40)
                 } else {
-                    emoji.rich(m.text).foregroundStyle(.white).font(.system(size: 15))
+                    emoji.rich(m.text).foregroundStyle(DDPalette.onMedia).font(.system(size: 15))
                 }
             }
         case .member, .like, .social, .ended:
-            (name(m) + Text(m.text).foregroundStyle(.white.opacity(0.75)))
+            (name(m) + Text(m.text).foregroundStyle(DDPalette.onMedia.opacity(0.75)))
                 .font(.system(size: 14)).lineLimit(1)
         case .chat:
             HStack(alignment: .top, spacing: 4) {
                 badges(m).padding(.top, 1)
-                (name(m) + emoji.rich(m.text).foregroundStyle(.white))
+                (name(m) + emoji.rich(m.text).foregroundStyle(DDPalette.onMedia))
                     .font(.system(size: 15))
                     .lineLimit(2)
             }

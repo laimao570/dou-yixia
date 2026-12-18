@@ -14,21 +14,21 @@
     },
     {
       "idiom": "universal",
-      "appearances": [
-        {
-          "appearance": "luminosity",
-          "value": "dark"
-        }
-      ],
       "color": {
         "color-space": "srgb",
         "components": {
           "red": "1.000000",
           "green": "1.000000",
           "blue": "1.000000",
-          "alpha": "0.100000"
+          "alpha": "0.120000"
         }
-      }
+      },
+      "appearances": [
+        {
+          "appearance": "luminosity",
+          "value": "dark"
+        }
+      ]
     }
   ],
   "info": {

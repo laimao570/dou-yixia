@@ -2177,7 +2177,7 @@ struct DYLiveFeed: View {
                     .frame(width: DYLivePreviewChrome.minTapHeight, height: DYLivePreviewChrome.minTapHeight)
                     .contentShape(Rectangle())
             }
-            .foregroundStyle(.primary).buttonStyle(.plain)
+            .foregroundStyle(DDPalette.textPrimary).buttonStyle(.plain)
             .accessibilityLabel(showDiscover ? "收起" : "发现更多")
             .accessibilityIdentifier("live.discover")
             if !model.followLive.isEmpty { followLiveButton }
@@ -2340,7 +2340,7 @@ struct DYLiveFeed: View {
             .frame(minHeight: DYLivePreviewChrome.minTapHeight)
             .contentShape(Rectangle())
         }
-        .foregroundStyle(.primary).buttonStyle(.plain)
+        .foregroundStyle(DDPalette.textPrimary).buttonStyle(.plain)
         .accessibilityIdentifier("live.follow")
         .accessibilityLabel("\(count) 位正在直播（关注的主播）")
     }
@@ -2567,7 +2567,7 @@ struct DYLiveFeed: View {
                 // 官方同款：表情按钮在输入框里面右侧
                 HStack(spacing: 4) {
                     TextField(composerHint, text: $draft)
-                        .font(.subheadline).foregroundStyle(.primary).focused($inputFocused)
+                        .font(.subheadline).foregroundStyle(DDPalette.textPrimary).focused($inputFocused)
                         .submitLabel(.send).onSubmit(sendComment)
                         .accessibilityIdentifier("live.chat.input")
                         .onChange(of: inputFocused) { _, focused in if focused { emojiOpen = false } }
@@ -3081,7 +3081,7 @@ private struct DYLiveRoomPage: View {
             .overlay(alignment: .top) {
                 if let likeToast {
                     Text(likeToast)
-                        .font(.footnote.weight(.medium)).foregroundStyle(.white)
+                        .font(.footnote.weight(.medium)).foregroundStyle(DDPalette.onMedia)
                         .padding(.horizontal, 14).padding(.vertical, 8)
                         .background(Capsule().fill(.black.opacity(0.6)))
                         .padding(.top, topInsetForToast(geo))
@@ -3172,9 +3172,9 @@ private struct DYLiveRoomPage: View {
                     Button { Task { await followOwner() } } label: {
                         ZStack {
                             Text("关注").opacity(followBusy ? 0 : 1)
-                            if followBusy { ProgressView().controlSize(.mini).tint(.white) }
+                            if followBusy { ProgressView().controlSize(.mini).tint(DDPalette.onMedia) }
                         }
-                        .font(.caption.weight(.semibold)).foregroundStyle(.white)
+                        .font(.caption.weight(.semibold)).foregroundStyle(DDPalette.onMedia)
                         .padding(.horizontal, 12).frame(height: 28)
                         .background(Capsule().fill(theme.status.danger.color(for: scheme)))
                     }
@@ -3185,7 +3185,7 @@ private struct DYLiveRoomPage: View {
                 }
             }
             .padding(.trailing, room.ownerAuthor != nil && !ownerFollowed ? 4 : 12).padding(.leading, 4).padding(.vertical, 4)
-            .foregroundStyle(.primary).ddMediaGlassCapsule()
+            .foregroundStyle(DDPalette.textPrimary).ddMediaGlassCapsule()
             if let followMsg {
                 Text(followMsg).font(.caption2).foregroundStyle(theme.status.warning.color(for: scheme))
                     .themeShadow(.mediaLabel)
@@ -3592,7 +3592,7 @@ private struct DYLiveCategories: View {
                                 if selection == zone { Image(systemName: "checkmark").font(.caption) }
                             }
                             .frame(maxWidth: .infinity).frame(height: 46)
-                            .foregroundStyle(Color.primary)
+                            .foregroundStyle(DDPalette.textPrimary)
                             .ddGlassCapsule()
                         }.buttonStyle(.plain)
                     }
@@ -3885,7 +3885,7 @@ private struct DYFollowLiveSheet: View {
                                 HStack(spacing: 8) {
                                     Text("直播中")
                                         .font(.caption2.weight(.bold))
-                                        .foregroundStyle(Color.primary)
+                                        .foregroundStyle(DDPalette.textPrimary)
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 2)
                                         .background(Capsule().fill(theme.status.danger.color(for: scheme)))

@@ -36,7 +36,7 @@ struct DYChatComposer: View {
                             Image(systemName: "chevron.down").font(.caption2.weight(.bold))
                             Text("收起").font(.caption)
                         }
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(DDPalette.textSecondary)
                         .padding(.horizontal, 9).frame(height: 32)
                         .background(Capsule().fill(Color.white.opacity(0.12)))
                         .contentShape(.rect)
@@ -51,7 +51,7 @@ struct DYChatComposer: View {
                     .padding(.vertical, 8)
                     .overlay(alignment: .topLeading) {
                         if model.text.isEmpty {
-                            Text("发送消息").font(.body).foregroundStyle(.secondary)
+                            Text("发送消息").font(.body).foregroundStyle(DDPalette.textSecondary)
                                 .padding(.top, 8).allowsHitTesting(false)
                                 .accessibilityHidden(true)
                         }
@@ -137,7 +137,7 @@ struct DYChatComposer: View {
         } label: {
             Group {
                 if emojiOpen {
-                    Image(systemName: "keyboard").font(.system(size: 20, weight: .regular)).foregroundStyle(.primary)
+                    Image(systemName: "keyboard").font(.system(size: 20, weight: .regular)).foregroundStyle(DDPalette.textPrimary)
                 } else {
                     Image("MessageEmoji").resizable().scaledToFit().frame(width: 28, height: 28)
                 }

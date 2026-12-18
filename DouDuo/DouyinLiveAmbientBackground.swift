@@ -764,7 +764,7 @@ private struct DYLiveAmbientPreview: View {
                 Text("主播名称").font(.headline)
                 Text("评论在封面上保持可读").font(.subheadline)
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(DDPalette.onMedia)
             .padding(16)
         }
     }

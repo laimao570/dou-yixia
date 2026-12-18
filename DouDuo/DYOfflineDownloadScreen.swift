@@ -42,7 +42,7 @@ struct DYOfflineDownloadScreen: View {
                 Section {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(result.title).font(.subheadline.weight(.semibold))
-                        Text(result.message).font(.footnote).foregroundStyle(.secondary)
+                        Text(result.message).font(.footnote).foregroundStyle(DDPalette.textSecondary)
                     }
                 }
             }
@@ -121,7 +121,7 @@ struct DYOfflineDownloadScreen: View {
                 Text(savedCount)
                     .monospacedDigit()
                     .fixedSize(horizontal: true, vertical: false)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(DDPalette.textSecondary)
                 Image(systemName: "chevron.forward")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(.tertiary)
@@ -163,8 +163,8 @@ struct DYOfflineDownloadScreen: View {
                                 .frame(width: transitionHalfWidth * 2)
                             }
                         }
-                        downloadTitle.foregroundStyle(.primary)
-                        downloadTitle.foregroundStyle(.white)
+                        downloadTitle.foregroundStyle(DDPalette.textPrimary)
+                        downloadTitle.foregroundStyle(DDPalette.onMedia)
                             .mask(alignment: .leading) {
                                 Rectangle().frame(width: solidWidth)
                             }

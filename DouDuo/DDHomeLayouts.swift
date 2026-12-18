@@ -37,7 +37,7 @@ enum DDHomeLayout: String, CaseIterable, Identifiable {
     }
     var accent: Color {
         switch self {
-        case .douyin: Color(red: 0.95, green: 0.18, blue: 0.35)
+        case .douyin: DDPalette.accent
         case .bilibili: Color(red: 0.98, green: 0.45, blue: 0.60)
         case .youtube: Color(red: 1.0, green: 0.0, blue: 0.0)
         }
@@ -97,7 +97,7 @@ struct DDLayoutModeButton: View {
         VStack(alignment: .leading, spacing: 0) {
             Text("界面模式")
                 .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DDPalette.textSecondary)
                 .padding(.horizontal, 18)
                 .padding(.top, 14)
                 .padding(.bottom, 6)
@@ -165,6 +165,7 @@ struct DYDiscoverScreen: View {
         VStack(spacing: 0) {
             Text("发现")
                 .font(.headline.weight(.semibold))
+                .foregroundStyle(DDPalette.textPrimary)
                 .frame(maxWidth: .infinity)
                 .padding(.top, 14)
                 .padding(.bottom, 18)
@@ -181,8 +182,8 @@ struct DYDiscoverScreen: View {
         }
         .padding(.bottom, bottomInset)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
-        .foregroundStyle(.primary)
+        .background(DDPalette.background.ignoresSafeArea())
+        .foregroundStyle(DDPalette.textPrimary)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("douyin.discover")
     }
@@ -193,19 +194,19 @@ struct DYDiscoverScreen: View {
             HStack(spacing: 14) {
                 Image(systemName: symbol)
                     .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(DDPalette.onMedia)
                     .frame(width: 38, height: 38)
                     .background(Circle().fill(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)))
-                Text(title).font(.body.weight(.medium))
+                Text(title).font(.body.weight(.medium)).foregroundStyle(DDPalette.textPrimary)
                 Spacer()
                 Image(systemName: "chevron.right")
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(DDPalette.textSecondary)
             }
             .padding(.horizontal, 16)
             .frame(height: 64)
             .background(RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground)))
+                .fill(DDPalette.card))
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -232,6 +233,7 @@ private enum DDHomeChannel: String, CaseIterable {
 /// 关注=DYPagedModelHolder 的关注流，直播=DYLiveModel 的直播间转卡片。
 /// 点视频卡直接进抖音沉浸页本体并定位该条（与抖音布局像素级同一播放页），返回主页滚动位置保留；点直播卡进沉浸页直播频道。
 struct DDLayoutHomeView: View {
+    @Environment(\.colorScheme) private var scheme
     let bridge: DouyinBridge
     @ObservedObject var feed: DYFeedModel
     let layout: DDHomeLayout
@@ -270,13 +272,18 @@ struct DDLayoutHomeView: View {
     @State private var categorySearchItems: [String: [DYAweme]] = [:]
     @State private var categorySearchAttempted: Set<String> = []
     @State private var categorySearching: Set<String> = []
+    /// 第十七轮：分类行/每日推荐计算缓存。以前每次 body 求值都对 11 个分类
+    /// 全量过滤推荐流并逐条拼小写字符串，滚动/角标/轮播翻页都拖整页重算。
+    /// 数据签名不变直接复用；签名变才重算一次，haystack 每条只拼一次。
+    @State private var rowCache = DDHomeRowCache()
 
-    /// 第十六轮：抖音一级界面深蓝底（贴参考图），其余布局跟随系统
-    private var bg: Color {
-        layout == .douyin ? Color(red: 0.03, green: 0.05, blue: 0.14) : Color(uiColor: .systemBackground)
-    }
-    private var fg: Color { layout == .douyin ? .white : .primary }
-    private var subFg: Color { layout == .douyin ? .white.opacity(0.62) : .secondary }
+    /// 第十七轮追加：抖音一级主页跟随系统浅/深——深色深蓝底（贴参考图），
+    /// 浅色浅灰底深字（分类红图标保留）；前景一律系统主/次色，
+    /// 不再抖音模式整页白字（发现/消息/底栏被白字盖住浅底看不清的根因）
+    /// 三种排列同一底色（第十七轮追加颜色统一）：浅全浅、深全深
+    private var bg: Color { DDPalette.background }
+    private var fg: Color { DDPalette.textPrimary }
+    private var subFg: Color { DDPalette.textSecondary }
 
     /// 当前频道要展示的卡片（直播间已转成带 live 的 DYAweme）
     private var displayItems: [DYAweme] {
@@ -376,7 +383,7 @@ struct DDLayoutHomeView: View {
         .foregroundStyle(fg)
         .overlay {
             if let t = feed.toast {
-                Text(t).font(.footnote.weight(.medium)).foregroundStyle(.white)
+                Text(t).font(.footnote.weight(.medium)).foregroundStyle(DDPalette.onMedia)
                     .padding(.horizontal, 14).padding(.vertical, 8)
                     .background(Capsule().fill(.black.opacity(0.62)))
                     .allowsHitTesting(false)
@@ -489,9 +496,12 @@ struct DDLayoutHomeView: View {
 
     /// 预取当前频道尾部卡片封面（降采样管线），滚到时直接上图不黑块等待
     private func prefetchCovers() {
-        let urls = displayItems.suffix(18).compactMap { $0.coverURLs.first }
+        // 与展示同尺寸才命中同一缓存键；只预取首屏附近，不整表抢解码
+        let heroURLs = layout == .douyin ? dailyPicks.compactMap { $0.coverURLs.first } : []
+        let posterURLs = displayItems.prefix(24).compactMap { $0.coverURLs.first }
         Task.detached(priority: .utility) {
-            for u in urls { _ = await ImageCache.shared.loadThumb(u, maxPixel: 720) }
+            for u in heroURLs { _ = await ImageCache.shared.loadThumb(u, maxPixel: 828) }
+            for u in posterURLs { _ = await ImageCache.shared.loadThumb(u, maxPixel: 420) }
         }
     }
 
@@ -568,7 +578,7 @@ struct DDLayoutHomeView: View {
                 .id(channel)
                 .refreshable { await refresh() }
                 .onChange(of: lastPlayedID) { _, id in
-                    if let id { withAnimation { proxy.scrollTo(id, anchor: .center) } }
+                    if let id, layout != .douyin { withAnimation { proxy.scrollTo(id, anchor: .center) } }
                 }
             }
         }
@@ -700,48 +710,84 @@ struct DDLayoutHomeView: View {
               keywords: ["知识", "科普", "历史", "学习", "教程", "讲解", "文化", "读书"]),
     ]
 
-    /// 每日推荐：按日期在推荐流里轮转取 5 条，同一天稳定、隔天换一批（随机推荐口径）
-    private var dailyPicks: [DYAweme] {
-        let items = feed.items.filter { $0.live == nil }
-        guard !items.isEmpty else { return Array(feed.items.prefix(5)) }
-        let day = Calendar.current.ordinality(of: .day, in: .year, for: Date()) ?? 1
-        let start = (day * 7) % items.count
-        return (0..<min(5, items.count)).map { items[(start + $0) % items.count] }
+    /// 数据签名：条数 + 首尾 id + 各分类搜索结果条数。签名不变不重算分类。
+    private var rowSignature: String {
+        let search = Self.homeCategories.map { "\(categorySearchItems[$0.id]?.count ?? 0)" }.joined(separator: ",")
+        return "\(feed.items.count)|\(feed.items.first?.id ?? "")|\(feed.items.last?.id ?? "")|\(search)"
     }
 
-    private func categoryItems(_ cat: DDHomeCategory) -> [DYAweme] {
-        if cat.id == "all" { return feed.items }
-        let matched = feed.items.filter { item in
-            let hay = (item.desc + " " + item.music + " " + (item.hashtagNames ?? []).joined(separator: " ")).lowercased()
-            return cat.keywords.contains { hay.contains($0) }
+    private func refreshRowCacheIfNeeded() {
+        let sig = rowSignature
+        guard rowCache.signature != sig else { return }
+        rowCache.signature = sig
+        // 每日推荐：按日期轮转取 5 条
+        let nonLive = feed.items.filter { $0.live == nil }
+        if nonLive.isEmpty {
+            rowCache.daily = Array(feed.items.prefix(5))
+        } else {
+            let day = Calendar.current.ordinality(of: .day, in: .year, for: Date()) ?? 1
+            let start = (day * 7) % nonLive.count
+            rowCache.daily = (0..<min(5, nonLive.count)).map { nonLive[(start + $0) % nonLive.count] }
         }
-        var seen = Set(matched.map(\.id))
-        let searched = (categorySearchItems[cat.id] ?? []).filter { seen.insert($0.id).inserted }
-        return matched + searched
+        // haystack 每条只拼一次，11 个分类共用
+        let hays = feed.items.map {
+            ($0.desc + " " + $0.music + " " + ($0.hashtagNames ?? []).joined(separator: " ")).lowercased()
+        }
+        var rows: [String: [DYAweme]] = [:]
+        var counts: [String: Int] = [:]
+        for (idx, cat) in Self.homeCategories.enumerated() {
+            let items: [DYAweme]
+            if cat.id == "all" {
+                items = feed.items
+            } else {
+                var matched: [DYAweme] = []
+                for (i, item) in feed.items.enumerated()
+                where cat.keywords.contains(where: { hays[i].contains($0) }) {
+                    matched.append(item)
+                }
+                var seen = Set(matched.map(\.id))
+                items = matched + (categorySearchItems[cat.id] ?? []).filter { seen.insert($0.id).inserted }
+            }
+            counts[cat.id] = items.count
+            if items.count >= 4 || feed.items.isEmpty {
+                rows[cat.id] = Array(items.prefix(18))
+            } else {
+                let offset = idx * 3 % feed.items.count
+                let rotated = Array(feed.items[offset...]) + Array(feed.items[..<offset])
+                var seen = Set(items.map(\.id))
+                rows[cat.id] = Array((items + rotated.filter { seen.insert($0.id).inserted }).prefix(18))
+            }
+        }
+        rowCache.rows = rows
+        rowCache.counts = counts
     }
 
-    /// 行内展示：分类命中太少时用推荐流轮转切片兜底，界面不空白（搜索结果回来后自动替换靠前位置）
+    private var dailyPicks: [DYAweme] {
+        refreshRowCacheIfNeeded()
+        return rowCache.daily
+    }
+
     private func rowItems(_ cat: DDHomeCategory) -> [DYAweme] {
-        let items = categoryItems(cat)
-        if items.count >= 4 { return Array(items.prefix(18)) }
-        guard !feed.items.isEmpty else { return items }
-        let offset = (Self.homeCategories.firstIndex(where: { $0.id == cat.id }) ?? 0) * 3 % feed.items.count
-        let rotated = Array(feed.items[offset...]) + Array(feed.items[..<offset])
-        var seen = Set(items.map(\.id))
-        return Array((items + rotated.filter { seen.insert($0.id).inserted }).prefix(18))
+        refreshRowCacheIfNeeded()
+        return rowCache.rows[cat.id] ?? []
     }
 
     /// 分类命中不足时按分类名搜索兜底（每类只搜一次，顺序执行不并发打接口）
     private func fillCategoriesBySearch() async {
+        // 第十七轮：等首屏滚动/轮播先稳住再顺序补搜，类间留间隔，
+        // 不在主页刚出现、用户正滑动时连发 11 个搜索抢主线程与网络
+        try? await Task.sleep(for: .seconds(1.5))
         for cat in Self.homeCategories where cat.id != "all" {
             if Task.isCancelled { return }
-            guard categoryItems(cat).count < 6, !categorySearchAttempted.contains(cat.id) else { continue }
+            refreshRowCacheIfNeeded()
+            guard (rowCache.counts[cat.id] ?? 0) < 4, !categorySearchAttempted.contains(cat.id) else { continue }
             categorySearchAttempted.insert(cat.id)
             categorySearching.insert(cat.id)
             if let page = try? await bridge.searchGeneral(cat.title, offset: "0") {
                 categorySearchItems[cat.id] = page.items
             }
             categorySearching.remove(cat.id)
+            try? await Task.sleep(for: .milliseconds(400))
         }
     }
 
@@ -753,7 +799,7 @@ struct DDLayoutHomeView: View {
                 categoryPage(cat)
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             } else {
-                VStack(alignment: .leading, spacing: 20) {
+                LazyVStack(alignment: .leading, spacing: 20) {
                     heroCarousel
                     categoryIconRow
                     categorySection(Self.homeCategories[0])
@@ -768,8 +814,8 @@ struct DDLayoutHomeView: View {
             // 下拉刷新动画：顶部胶囊转圈+淡入上滑（原生 refreshable 触发）
             if refreshing {
                 HStack(spacing: 8) {
-                    ProgressView().tint(.white).controlSize(.small)
-                    Text("刷新中").font(.footnote.weight(.semibold)).foregroundStyle(.white)
+                    ProgressView().tint(DDPalette.onMedia).controlSize(.small)
+                    Text("刷新中").font(.footnote.weight(.semibold)).foregroundStyle(DDPalette.onMedia)
                 }
                 .padding(.horizontal, 14).padding(.vertical, 8)
                 .background(Capsule().fill(.black.opacity(0.55)))
@@ -799,33 +845,36 @@ struct DDLayoutHomeView: View {
                     ForEach(Array(picks.enumerated()), id: \.element.id) { index, item in
                         Button { open(item) } label: {
                             ZStack(alignment: .bottomLeading) {
-                                DDLayoutCover(item: item, maxPixel: 1080, aspect: 1.28)
+                                DDLayoutCover(item: item, maxPixel: 828, aspect: 1.28)
                                     .scrollTransition(.interactive) { content, phase in
                                         content
-                                            .offset(x: phase.value * -34)
-                                            .scaleEffect(1.06 - abs(phase.value) * 0.04)
+                                            .offset(x: phase.value * -14)
+                                            .scaleEffect(1.02 - abs(phase.value) * 0.02)
                                     }
-                                LinearGradient(colors: [.clear, bg.opacity(0.55), bg],
-                                               startPoint: .center, endPoint: .bottom)
+                                // 标题压图白字：中段黑幕保对比，底部融进主页底色（浅/深都顺）
+                                LinearGradient(stops: [.init(color: .clear, location: 0.45),
+                                                       .init(color: .black.opacity(0.55), location: 0.82),
+                                                       .init(color: bg, location: 1)],
+                                               startPoint: .top, endPoint: .bottom)
                                 VStack(alignment: .leading, spacing: 6) {
                                     Text("每日推荐")
-                                        .font(.caption.weight(.bold)).foregroundStyle(.white)
+                                        .font(.caption.weight(.bold)).foregroundStyle(DDPalette.onMedia)
                                         .padding(.horizontal, 10).padding(.vertical, 4)
                                         .background(Capsule().fill(Color.red))
                                     Text(item.cardTitle)
-                                        .font(.title2.weight(.bold)).foregroundStyle(.white)
+                                        .font(.title2.weight(.bold)).foregroundStyle(DDPalette.onMedia)
                                         .lineLimit(2).multilineTextAlignment(.leading)
                                         .shadow(color: .black.opacity(0.5), radius: 4)
                                     Text(item.author.name)
-                                        .font(.subheadline).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
+                                        .font(.subheadline).foregroundStyle(DDPalette.onMedia.opacity(0.8)).lineLimit(1)
                                 }
                                 .padding(.horizontal, 16)
                                 .padding(.bottom, 26)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .scrollTransition(.interactive) { content, phase in
                                     content
-                                        .offset(x: phase.value * 22)
-                                        .opacity(1 - abs(phase.value) * 0.7)
+                                        .offset(x: phase.value * 10)
+                                        .opacity(1 - abs(phase.value) * 0.45)
                                 }
                             }
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -849,7 +898,7 @@ struct DDLayoutHomeView: View {
             HStack(spacing: 5) {
                 ForEach(picks.indices, id: \.self) { i in
                     Capsule()
-                        .fill(i == heroIndex ? Color.red : Color.white.opacity(0.55))
+                        .fill(i == heroIndex ? Color.red : fg.opacity(0.35))
                         .frame(width: i == heroIndex ? 20 : 7, height: 7)
                         .scaleEffect(i == heroIndex ? 1 : 0.85)
                 }
@@ -887,10 +936,10 @@ struct DDLayoutHomeView: View {
                         VStack(spacing: 7) {
                             Image(systemName: cat.symbol)
                                 .font(.system(size: 21, weight: .semibold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(DDPalette.onMedia)
                                 .frame(width: 50, height: 50)
                                 .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(Color.red))
-                            Text(cat.title).font(.footnote.weight(.medium)).foregroundStyle(.white)
+                            Text(cat.title).font(.footnote.weight(.medium)).foregroundStyle(fg)
                         }
                         .contentShape(.rect)
                     }
@@ -912,7 +961,7 @@ struct DDLayoutHomeView: View {
     private func categorySection(_ cat: DDHomeCategory) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(cat.title).font(.title3.weight(.bold)).foregroundStyle(.white)
+                Text(cat.title).font(.title3.weight(.bold)).foregroundStyle(fg)
                 Spacer()
                 if cat.id != "all" {
                     Button("更多") { selectCategory(cat.id) }
@@ -925,11 +974,6 @@ struct DDLayoutHomeView: View {
                 LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(rowItems(cat)) { item in
                         posterCard(item, width: 128)
-                            .scrollTransition(.interactive) { content, phase in
-                                content
-                                    .scaleEffect(1 - abs(phase.value) * 0.05)
-                                    .opacity(1 - abs(phase.value) * 0.35)
-                            }
                     }
                 }
                 .padding(.horizontal, 16)
@@ -937,27 +981,22 @@ struct DDLayoutHomeView: View {
             }
             .scrollTargetBehavior(.viewAligned)
         }
-        .scrollTransition(.animated(.spring(response: 0.5, dampingFraction: 0.88))) { content, phase in
-            content
-                .opacity(phase.isIdentity ? 1 : 0.25)
-                .offset(y: phase.isIdentity ? 0 : 22)
-        }
         .accessibilityIdentifier("douyin.home.section.\(cat.id)")
     }
 
     private func posterCard(_ item: DYAweme, width: CGFloat) -> some View {
         Button { open(item) } label: {
             VStack(alignment: .leading, spacing: 7) {
-                DDLayoutCover(item: item, maxPixel: 540, aspect: 3 / 4)
+                DDLayoutCover(item: item, maxPixel: 420, aspect: 3 / 4)
                     .clipShape(.rect(cornerRadius: 10))
                     .overlay(alignment: .bottomTrailing) { DDDurationBadge(item: item).padding(6) }
                 Text(item.cardTitle)
-                    .font(.subheadline.weight(.medium)).foregroundStyle(.white)
+                    .font(.subheadline.weight(.medium)).foregroundStyle(fg)
                     .lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
                 Text(item.author.name)
                     .font(.caption).foregroundStyle(subFg).lineLimit(1)
                 Text(item.live != nil ? "进入直播" : "播放")
-                    .font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                    .font(.subheadline.weight(.semibold)).foregroundStyle(DDPalette.onMedia)
                     .frame(maxWidth: .infinity).frame(height: 34)
                     .background(Capsule().fill(Color.red))
             }
@@ -975,16 +1014,16 @@ struct DDLayoutHomeView: View {
             HStack(spacing: 10) {
                 Button { selectCategory(nil) } label: {
                     Image(systemName: "chevron.backward")
-                        .font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
+                        .font(.system(size: 16, weight: .semibold)).foregroundStyle(fg)
                         .frame(width: 38, height: 38)
-                        .background(Circle().fill(.white.opacity(0.12)))
+                        .background(Circle().fill(fg.opacity(0.08)))
                         .contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("返回全部")
-                Text(cat.title).font(.title3.weight(.bold)).foregroundStyle(.white)
+                Text(cat.title).font(.title3.weight(.bold)).foregroundStyle(fg)
                 if categorySearching.contains(cat.id) {
-                    ProgressView().tint(.white)
+                    ProgressView().tint(fg)
                 }
                 Spacer()
             }
@@ -992,15 +1031,8 @@ struct DDLayoutHomeView: View {
             .padding(.top, 56)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: columns),
                       alignment: .leading, spacing: 18) {
-                ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                ForEach(items) { item in
                     posterCard(item, width: (contentWidth - 32 - CGFloat(columns - 1) * 12) / CGFloat(columns))
-                        .scrollTransition(.animated(.spring(response: 0.5, dampingFraction: 0.88))) { content, phase in
-                            content
-                                .opacity(phase.isIdentity ? 1 : 0.2)
-                                .offset(y: phase.isIdentity ? 0 : 20)
-                        }
-                        .animation(.spring(response: 0.5, dampingFraction: 0.85)
-                            .delay(Double(min(index, 9)) * 0.04), value: selectedCategoryID)
                 }
             }
             .padding(.horizontal, 16)
@@ -1040,7 +1072,7 @@ struct DDLayoutHomeView: View {
             }
             .padding(.horizontal, 4)
             .frame(height: 62)
-            .glassEffect(.regular.interactive(), in: .capsule)
+            .glassEffect(.regular.tint(DDPalette.glassTint).interactive(), in: .capsule)
             .modifier(DYBottomBarCapsuleReveal(shown: barShown))
             // 消息页有自己的悬浮功能区搜索圆钮，这里不重复放
             if mainTab != .messages {
@@ -1050,7 +1082,7 @@ struct DDLayoutHomeView: View {
                     .foregroundStyle(fg)
                     .frame(width: 62, height: 62)
                     .contentShape(Circle())
-                    .glassEffect(.regular.interactive(), in: .circle)
+                    .glassEffect(.regular.tint(DDPalette.glassTint).interactive(), in: .circle)
                     .modifier(DYDraggableSearchButton(storageKey: DYFloatingSearch.homeKey, diameter: 62) {
                         DYBottomBarReveal.shared.hide()
                         DYSearchSession.transition { searchSession = DYSearchSession() }
@@ -1098,7 +1130,7 @@ struct DDLayoutHomeView: View {
                         if badge > 0 {
                             Text(badge > 99 ? "99+" : "\(badge)")
                                 .font(.system(size: 10, weight: .bold).monospacedDigit())
-                                .foregroundStyle(.white)
+                                .foregroundStyle(DDPalette.onMedia)
                                 .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
                                 .background(Capsule().fill(.red))
                                 .offset(x: 12, y: -6)
@@ -1182,6 +1214,14 @@ private extension DYAweme {
     }
 }
 
+/// 第十七轮分类行计算缓存盒（引用类型，写入不触发 SwiftUI 更新）
+private final class DDHomeRowCache {
+    var signature = ""
+    var daily: [DYAweme] = []
+    var rows: [String: [DYAweme]] = [:]
+    var counts: [String: Int] = [:]
+}
+
 private struct DDLayoutCover: View {
     let item: DYAweme
     let maxPixel: Int
@@ -1198,17 +1238,16 @@ private struct DDLayoutCover: View {
             .overlay {
                 ZStack {
                     // 占位不用近黑灰：渐变底 + 播放图标，加载中/失败都不出现纯黑块
-                    LinearGradient(colors: [Color(red: 0.16, green: 0.18, blue: 0.26),
-                                            Color(red: 0.30, green: 0.20, blue: 0.34)],
+                    LinearGradient(colors: [DDPalette.placeholder, DDPalette.elevated],
                                    startPoint: .topLeading, endPoint: .bottomTrailing)
-                    if let uiImage {
-                        Image(uiImage: uiImage).resizable().scaledToFill()
+                    if let shown = uiImage ?? memoryHit {
+                        Image(uiImage: shown).resizable().scaledToFill()
                     } else {
                         VStack(spacing: 6) {
                             Image(systemName: "play.circle.fill")
-                                .font(.system(size: 34)).foregroundStyle(.white.opacity(0.85))
+                                .font(.system(size: 34)).foregroundStyle(DDPalette.textSecondary)
                             if failedAll {
-                                Text(item.author.name).font(.caption).foregroundStyle(.white.opacity(0.75))
+                                Text(item.author.name).font(.caption).foregroundStyle(DDPalette.textSecondary)
                                     .lineLimit(1).padding(.horizontal, 10)
                             }
                         }
@@ -1217,6 +1256,13 @@ private struct DDLayoutCover: View {
             }
             .clipped()
             .task(id: item.id) { await load() }
+    }
+
+    /// 同步内存命中（重建/退出主页那帧直接上图，不先闪渐变占位再异步复原）
+    @MainActor private var memoryHit: UIImage? {
+        item.coverURLs.lazy
+            .compactMap { ImageCache.shared.memoryThumb($0, maxPixel: maxPixel) }
+            .first { !Self.isNearBlack($0) }
     }
 
     /// 依次试候选封面：加载失败或整图近黑（首帧黑图）就换下一张；
@@ -1270,7 +1316,7 @@ private struct DDLayoutAvatar: View {
         CachedAsyncImage(url: url.flatMap(URL.init(string:)), thumbnailMaxPixel: 144) { img in
             img.resizable().scaledToFill()
         } placeholder: {
-            Image(systemName: "person.crop.circle.fill").resizable().scaledToFit().foregroundStyle(.secondary)
+            Image(systemName: "person.crop.circle.fill").resizable().scaledToFit().foregroundStyle(DDPalette.textSecondary)
         }
         .frame(width: size, height: size)
         .clipShape(.circle)
@@ -1281,11 +1327,11 @@ private struct DDDurationBadge: View {
     let item: DYAweme
     var body: some View {
         if item.live != nil {
-            Text("直播中").font(.caption2.weight(.bold)).foregroundStyle(.white)
+            Text("直播中").font(.caption2.weight(.bold)).foregroundStyle(DDPalette.onMedia)
                 .padding(.horizontal, 6).padding(.vertical, 2)
                 .background(Capsule().fill(Color.red))
         } else if item.duration > 0 {
-            Text(DYFormat.clock(item.duration)).font(.caption2.weight(.semibold)).foregroundStyle(.white)
+            Text(DYFormat.clock(item.duration)).font(.caption2.weight(.semibold)).foregroundStyle(DDPalette.onMedia)
                 .padding(.horizontal, 5).padding(.vertical, 2)
                 .background(RoundedRectangle(cornerRadius: 4).fill(.black.opacity(0.75)))
         }
@@ -1343,7 +1389,7 @@ private struct DDBilibiliCard: View {
                             Text(item.liveViewersText ?? DYFormat.count(item.stats.play ?? item.stats.digg))
                                 .font(.caption2.weight(.semibold))
                         }
-                        .foregroundStyle(.white).padding(6)
+                        .foregroundStyle(DDPalette.onMedia).padding(6)
                         .shadow(color: .black.opacity(0.6), radius: 3)
                     }
                     .overlay(alignment: .bottomTrailing) { DDDurationBadge(item: item).padding(6) }

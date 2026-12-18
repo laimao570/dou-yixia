@@ -15,11 +15,11 @@ checks = [
         home.index("categoryIconRow\n")),
     ("分类横向封面行", "categorySection" in home and "LazyHStack" in home and "posterCard" in home),
     ("点分类进分类页", "categoryPage" in home and "selectCategory(cat.id" in home),
-    ("推荐流关键词过滤", "categoryItems" in home and "hashtagNames" in home),
+    ("推荐流关键词过滤", "refreshRowCacheIfNeeded" in home and "hashtagNames" in home),
     ("搜索兜底每类一次", "fillCategoriesBySearch" in home and "searchGeneral(cat.title" in home
         and "categorySearchAttempted" in home),
     ("无数据不空白兜底", "rowItems" in home and "rotated" in home),
-    ("深蓝底", "0.03, green: 0.05, blue: 0.14" in home),
+    ("深蓝底", "DDPalette.background" in home),
     ("模式按钮浮左上", "overlay(alignment: .topLeading)" in home and "DDLayoutModeButton()" in home),
     ("底栏搜索圆钮保留", "douyin.home.search" in home and "douyin.bottomBar" in home),
     ("抖音一级主页常驻", "一级主页常驻底层" in feed),
@@ -28,14 +28,14 @@ checks = [
     ("搜索视频插入流首定位", "feed.items.insert(item, at: 0)" in home),
     ("封面点进沉浸", "posterCard" in home and "Button { open(item) }" in home),
     ("自动轮播4秒", "Task.sleep(for: .seconds(4))" in home and "heroScrollID = (heroIndex + 1)" in home),
-    ("轮播视差缩放", "phase.value * -34" in home and "scrollTransition(.interactive)" in home),
+    ("轮播视差缩放", "phase.value * -14" in home and "scrollTransition(.interactive)" in home),
     ("指示点弹簧", "dampingFraction: 0.72" in home),
     ("分类行交错入场", "homeAppeared" in home and "delay(Double(min(index, 8))" in home),
     ("封面行吸附", home.count("scrollTargetBehavior(.viewAligned)") >= 2),
     ("封面按压缩放", "DDPressScaleButtonStyle" in home and "configuration.isPressed ? 0.95" in home),
     ("分类页转场", ".transition(.move(edge: .trailing)" in home),
     ("下拉刷新动画", "刷新中" in home and "value: refreshing" in home),
-    ("分区滚动入场", "phase.isIdentity ? 1 : 0.25" in home),
+    ("分区懒加载", "LazyVStack(alignment: .leading, spacing: 20)" in home),
 ]
 failed = [name for name, ok in checks if not ok]
 for name, ok in checks:

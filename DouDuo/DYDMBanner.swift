@@ -527,7 +527,7 @@ struct DYDMBannerCard: View {
                         .lineLimit(1)
                     Text(message)
                         .font(.footnote)
-                        .foregroundStyle(.white.opacity(0.78))
+                        .foregroundStyle(DDPalette.onMedia.opacity(0.78))
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
@@ -540,7 +540,7 @@ struct DYDMBannerCard: View {
             .shadow(color: .black.opacity(reduceMotion ? 0 : 0.28), radius: reduceMotion ? 0 : 16, y: 8)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(.white)
+        .foregroundStyle(DDPalette.onMedia)
         .accessibilityIdentifier(identifier)
         .accessibilityLabel(title)
         .accessibilityValue(message)
@@ -558,7 +558,6 @@ struct DYDMBannerCard: View {
             Spacer()
         }
     }
-    .preferredColorScheme(.dark)
 }
 
 struct DYDMMonitorHost: View {

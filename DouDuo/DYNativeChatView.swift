@@ -255,7 +255,7 @@ struct DYNativeChatView: View {
                     ForEach(Array(model.messages.enumerated()), id: \.element.rowKey) { i, m in
                         if showsTime(at: i) {
                             Text(DYNativeChatView.timeLabel(m.createdMS))
-                                .font(.caption2).foregroundStyle(.secondary)
+                                .font(.caption2).foregroundStyle(DDPalette.textSecondary)
                                 .padding(.top, 6)
                         }
                         bubbleRow(m).id(m.rowKey)
@@ -275,9 +275,9 @@ struct DYNativeChatView: View {
             .scrollDismissesKeyboard(.interactively)
             .overlay {
                 if model.loading && model.messages.isEmpty {
-                    ProgressView().tint(.primary)
+                    ProgressView().tint(DDPalette.textPrimary)
                 } else if let e = model.error, model.messages.isEmpty {
-                    Text(e).font(.footnote).foregroundStyle(.secondary)
+                    Text(e).font(.footnote).foregroundStyle(DDPalette.textSecondary)
                 }
             }
             .onChange(of: model.messages.last?.rowKey) { old, _ in
@@ -319,7 +319,7 @@ struct DYNativeChatView: View {
         let body = m.body
         if case .system(let t) = body {
             if !t.isEmpty {
-                Text(t).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                Text(t).font(.caption).foregroundStyle(DDPalette.textSecondary).frame(maxWidth: .infinity)
                     .padding(.horizontal, 8).padding(.vertical, 3)
                     .background(highlightKey == m.rowKey ? Color.yellow.opacity(0.35) : Color.clear,
                                 in: .rect(cornerRadius: 8))
@@ -354,7 +354,7 @@ struct DYNativeChatView: View {
         let url = (user?.avatar ?? row.avatar).flatMap(URL.init(string:))
         let name = user?.name ?? row.name
         let image = CachedAsyncImage(url: url, thumbnailMaxPixel: 144) { $0.resizable().scaledToFill() } placeholder: {
-            Image(systemName: "person.crop.circle.fill").resizable().scaledToFit().foregroundStyle(.secondary)
+            Image(systemName: "person.crop.circle.fill").resizable().scaledToFit().foregroundStyle(DDPalette.textSecondary)
         }
         .frame(width: 36, height: 36).clipShape(.circle)
         // 没有主页可开时不渲染按钮（死按钮会误导，也让无障碍标签撒谎）
@@ -371,7 +371,7 @@ struct DYNativeChatView: View {
 
     private var avatarMine: some View {
         CachedAsyncImage(url: DYAccountStore.shared.accounts.first(where: { $0.id == DYAccountStore.shared.currentID })?.avatar.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() } placeholder: {
-            Image(systemName: "person.crop.circle.fill").resizable().scaledToFit().foregroundStyle(.secondary)
+            Image(systemName: "person.crop.circle.fill").resizable().scaledToFit().foregroundStyle(DDPalette.textSecondary)
         }
         .frame(width: 36, height: 36).clipShape(.circle)
         .accessibilityHidden(true)
@@ -386,7 +386,7 @@ struct DYNativeChatView: View {
                 .foregroundStyle(mine ? Color.white : Color.primary)
                 .textSelection(.enabled)
                 .padding(.horizontal, 12).padding(.vertical, 9)
-                .background(mine ? theme.accent.color(for: scheme) : Color(.secondarySystemBackground),
+                .background(mine ? theme.accent.color(for: scheme) : DDPalette.card,
                             in: .rect(cornerRadius: 16))
                 .frame(maxWidth: 248, alignment: mine ? .trailing : .leading)
         case .sticker(let url, let w, let h):
@@ -412,12 +412,12 @@ struct DYNativeChatView: View {
                             if !title.isEmpty { Text(title).font(.footnote.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading) }
                             if !author.isEmpty { Text("@" + author).font(.caption2).lineLimit(1).opacity(0.85) }
                         }
-                        .foregroundStyle(.white)
+                        .foregroundStyle(DDPalette.onMedia)
                         .padding(8)
                         .frame(width: size.width, alignment: .leading)
                     }
                     .overlay {
-                        Image(systemName: "play.fill").font(.title2).foregroundStyle(.white.opacity(0.9))
+                        Image(systemName: "play.fill").font(.title2).foregroundStyle(DDPalette.onMedia.opacity(0.9))
                     }
                     .frame(width: size.width, height: size.height)
                     .clipShape(.rect(cornerRadius: 12))
@@ -425,14 +425,14 @@ struct DYNativeChatView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("视频 " + title)
         case .recalled:
-            Text("消息已撤回").font(.caption).foregroundStyle(.secondary)
+            Text("消息已撤回").font(.caption).foregroundStyle(DDPalette.textSecondary)
         case .system(let t):
-            Text(t).font(.caption).foregroundStyle(.secondary)
+            Text(t).font(.caption).foregroundStyle(DDPalette.textSecondary)
         case .unsupported:
             Text("[暂不支持的消息类型，请到抖音查看]")
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(DDPalette.textSecondary)
                 .padding(.horizontal, 12).padding(.vertical, 9)
-                .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 16))
+                .background(DDPalette.card, in: .rect(cornerRadius: 16))
         }
     }
 
@@ -445,7 +445,7 @@ struct DYNativeChatView: View {
     private func media(_ url: URL?, w: Int, h: Int, maxSide: CGFloat, corner: CGFloat) -> some View {
         let size = Self.fit(w: w, h: h, maxSide: maxSide)
         return CachedAsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: {
-            Rectangle().fill(Color(.secondarySystemBackground))
+            Rectangle().fill(DDPalette.card)
         }
         .frame(width: size.width, height: size.height)
         .clipShape(.rect(cornerRadius: corner))
@@ -474,11 +474,11 @@ struct DYEncryptedImage: View {
 
     var body: some View {
         ZStack {
-            Rectangle().fill(Color(.secondarySystemBackground))
+            Rectangle().fill(DDPalette.card)
             if let image {
                 Image(uiImage: image).resizable().scaledToFill()
             } else if failed {
-                Image(systemName: "photo").foregroundStyle(.secondary)
+                Image(systemName: "photo").foregroundStyle(DDPalette.textSecondary)
             } else {
                 ProgressView()
             }

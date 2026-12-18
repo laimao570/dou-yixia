@@ -428,7 +428,7 @@ struct DYAccountsScreen: View {
             CachedAsyncImage(url: a.avatar.flatMap(URL.init(string:))) { img in img.resizable().scaledToFill() }
                 placeholder: { Color.primary.opacity(0.1) }
                 .frame(width: 40, height: 40).clipShape(Circle())
-            Text(a.name).foregroundStyle(.primary)
+            Text(a.name).foregroundStyle(DDPalette.textPrimary)
             Spacer()
             if working == a.id { ProgressView() }
             else if a.id == store.currentID { Image(systemName: "checkmark").foregroundStyle(.tint) }

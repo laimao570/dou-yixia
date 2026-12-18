@@ -8,7 +8,7 @@ struct DYStreakBadge: View {
             CachedAsyncImage(url: streak.icon.flatMap(URL.init(string:))) { image in
                 image.resizable().scaledToFit()
             } placeholder: {
-                Image(systemName: "flame.fill").foregroundStyle(.secondary)
+                Image(systemName: "flame.fill").foregroundStyle(DDPalette.textSecondary)
             }
             .frame(width: 18, height: 18)
             if !streak.text.isEmpty {

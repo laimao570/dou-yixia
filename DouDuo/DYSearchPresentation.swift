@@ -161,7 +161,7 @@ struct DYHotSearchRow: View {
                         .resizable().scaledToFit()
                         .foregroundStyle(LinearGradient(colors: [accent.mix(with: .white, by: 0.4), accent],
                                                         startPoint: .topLeading, endPoint: .bottomTrailing))
-                    Text(rank, format: .number).font(.footnote.bold().italic()).foregroundStyle(.white)
+                    Text(rank, format: .number).font(.footnote.bold().italic()).foregroundStyle(DDPalette.onMedia)
                 } else if rank <= 0 {
                     Image(systemName: "arrow.up.to.line").font(.footnote.bold()).foregroundStyle(accent)
                 } else {
@@ -170,11 +170,11 @@ struct DYHotSearchRow: View {
             }
             .frame(width: badgeSize, height: badgeSize)
             .accessibilityHidden(true)
-            Text(item.word).font(.footnote).foregroundStyle(.primary)
+            Text(item.word).font(.footnote).foregroundStyle(DDPalette.textPrimary)
                 .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
                 .frame(maxWidth: .infinity, alignment: .leading)
             if item.hot > 0 {
-                Text(heat).font(.caption2).monospacedDigit().foregroundStyle(.secondary)
+                Text(heat).font(.caption2).monospacedDigit().foregroundStyle(DDPalette.textSecondary)
                     .fixedSize()
             }
         }
@@ -456,7 +456,7 @@ struct DYSearchChips: View {
     private func chip(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title).font(.subheadline.weight(on ? .semibold : .regular))
-                .foregroundStyle(Color.primary.opacity(on ? 1 : 0.7))
+                .foregroundStyle(DDPalette.textPrimary.opacity(on ? 1 : 0.7))
                 .padding(.horizontal, 12).padding(.vertical, 6)
                 .background(RoundedRectangle(cornerRadius: 6).fill(Color.primary.opacity(on ? 0.16 : 0.07)))
         }
@@ -474,19 +474,19 @@ struct DYSearchUserRow: View {
                 .frame(width: 56, height: 56).clipShape(Circle())
                 .overlay(alignment: .bottom) {
                     if !user.liveRoomID.isEmpty && user.liveRoomID != "0" {
-                        Text("直播中").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                        Text("直播中").font(.system(size: 9, weight: .bold)).foregroundStyle(DDPalette.onMedia)
                             .padding(.horizontal, 4).padding(.vertical, 1)
                             .background(Capsule().fill(Color.pink)).offset(y: 4)
                     }
                 }
             VStack(alignment: .leading, spacing: 3) {
-                Text(user.name).font(.body.weight(.semibold)).foregroundStyle(Color.primary).lineLimit(1)
+                Text(user.name).font(.body.weight(.semibold)).foregroundStyle(DDPalette.textPrimary).lineLimit(1)
                 if !user.verify.isEmpty {
-                    Text(user.verify).font(.caption).foregroundStyle(Color.primary.opacity(0.6)).lineLimit(1)
+                    Text(user.verify).font(.caption).foregroundStyle(DDPalette.textPrimary.opacity(0.6)).lineLimit(1)
                 }
-                Text(fansLine).font(.caption).foregroundStyle(Color.primary.opacity(0.55)).lineLimit(1)
+                Text(fansLine).font(.caption).foregroundStyle(DDPalette.textPrimary.opacity(0.55)).lineLimit(1)
                 if !user.signature.isEmpty {
-                    Text(user.signature).font(.caption).foregroundStyle(Color.primary.opacity(0.45)).lineLimit(1)
+                    Text(user.signature).font(.caption).foregroundStyle(DDPalette.textPrimary.opacity(0.45)).lineLimit(1)
                 }
             }
             Spacer(minLength: 0)
@@ -570,7 +570,7 @@ struct DYSearchLiveList: View {
             .overlay { CachedAsyncImage(url: room.cover.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() } placeholder: { Color.white.opacity(0.06) } }
             .clipped()
             .overlay(alignment: .topLeading) {
-                Text("直播中").font(.caption2.weight(.bold)).foregroundStyle(.white)
+                Text("直播中").font(.caption2.weight(.bold)).foregroundStyle(DDPalette.onMedia)
                     .padding(.horizontal, 6).padding(.vertical, 3)
                     .background(RoundedRectangle(cornerRadius: 4).fill(Color.pink)).padding(6)
             }
@@ -579,7 +579,7 @@ struct DYSearchLiveList: View {
                     Text(room.title.isEmpty ? room.owner : room.title).font(.caption.weight(.semibold)).lineLimit(2, reservesSpace: true)
                     Text(room.viewers.isEmpty ? room.owner : "\(room.owner) · \(room.viewers)人在看").font(.caption2).opacity(0.8).lineLimit(1)
                 }
-                .foregroundStyle(.white).padding(8)
+                .foregroundStyle(DDPalette.onMedia).padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(LinearGradient(colors: [.clear, .black.opacity(0.65)], startPoint: .top, endPoint: .bottom))
             }
@@ -593,11 +593,11 @@ struct DYSearchFooter: View {
     let empty: Bool
     var body: some View {
         if let error {
-            Text(error).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(24)
+            Text(error).font(.footnote).foregroundStyle(DDPalette.textSecondary).multilineTextAlignment(.center).padding(24)
         } else if loading {
-            ProgressView().tint(.primary).padding(24)
+            ProgressView().tint(DDPalette.textPrimary).padding(24)
         } else if empty {
-            Text("这里还没有内容").font(.footnote).foregroundStyle(.secondary).padding(40)
+            Text("这里还没有内容").font(.footnote).foregroundStyle(DDPalette.textSecondary).padding(40)
         }
     }
 }

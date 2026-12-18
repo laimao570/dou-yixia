@@ -204,7 +204,7 @@ struct ODDouyinAccountRow: View {
                     Image(systemName: "music.note").font(.system(size: 16, weight: .heavy))
                         .foregroundStyle(Color(red: 0.15, green: 0.95, blue: 0.93)).offset(x: -1, y: -1)
                     Image(systemName: "music.note").font(.system(size: 16, weight: .heavy))
-                        .foregroundStyle(Color(red: 1.0, green: 0.17, blue: 0.33)).offset(x: 1, y: 1).blendMode(.screen)
+                        .foregroundStyle(DDPalette.accent).offset(x: 1, y: 1).blendMode(.screen)
                 }
                 .frame(width: 29, height: 29)
                 VStack(alignment: .leading, spacing: 2) {
@@ -217,9 +217,9 @@ struct ODDouyinAccountRow: View {
                 }
                 Spacer(minLength: 6)
                 if let b = item.button, !b.isEmpty {
-                    Text(b).font(.footnote.weight(.bold)).foregroundStyle(.white)
+                    Text(b).font(.footnote.weight(.bold)).foregroundStyle(DDPalette.onMedia)
                         .padding(.horizontal, 11).padding(.vertical, 5)
-                        .background(Color(red: 1.0, green: 0.17, blue: 0.33), in: Capsule())
+                        .background(DDPalette.accent, in: Capsule())
                 }
             }
             .contentShape(Rectangle())
@@ -288,7 +288,7 @@ struct ODLinkRow: View {
         } else if let u = ODAboutContent.iconURL(item.icon) {
             AsyncImage(url: u) { img in img.resizable().scaledToFill() } placeholder: { Color.secondary.opacity(0.15) }
         } else {
-            Image(systemName: "app.fill").resizable().scaledToFit().padding(5).foregroundStyle(.secondary)
+            Image(systemName: "app.fill").resizable().scaledToFit().padding(5).foregroundStyle(DDPalette.textSecondary)
         }
     }
 }

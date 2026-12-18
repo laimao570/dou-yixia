@@ -77,13 +77,13 @@ struct DYConversationCell: View, Equatable {
                             if let relation { DYRelationTag(label: relation) }
                             if let streak = row.streak { DYStreakBadge(streak: streak) }
                             Spacer(minLength: 8)
-                            Text(row.time).font(.system(size: 15)).foregroundStyle(.secondary).lineLimit(1)
+                            Text(row.time).font(.system(size: 15)).foregroundStyle(DDPalette.textSecondary).lineLimit(1)
                         }
                         if let senderLine {
-                            Text(senderLine).font(.system(size: 16)).foregroundStyle(.primary).lineLimit(1)
+                            Text(senderLine).font(.system(size: 16)).foregroundStyle(DDPalette.textPrimary).lineLimit(1)
                         }
                         HStack(alignment: .center, spacing: 8) {
-                            Text(contentLine).font(.system(size: 16)).foregroundStyle(.secondary)
+                            Text(contentLine).font(.system(size: 16)).foregroundStyle(DDPalette.textSecondary)
                                 .lineLimit(1).truncationMode(.tail)
                             Spacer(minLength: 0)
                             badge
@@ -92,7 +92,7 @@ struct DYConversationCell: View, Equatable {
                 }
             }
         }
-        .foregroundStyle(.primary)
+        .foregroundStyle(DDPalette.textPrimary)
         .padding(.horizontal, compact ? 8 : 16)
         .padding(.vertical, compact ? 12 : 10)
         .frame(maxWidth: .infinity, minHeight: compact ? 76 : 88)
@@ -110,7 +110,7 @@ struct DYConversationCell: View, Equatable {
             image.resizable().scaledToFill()
         } placeholder: {
             Image(systemName: "person.crop.circle.fill").resizable().scaledToFit()
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DDPalette.textSecondary)
         }
         .frame(width: compact ? 48 : 64, height: compact ? 48 : 64).clipShape(.circle)
         .overlay(alignment: .bottomTrailing) {
@@ -131,7 +131,7 @@ struct DYConversationCell: View, Equatable {
     private var mutedIcon: some View {
         Image(systemName: "bell.slash.fill")
             .font(.system(size: 13))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(DDPalette.textSecondary)
             .accessibilityLabel("消息免打扰")
     }
 
@@ -140,7 +140,7 @@ struct DYConversationCell: View, Equatable {
             // 免打扰会话（含群）：未读数只用灰色角标，不用红色——开了免打扰就是不想被红点提醒，
             // 也不计入「消息」入口红点（见 unreadTotal / conversationUnread，同抖音官方）。
             // 非免打扰保持红色数字角标，有新消息一眼能看到。
-            Text(badgeText).font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(.white)
+            Text(badgeText).font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(DDPalette.onMedia)
                 .padding(.horizontal, 7).padding(.vertical, 2.5)
                 .background(row.muted == true ? Color.secondary.opacity(0.55) : Color.red, in: .capsule)
                 .accessibilityLabel(row.muted == true ? "免打扰，\(row.badge) 条未读" : "\(row.badge) 条未读")

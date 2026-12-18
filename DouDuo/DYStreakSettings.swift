@@ -46,7 +46,7 @@ struct DYStreakSettingsScreen: View {
                     }
                 } label: {
                     HStack {
-                        Text("立即续一次").foregroundStyle(.primary)
+                        Text("立即续一次").foregroundStyle(DDPalette.textPrimary)
                         Spacer()
                         if busy { ProgressView() }
                     }

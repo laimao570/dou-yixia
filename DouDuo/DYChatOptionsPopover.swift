@@ -51,7 +51,7 @@ struct DYChatOptionsPopover: View {
                             Button { Task { await perform(option) } } label: {
                                 HStack(spacing: 12) {
                                     Image(systemName: symbol(for: option.title))
-                                        .font(.body).foregroundStyle(.secondary).frame(width: 22)
+                                        .font(.body).foregroundStyle(DDPalette.textSecondary).frame(width: 22)
                                     Text(option.title).multilineTextAlignment(.leading)
                                     Spacer(minLength: 16)
                                     if working == option.id {
@@ -60,7 +60,7 @@ struct DYChatOptionsPopover: View {
                                         Image(systemName: checked ? "checkmark.circle.fill" : "circle")
                                             .foregroundStyle(checked ? theme.accent.color(for: scheme) : .secondary)
                                     } else {
-                                        Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary)
+                                        Image(systemName: "chevron.forward").font(.caption).foregroundStyle(DDPalette.textSecondary)
                                     }
                                 }
                                 .frame(minHeight: 48)
@@ -77,10 +77,10 @@ struct DYChatOptionsPopover: View {
                         extraRow("清空聊天记录", "trash", id: "douyin.messages.options.clear", destructive: true) { confirmClear = true }
                         if clearedNote {
                             Text("已清空本机聊天记录。服务端和对方的记录不受影响，新消息会正常显示。")
-                                .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 18).padding(.vertical, 6)
+                                .font(.footnote).foregroundStyle(DDPalette.textSecondary).padding(.horizontal, 18).padding(.vertical, 6)
                         }
                         if let error {
-                            Text(error).font(.footnote).foregroundStyle(.secondary).padding(16)
+                            Text(error).font(.footnote).foregroundStyle(DDPalette.textSecondary).padding(16)
                             Button("重试") { Task { await reload() } }.padding(.bottom, 16)
                         }
                     }
@@ -130,7 +130,7 @@ struct DYChatOptionsPopover: View {
                     .foregroundStyle(destructive ? Color.red : Color.secondary).frame(width: 22)
                 Text(title).foregroundStyle(destructive ? Color.red : Color.primary)
                 Spacer(minLength: 16)
-                Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary)
+                Image(systemName: "chevron.forward").font(.caption).foregroundStyle(DDPalette.textSecondary)
             }
             .frame(minHeight: 48)
             .padding(.horizontal, 18).padding(.vertical, 2)

@@ -141,14 +141,14 @@ struct DYGroupInfoScreen: View {
                 .frame(maxWidth: 640)
                 .frame(maxWidth: .infinity)
             }
-            .background(Color(uiColor: .systemGroupedBackground))
+            .background(DDPalette.background)
             .navigationTitle("群信息")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     Button { dismiss() } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DDPalette.textSecondary)
                     }
                     .accessibilityLabel("关闭")
                     .accessibilityIdentifier("douyin.messages.groupInfo.close")
@@ -166,15 +166,15 @@ struct DYGroupInfoScreen: View {
     private func errorBanner(_ message: String) -> some View {
         HStack(spacing: 10) {
             Image(systemName: "exclamationmark.circle")
-                .foregroundStyle(.secondary)
-            Text(message).font(.footnote).foregroundStyle(.secondary)
+                .foregroundStyle(DDPalette.textSecondary)
+            Text(message).font(.footnote).foregroundStyle(DDPalette.textSecondary)
             Spacer(minLength: 8)
             Button("重试") { reloadToken += 1 }
                 .font(.footnote.weight(.semibold))
                 .accessibilityIdentifier("douyin.messages.groupInfo.retry")
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
-        .background(Color(uiColor: .secondarySystemGroupedBackground),
+        .background(DDPalette.card,
                     in: .rect(cornerRadius: 12))
     }
 
@@ -186,7 +186,7 @@ struct DYGroupInfoScreen: View {
                 ZStack {
                     Color.secondary.opacity(0.15)
                     Image(systemName: "person.2.fill")
-                        .font(.title2).foregroundStyle(.secondary)
+                        .font(.title2).foregroundStyle(DDPalette.textSecondary)
                 }
             }
             .frame(width: 72, height: 72)
@@ -197,12 +197,12 @@ struct DYGroupInfoScreen: View {
                     .font(.title3.weight(.semibold))
                     .lineLimit(2)
                 Text(memberCountText)
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(DDPalette.textSecondary)
             }
             Spacer(minLength: 0)
         }
         .padding(16)
-        .background(Color(uiColor: .secondarySystemGroupedBackground),
+        .background(DDPalette.card,
                     in: .rect(cornerRadius: 16))
     }
 
@@ -216,10 +216,10 @@ struct DYGroupInfoScreen: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
                 .font(.footnote.weight(.semibold))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DDPalette.textSecondary)
                 .padding(.leading, 4)
             content()
-                .background(Color(uiColor: .secondarySystemGroupedBackground),
+                .background(DDPalette.card,
                             in: .rect(cornerRadius: 16))
         }
     }
@@ -230,7 +230,7 @@ struct DYGroupInfoScreen: View {
                 if loading && members.isEmpty {
                     HStack(spacing: 10) {
                         ProgressView()
-                        Text("正在加载成员…").font(.subheadline).foregroundStyle(.secondary)
+                        Text("正在加载成员…").font(.subheadline).foregroundStyle(DDPalette.textSecondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(16)
@@ -238,7 +238,7 @@ struct DYGroupInfoScreen: View {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("暂时没拿到成员列表").font(.subheadline.weight(.medium))
                         Text("群成员资料还没同步到本机，回到聊天里多看几条消息后再打开试试。")
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.footnote).foregroundStyle(DDPalette.textSecondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(16)
@@ -252,7 +252,7 @@ struct DYGroupInfoScreen: View {
                     .padding(16)
                     if !participantsKnown {
                         Text("成员列表为已加载到的成员")
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.footnote).foregroundStyle(DDPalette.textSecondary)
                             .padding(.horizontal, 16).padding(.bottom, 14)
                     }
                 }
@@ -272,14 +272,14 @@ struct DYGroupInfoScreen: View {
                     ZStack {
                         Color.secondary.opacity(0.15)
                         Image(systemName: "person.crop.circle.fill")
-                            .font(.title).foregroundStyle(.secondary)
+                            .font(.title).foregroundStyle(DDPalette.textSecondary)
                     }
                 }
                 .frame(width: 56, height: 56)
                 .clipShape(.circle)
                 Text(member.name)
                     .font(.caption)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(DDPalette.textPrimary)
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
@@ -302,11 +302,11 @@ struct DYGroupInfoScreen: View {
             }
             if let settingError {
                 Text(settingError)
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(DDPalette.textSecondary)
                     .padding(.leading, 4)
             } else if let settingsNote {
                 Text(settingsNote)
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(DDPalette.textSecondary)
                     .padding(.leading, 4)
             }
         }
@@ -315,7 +315,7 @@ struct DYGroupInfoScreen: View {
     private func settingRow(title: String, symbol: String, pin: Bool) -> some View {
         HStack(spacing: 12) {
             Image(systemName: symbol)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DDPalette.textSecondary)
                 .frame(width: 28)
             Text(title).font(.body)
             Spacer(minLength: 12)
@@ -340,7 +340,7 @@ struct DYGroupInfoScreen: View {
                 .font(.body.weight(.medium))
                 .foregroundStyle(.red)
                 .frame(maxWidth: .infinity, minHeight: 52)
-                .background(Color(uiColor: .secondarySystemGroupedBackground),
+                .background(DDPalette.card,
                             in: .rect(cornerRadius: 16))
         }
         .buttonStyle(.plain)

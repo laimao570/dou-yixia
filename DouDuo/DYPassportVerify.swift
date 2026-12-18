@@ -139,7 +139,7 @@ enum DYPassportVerify {
 
         override func viewDidLoad() {
             super.viewDidLoad()
-            view.backgroundColor = .systemBackground
+            view.backgroundColor = DDPalette.uiBackground
             let cfg = WKWebViewConfiguration()
             cfg.websiteDataStore = .default()
             cfg.allowsInlineMediaPlayback = true
@@ -302,7 +302,7 @@ enum DYCaptchaPage {
 
         override func viewDidLoad() {
             super.viewDidLoad()
-            view.backgroundColor = .systemBackground
+            view.backgroundColor = DDPalette.uiBackground
             let cfg = WKWebViewConfiguration()
             cfg.websiteDataStore = .default()
             cfg.allowsInlineMediaPlayback = true

@@ -91,7 +91,7 @@ struct DYChatBackgroundPicker: View {
                                 .frame(height: 52).clipShape(.rect(cornerRadius: 10))
                                 .overlay {
                                     if store.choice(conversationID) == p.id {
-                                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.white)
+                                        Image(systemName: "checkmark.circle.fill").foregroundStyle(DDPalette.onMedia)
                                             .shadow(radius: 3)
                                     }
                                 }
@@ -109,7 +109,7 @@ struct DYChatBackgroundPicker: View {
             .accessibilityIdentifier("douyin.messages.options.background.photo")
             Button("恢复默认背景", role: .destructive) { store.reset(conversationID) }
                 .frame(maxWidth: .infinity, minHeight: 40)
-            Text("只保存在本机这个会话里，不上传。").font(.footnote).foregroundStyle(.secondary)
+            Text("只保存在本机这个会话里，不上传。").font(.footnote).foregroundStyle(DDPalette.textSecondary)
         }
         .padding(.horizontal, 18).padding(.vertical, 10)
         .onChange(of: picked) { _, item in
@@ -145,24 +145,24 @@ struct DYChatSearchPanel: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                Image(systemName: "magnifyingglass").foregroundStyle(DDPalette.textSecondary)
                 TextField("搜索聊天内容", text: $query)
                     .textFieldStyle(.plain).autocorrectionDisabled()
                     .accessibilityIdentifier("douyin.messages.options.search.field")
                 if !query.isEmpty {
                     Button("清除", systemImage: "xmark.circle.fill") { query = "" }
-                        .labelStyle(.iconOnly).foregroundStyle(.secondary)
+                        .labelStyle(.iconOnly).foregroundStyle(DDPalette.textSecondary)
                 }
             }
             .padding(.horizontal, 12).frame(minHeight: 40)
-            .background(Color(.secondarySystemBackground), in: .capsule)
+            .background(DDPalette.card, in: .capsule)
             if query.trimmingCharacters(in: .whitespaces).isEmpty {
                 Text("在已加载的 \(messages.count) 条消息里查找，往上翻可加载更早的。")
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(DDPalette.textSecondary)
             } else if results.isEmpty {
-                Text("没找到包含「\(query)」的消息").font(.footnote).foregroundStyle(.secondary)
+                Text("没找到包含「\(query)」的消息").font(.footnote).foregroundStyle(DDPalette.textSecondary)
             } else {
-                Text("\(results.count) 条结果").font(.footnote).foregroundStyle(.secondary)
+                Text("\(results.count) 条结果").font(.footnote).foregroundStyle(DDPalette.textSecondary)
                 ScrollView {
                     VStack(spacing: 0) {
                         ForEach(results, id: \.rowKey) { m in
@@ -170,7 +170,7 @@ struct DYChatSearchPanel: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(m.preview).lineLimit(2).multilineTextAlignment(.leading)
                                     Text(DYNativeChatView.timeLabel(m.createdMS))
-                                        .font(.caption2).foregroundStyle(.secondary)
+                                        .font(.caption2).foregroundStyle(DDPalette.textSecondary)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.vertical, 8).contentShape(.rect)

@@ -238,7 +238,7 @@ private struct DDHeatPanel: View {
 
     private func row(_ k: String, _ v: String, _ c: Color) -> some View {
         HStack(spacing: 4) {
-            Text(k).foregroundStyle(.white.opacity(0.6))
+            Text(k).foregroundStyle(DDPalette.onMedia.opacity(0.6))
             Text(v).foregroundStyle(c)
         }
     }

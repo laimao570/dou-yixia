@@ -78,17 +78,17 @@ private struct DYGestureGuideCard: View {
             VStack(alignment: .leading, spacing: 16) {
                 Text("手势说明")
                     .font(.title3.weight(.bold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(DDPalette.onMedia)
                 ForEach(items) { item in
                     HStack(alignment: .top, spacing: 12) {
                         Image(systemName: item.symbol)
                             .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(DDPalette.onMedia)
                             .frame(width: 36, height: 36)
                             .background(Circle().fill(.white.opacity(0.16)))
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(item.title).font(.subheadline.weight(.semibold)).foregroundStyle(.white)
-                            Text(item.detail).font(.footnote).foregroundStyle(.white.opacity(0.75))
+                            Text(item.title).font(.subheadline.weight(.semibold)).foregroundStyle(DDPalette.onMedia)
+                            Text(item.detail).font(.footnote).foregroundStyle(DDPalette.onMedia.opacity(0.75))
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
@@ -101,14 +101,13 @@ private struct DYGestureGuideCard: View {
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
                 .buttonStyle(.borderedProminent)
-                .tint(.white.opacity(0.92))
+                .tint(DDPalette.onMedia.opacity(0.92))
                 .foregroundStyle(.black)
                 .accessibilityIdentifier("douyin.gestureGuide.done")
             }
             .padding(22)
             .frame(maxWidth: 360)
             .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.ultraThinMaterial))
-            .environment(\.colorScheme, .dark)
             .padding(.horizontal, 28)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("douyin.gestureGuide")

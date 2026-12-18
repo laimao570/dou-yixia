@@ -107,7 +107,7 @@ struct DYConceptNavSlotsScreen: View {
         List {
             Section {
                 DDSettingRow(icon: "house.fill", tint: DDSettingTint.gray, title: "推荐") {
-                    Text("固定").font(.subheadline).foregroundStyle(.secondary)
+                    Text("固定").font(.subheadline).foregroundStyle(DDPalette.textSecondary)
                 }
                 ForEach(0..<3, id: \.self) { i in
                     let cur = DYConceptNavSlots.option(slots[i])
@@ -120,7 +120,7 @@ struct DYConceptNavSlotsScreen: View {
                     }
                 }
                 DDSettingRow(icon: "ellipsis", tint: DDSettingTint.gray, title: "更多") {
-                    Text("固定").font(.subheadline).foregroundStyle(.secondary)
+                    Text("固定").font(.subheadline).foregroundStyle(DDPalette.textSecondary)
                 }
             } footer: {
                 Text("换下来的直播 / 信息 / 我的会放进「更多」面板里，照样能点到。")
@@ -349,7 +349,6 @@ struct DYConceptNavCapsule: View {
             DYSpeechBubble(radius: 26, tail: DYConceptMetrics.bubbleTail, tailBottom: DYConceptMetrics.bubbleTailBottom)
                 .stroke(Color.white.opacity(0.14), lineWidth: 0.5)
         }
-        .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("douyin.concept.morePanel")
     }
@@ -397,7 +396,6 @@ struct DYConceptNavCapsule: View {
             Capsule().fill(Color.black.opacity(0.55))
             Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.5)
         }
-        .environment(\.colorScheme, .dark)
         .overlay {
             if progressRing { DYConceptProgressRing().padding(-DYConceptProgressRing.outset) }
         }
@@ -432,7 +430,7 @@ struct DYConceptNavCapsule: View {
                 if e.id == "messages" && unread > 0 {
                     Text(unreadText)
                         .font(.system(size: 10, weight: .bold)).monospacedDigit()
-                        .foregroundStyle(.white)
+                        .foregroundStyle(DDPalette.onMedia)
                         .padding(.horizontal, 4)
                         .frame(minWidth: 15, minHeight: 15)
                         .background(Capsule().fill(theme.status.danger.color(for: scheme)))
@@ -462,18 +460,17 @@ struct DYConceptNavCapsule: View {
             HStack(spacing: 6) {
                 Text(e.title)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(DDPalette.onMedia)
                     .fixedSize()
                     .padding(.horizontal, 12).frame(height: 32)
                     .background(Capsule().fill(Color.black.opacity(0.85)))
                 Image(systemName: e.icon)
                     .font(.system(size: 30, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(DDPalette.onMedia)
                     .frame(width: d, height: d)
                     .background(Circle().fill(Color.black.opacity(0.85)))
                     .overlay(Circle().strokeBorder(Color.white.opacity(0.45), lineWidth: 1))
             }
-            .environment(\.colorScheme, .dark)
             .offset(x: (d - DYConceptMetrics.width) / 2 - 2,
                     y: DYConceptMetrics.navPadding + DYConceptMetrics.navItemHeight * (CGFloat(t.current) + 0.5) - d / 2)
             .allowsHitTesting(false)
@@ -821,7 +818,6 @@ struct DYConceptShareBubble: View {
                         DYSpeechBubble(radius: 26, tail: tail, tailBottom: tailBottom)
                             .stroke(Color.white.opacity(0.14), lineWidth: 0.5)
                     }
-                    .environment(\.colorScheme, .dark)
                     .scaleEffect(DYConceptMetrics.forwardBubbleScale, anchor: UnitPoint(x: 1, y: 1))
                     .padding(.trailing, max(0, geo.size.width - a.minX + 2))
                     .padding(.bottom, max(8, geo.size.height - (a.midY + tailBottom)))

@@ -243,7 +243,7 @@ struct DYSettingsScreen: View {
                     } label: {
                         DDSettingRow(icon: "eye.slash.fill", tint: DDSettingTint.blue, title: "按关键词屏蔽视频", showsChevron: true) {
                             let n = DYHashtagFilter(rawValue: blockedHashtags).tags.count
-                            Text(n == 0 ? "未设置" : "已屏蔽 \(n) 个").font(.subheadline).foregroundStyle(.secondary)
+                            Text(n == 0 ? "未设置" : "已屏蔽 \(n) 个").font(.subheadline).foregroundStyle(DDPalette.textSecondary)
                         }
                     }
                     .accessibilityIdentifier("douyin.hashtags.manage")
@@ -311,7 +311,7 @@ struct DYSettingsScreen: View {
                         DDSettingRow(icon: "externaldrive.fill", tint: DDSettingTint.green, title: "储存空间", subtitle: "视频缓存、离线视频", showsChevron: true) {
                             if let cacheBytes {
                                 Text(ByteCountFormatter.string(fromByteCount: cacheBytes, countStyle: .file))
-                                    .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                                    .font(.subheadline.monospacedDigit()).foregroundStyle(DDPalette.textSecondary)
                             } else {
                                 ProgressView().controlSize(.small)
                             }
@@ -329,10 +329,10 @@ struct DYSettingsScreen: View {
                         DDSettingRow(icon: "tray.full.fill", tint: DDSettingTint.blue, title: "我的反馈",
                                      subtitle: feedback.unreadCount > 0 ? "有 \(feedback.unreadCount) 条新进度" : nil, showsChevron: true) {
                             if feedback.unreadCount > 0 {
-                                Text("\(feedback.unreadCount)").font(.caption.weight(.bold).monospacedDigit()).foregroundStyle(.white)
+                                Text("\(feedback.unreadCount)").font(.caption.weight(.bold).monospacedDigit()).foregroundStyle(DDPalette.onMedia)
                                     .frame(minWidth: 20, minHeight: 20).background(accent, in: Capsule())
                             } else if feedback.records.count > 0 {
-                                Text("\(feedback.records.count)").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                                Text("\(feedback.records.count)").font(.subheadline.monospacedDigit()).foregroundStyle(DDPalette.textSecondary)
                             }
                         }
                     }
@@ -341,7 +341,7 @@ struct DYSettingsScreen: View {
                         DDSettingRow(icon: "bell.badge.fill", tint: DDSettingTint.blue, title: "通知",
                                      subtitle: notices.unread > 0 ? "有 \(notices.unread) 条新通知" : "新功能、使用教程", showsChevron: true) {
                             if notices.unread > 0 {
-                                Text("\(notices.unread)").font(.caption.weight(.bold).monospacedDigit()).foregroundStyle(.white)
+                                Text("\(notices.unread)").font(.caption.weight(.bold).monospacedDigit()).foregroundStyle(DDPalette.onMedia)
                                     .frame(minWidth: 20, minHeight: 20).background(Color.red, in: Capsule())
                             }
                         }
@@ -353,7 +353,7 @@ struct DYSettingsScreen: View {
                     NavigationLink { DDAboutScreen() } label: {
                         DDSettingRow(icon: "info.circle.fill", tint: DDSettingTint.gray, title: "关于 dou一下",
                                      subtitle: "laimao570 · GitHub", showsChevron: true) {
-                            Text("v\(DDUpdateChecker.currentVersion)").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                            Text("v\(DDUpdateChecker.currentVersion)").font(.subheadline.monospacedDigit()).foregroundStyle(DDPalette.textSecondary)
                         }
                     }
                     .accessibilityIdentifier("douyin.about.entry")
@@ -384,7 +384,7 @@ struct DDGlassSection<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let title {
-                Text(title).font(.footnote).foregroundStyle(.secondary)
+                Text(title).font(.footnote).foregroundStyle(DDPalette.textSecondary)
                     .padding(.leading, 18)
             }
             VStack(spacing: 0) { content() }
@@ -393,7 +393,7 @@ struct DDGlassSection<Content: View>: View {
                 .glassEffect(.regular, in: .rect(cornerRadius: 26))
                 // 第十二轮：不再叠 shadow——玻璃卡本身已有边缘高光，阴影在弹出/滚动时逐帧离屏合成
             if let footer {
-                Text(footer).font(.footnote).foregroundStyle(.secondary)
+                Text(footer).font(.footnote).foregroundStyle(DDPalette.textSecondary)
                     .padding(.horizontal, 18)
             }
         }
@@ -407,7 +407,7 @@ extension View {
     func ddSettingsGlassBackdrop(scheme: ColorScheme) -> some View {
         background {
             ZStack {
-                Color(uiColor: .systemGroupedBackground)
+                DDPalette.background
                 RadialGradient(colors: [Color.blue.opacity(scheme == .dark ? 0.38 : 0.30), .clear],
                                center: .topLeading, startRadius: 0, endRadius: 420)
                 RadialGradient(colors: [Color.purple.opacity(scheme == .dark ? 0.32 : 0.24), .clear],
@@ -444,12 +444,12 @@ struct DDSettingRow<Trailing: View>: View {
         HStack(spacing: 14) {
             Image(systemName: icon)
                 .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(.white)
+                .foregroundStyle(DDPalette.onMedia)
                 .frame(width: 29, height: 29)
                 .background(tint.gradient, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.body).foregroundStyle(.primary).layoutPriority(1)
-                if let subtitle { Text(subtitle).font(.footnote).foregroundStyle(.secondary) }
+                Text(title).font(.body).foregroundStyle(DDPalette.textPrimary).layoutPriority(1)
+                if let subtitle { Text(subtitle).font(.footnote).foregroundStyle(DDPalette.textSecondary) }
             }
             Spacer(minLength: 8)
             trailing()
@@ -535,12 +535,12 @@ struct DDAboutScreen: View {
             DDGlassSection(title: nil) {
                 VStack(spacing: 10) {
                     Image(systemName: "music.note")
-                        .font(.system(size: 42, weight: .bold)).foregroundStyle(.white)
+                        .font(.system(size: 42, weight: .bold)).foregroundStyle(DDPalette.onMedia)
                         .frame(width: 84, height: 84)
                         .background(Color(red: 0.10, green: 0.43, blue: 0.88),
                                     in: .rect(cornerRadius: 19, style: .continuous))
                     Text("dou一下").font(.title2.weight(.bold))
-                    Text("刷抖音，滑得顺一点").font(.subheadline).foregroundStyle(.secondary)
+                    Text("刷抖音，滑得顺一点").font(.subheadline).foregroundStyle(DDPalette.textSecondary)
                     Text("版本 \(DDUpdateChecker.currentVersion)").font(.footnote.monospacedDigit()).foregroundStyle(.tertiary)
                 }
                 .frame(maxWidth: .infinity).padding(.vertical, 12)

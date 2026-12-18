@@ -8,8 +8,8 @@ enum FCFeedbackApp {
 
     // 跟随亮 / 暗外观：系统语义色 + App 主色
     static var background: Color { .ddBackground }
-    static var surface: Color { Color(uiColor: .secondarySystemGroupedBackground) }
-    static var surfaceHigh: Color { Color(uiColor: .tertiarySystemFill) }
+    static var surface: Color { DDPalette.card }
+    static var surfaceHigh: Color { DDPalette.placeholder }
     static var accent: Color { DDTheme().accent.light }
     static var onAccent: Color { .white }
     static var textPrimary: Color { .primary }

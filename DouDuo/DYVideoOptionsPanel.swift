@@ -68,7 +68,7 @@ struct DYVideoOptionsPanel: View {
                                     } label: {
                                         Text(rate.formatted(.number.precision(.fractionLength(0...2))))
                                             .font(.subheadline.weight(abs(playbackRate - rate) < 0.01 ? .semibold : .regular))
-                                            .foregroundStyle(.primary)
+                                            .foregroundStyle(DDPalette.textPrimary)
                                             .frame(maxWidth: .infinity, minHeight: 44)
                                             .background(.black.opacity(abs(playbackRate - rate) < 0.01 ? 0.30 : 0.12), in: .capsule)
                                             .contentShape(Rectangle())
@@ -128,7 +128,7 @@ struct DYVideoOptionsPanel: View {
             .accessibilityIdentifier("douyin.options.list")
         }
         .font(.subheadline)
-        .foregroundStyle(.primary)
+        .foregroundStyle(DDPalette.textPrimary)
         .tint(theme.accent.color(for: scheme))
         .buttonStyle(.plain)
         .accessibilityElement(children: .contain)
@@ -142,7 +142,7 @@ struct DYVideoOptionsPanel: View {
                 Image(systemName: icon).font(.title3)
                 Text(title).font(.caption).lineLimit(1).minimumScaleFactor(0.8)
             }
-            .foregroundStyle(.primary)
+            .foregroundStyle(DDPalette.textPrimary)
             .frame(maxWidth: .infinity, minHeight: 64)
             .background(.black.opacity(selected ? 0.30 : 0.12), in: RoundedRectangle(cornerRadius: 18))
             .padding(.horizontal, 3)

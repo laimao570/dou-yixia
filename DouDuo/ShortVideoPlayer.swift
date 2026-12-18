@@ -528,6 +528,10 @@ struct PlayerPage: View {
     @State private var seekDelta: Double = 0
     @State private var previewImage: UIImage?
     @State private var lastPreviewAt: Double = 0
+    /// 预览图请求代号：旧请求晚回来不许盖掉新位置的图（拖动时预览停在 0:00 的主因之一）
+    @State private var previewGen = 0
+    /// 节流窗口内被压下的最新预览位置：窗口一过补发，不丢最后落点
+    @State private var pendingPreviewTime: Double?
     /// 每次跳转 +1：旧跳转的踢 / 卡死检查 / 日志看到不是自己就收手
     @State private var seekGen = 0
     /// 跳转发出后还没落地的目标位置：这期间 currentTime() 仍是跳之前的旧位置（还在往前走），
@@ -693,7 +697,7 @@ struct PlayerPage: View {
                                                                videoAspect: videoAspect, fills: fillsVideoPlane,
                                                                raisesFit: !showsVideoAboveComments))
                         if !cleanScreen && isActive && !isPlaying && (player != nil || vlc != nil) && !seeking {
-                            Image(systemName: "play.fill").font(.system(size: 52 * ui)).foregroundStyle(.white.opacity(0.75))
+                            Image(systemName: "play.fill").font(.system(size: 52 * ui)).foregroundStyle(DDPalette.onMedia.opacity(0.75))
                         }
                     }
                     .frame(width: geometry.size.width, height: geometry.size.height)
@@ -766,7 +770,7 @@ struct PlayerPage: View {
                 seekHUD
             }
             if !usesClassicVideoLayout && !cleanScreen && isActive && !isPlaying && (player != nil || vlc != nil) && !seeking {
-                Image(systemName: "play.fill").font(.system(size: 52 * ui)).foregroundStyle(.white.opacity(0.9))
+                Image(systemName: "play.fill").font(.system(size: 52 * ui)).foregroundStyle(DDPalette.onMedia.opacity(0.9))
                     .themeShadow(.mediaLabel)
                     .allowsHitTesting(false)
             }
@@ -1126,7 +1130,7 @@ struct PlayerPage: View {
                     }
                 }
             } else {
-                ProgressView().tint(.white)
+                ProgressView().tint(DDPalette.onMedia)
             }
             if vlc == nil, let hd = hdPlayer {
                 // 0.001 而不是 0：完全透明的层可能不出画面，换上来时会黑一下
@@ -1165,7 +1169,7 @@ struct PlayerPage: View {
         Button(action: cycleRate) {
             Label(rateText(effectiveRate), systemImage: "speedometer")
                 .font(.caption.weight(.bold)).monospacedDigit()
-                .foregroundStyle(.white)
+                .foregroundStyle(DDPalette.onMedia)
                 .padding(.horizontal, 10)
                 .frame(minHeight: 32)
                 .background(.black.opacity(0.45), in: .capsule)
@@ -1201,25 +1205,36 @@ struct PlayerPage: View {
         else if isPlaying { seamAudio.setRate(Float(liveRate)) } else { seamAudio.pause() }
     }
 
-    private func beginSeekGesture() {
-        guard duration > 0 else { return }
-        // 能看见、能拖，就把这一条切成当前条；否则 seek 被 canControlPlayback 拦掉，
-        // 只剩预览小图在动，松手后画面不动（真机日志：DDSEEKNET ... 未起播 tcs=0）。
+    /// 拖动开始前把 current 刷成播放器真实位置（clock 每 0.25 秒才跳一次，
+    /// 直接拿它当锚点会让预览时间/增量从旧位置算，显示 0:00/+0s 对不上手）
+    @discardableResult
+    private func refreshCurrentForSeek() -> Bool {
         if !canControlPlayback {
             NotificationCenter.default.post(name: .dyRequestActivateVideo, object: id)
         }
         if let v = vlc { current = v.current }
         else if let aSec = seamAudio.currentMediaTime { current = aSec }
-        else if let p = player { current = p.currentTime().seconds } else { return }
+        else if let p = player { current = p.currentTime().seconds } else { return false }
+        return current.isFinite
+    }
+
+    private func beginSeekGesture() {
+        guard duration > 0 else { return }
+        // 能看见、能拖，就把这一条切成当前条；否则 seek 被 canControlPlayback 拦掉，
+        // 只剩预览小图在动，松手后画面不动（真机日志：DDSEEKNET ... 未起播 tcs=0）。
+        guard refreshCurrentForSeek() else { return }
         holdAnchor = current
         seekPreview = current
+        seekDelta = 0
+        previewImage = nil
         seeking = true
+        requestPreview(seekPreview)
     }
 
     private func changeSeekGesture(_ dx: CGFloat, _ w: CGFloat) {
         guard duration > 0, seeking else { return }
         seekPreview = max(0, min(duration, holdAnchor + dx / max(w, 1) * duration * 0.9))
-        seekDelta = seekPreview - current
+        seekDelta = seekPreview - holdAnchor
         requestPreview(seekPreview)
     }
 
@@ -1229,7 +1244,8 @@ struct PlayerPage: View {
 
     /// 松手：取消还没出来的预览小图（不再占加载线程），跳过去，量「松手 → 真正在播」用了多久
     private func finishSeek() {
-        imgGen?.cancelAllCGImageGeneration()
+        imgGen?.cancelAllCGImageGeneration(); imgGen = nil
+        previewGen &+= 1; pendingPreviewTime = nil
         let target = seekPreview
         let probe = DDSeekProbe.drain()
         seekTo(target); seeking = false; previewImage = nil
@@ -1339,15 +1355,24 @@ struct PlayerPage: View {
     }
 
     private var seekHUD: some View {
-        VStack(spacing: 10) {
+        // 预览框按视频真实比例（竖屏就竖框）：以前写死 196×110 横框，
+        // 竖屏帧被 fill 裁掉大半再拉糊，比例完全不对
+        let aspect: CGFloat = {
+            if videoAspect > 0 { return CGFloat(videoAspect) }
+            if let img = previewImage, img.size.height > 0 { return img.size.width / img.size.height }
+            return 16.0 / 9.0
+        }()
+        let boxW: CGFloat = 220 * ui, boxH: CGFloat = 168 * ui
+        let w = min(boxW, boxH * aspect), h = w / aspect
+        return VStack(spacing: 10) {
             Group {
                 if let img = previewImage {
-                    Image(uiImage: img).resizable().aspectRatio(contentMode: .fill)
+                    Image(uiImage: img).resizable().scaledToFill()
                 } else {
-                    Color.black.opacity(0.4).overlay(ProgressView().tint(.white))
+                    Color.black.opacity(0.4).overlay(ProgressView().tint(DDPalette.onMedia))
                 }
             }
-            .frame(width: 196 * ui, height: 110 * ui)
+            .frame(width: w, height: h)
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             HStack(spacing: 8) {
                 Text(fmt(seekPreview)).font(.subheadline.weight(.bold).monospacedDigit())
@@ -1356,7 +1381,7 @@ struct PlayerPage: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(seekDelta >= 0 ? Color.green : Color.orange)
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(DDPalette.onMedia)
         }
         .dyPlaybackHintStyle()
     }
@@ -1364,15 +1389,19 @@ struct PlayerPage: View {
     private func progressBar(_ cur: Double) -> some View {
         let pos = seeking ? seekPreview : cur
         let frac = duration > 0 ? max(0, min(1, pos / duration)) : 0
+        // 滑块半径恒定内缩轨道：滑块中心 = 手指落点，拖动/显示同一映射，不错位
+        let knobR: CGFloat = 7.5 * ui
         // 不显示时间（拖动时预览气泡里有），只留细进度条
         return VStack(spacing: 0) {
             GeometryReader { g in
+                let usable = max(g.size.width - knobR * 2, 1)
+                let centerX = knobR + usable * frac
                 ZStack(alignment: .leading) {
                     // 平时半透明不挡画面，只有进度条拖动时才变实
                     Capsule().fill(.white.opacity(seeking ? 0.28 : 0.12)).frame(height: (seeking ? 6 : 2) * ui)
-                    Capsule().fill(.white.opacity(seeking ? 1 : 0.4)).frame(width: g.size.width * frac, height: (seeking ? 6 : 2) * ui)
+                    Capsule().fill(.white.opacity(seeking ? 1 : 0.4)).frame(width: centerX, height: (seeking ? 6 : 2) * ui)
                     Circle().fill(.white.opacity(seeking ? 1 : 0.45)).frame(width: (seeking ? 15 : 6) * ui, height: (seeking ? 15 : 6) * ui)
-                        .offset(x: max(0, g.size.width * frac - (seeking ? 7.5 : 3) * ui))
+                        .offset(x: centerX - (seeking ? knobR : 3 * ui))
                 }
                 .frame(maxHeight: .infinity)
                 .onAppear { barWidth = g.size.width }
@@ -1386,9 +1415,19 @@ struct PlayerPage: View {
             .gesture(DragGesture(minimumDistance: 0)
                     .onChanged { v in
                         guard duration > 0 else { return }
-                        if !seeking { holdAnchor = current; seeking = true }
-                        seekPreview = max(0, min(duration, holdAnchor + v.translation.width / max(barWidth, 1) * duration))
-                        seekDelta = seekPreview - current
+                        if !seeking {
+                            // 锚点刷成真实位置，增量/预览时间才对得上
+                            guard refreshCurrentForSeek() else { return }
+                            holdAnchor = current
+                            previewImage = nil
+                            seeking = true
+                        }
+                        // 绝对定位：手指在哪进度到哪（以前是相对位移，
+                        // 按在进度条后段拖，预览还停在当前时间附近，滑块与手对不上）
+                        let usable = max(barWidth - knobR * 2, 1)
+                        let x = v.location.x - 16 * ui - knobR
+                        seekPreview = max(0, min(duration, Double(x / usable) * duration))
+                        seekDelta = seekPreview - holdAnchor
                         requestPreview(seekPreview)
                     }
                     .onEnded { _ in if seeking { finishSeek() } })
@@ -2587,19 +2626,40 @@ struct PlayerPage: View {
         if imgGen == nil, let a = player?.currentItem?.asset as? AVURLAsset {
             let gen = AVAssetImageGenerator(asset: DYStream.peekAsset(for: a))
             gen.appliesPreferredTrackTransform = true
-            gen.maximumSize = CGSize(width: 320, height: 180)
-            gen.requestedTimeToleranceBefore = CMTime(seconds: 1.5, preferredTimescale: 600)
-            gen.requestedTimeToleranceAfter = CMTime(seconds: 1.5, preferredTimescale: 600)
+            // 正方形上限保原比例（以前 320×180 横框，竖屏帧只剩一百多像素宽再拉糊）；
+            // 720 足够预览框 220pt@3x，容差收紧到 0.4 秒，图与标注时间对得上
+            gen.maximumSize = CGSize(width: 720, height: 720)
+            gen.requestedTimeToleranceBefore = CMTime(seconds: 0.4, preferredTimescale: 600)
+            gen.requestedTimeToleranceAfter = CMTime(seconds: 0.4, preferredTimescale: 600)
             imgGen = gen
         }
         guard let gen = imgGen else { return }
         let now = Date().timeIntervalSince1970
-        guard now - lastPreviewAt > 0.15 else { return }
+        let wait = 0.15 - (now - lastPreviewAt)
+        if wait > 0 {
+            // 节流不丢最新落点：记下待发位置，窗口一过补发（以前直接 return，
+            // 快速拖动时最后位置的预览永远不来，图停在起手帧）
+            let firstPending = pendingPreviewTime == nil
+            pendingPreviewTime = time
+            if firstPending {
+                DispatchQueue.main.asyncAfter(deadline: .now() + wait) {
+                    guard seeking, let t = pendingPreviewTime else { return }
+                    pendingPreviewTime = nil
+                    requestPreview(t)
+                }
+            }
+            return
+        }
         lastPreviewAt = now
+        pendingPreviewTime = nil
+        previewGen &+= 1
+        let token = previewGen
+        gen.cancelAllCGImageGeneration()
         gen.generateCGImagesAsynchronously(forTimes: [NSValue(time: CMTime(seconds: time, preferredTimescale: 600))]) { _, cg, _, result, _ in
             if result == .succeeded, let cg {
                 let img = UIImage(cgImage: cg)
-                DispatchQueue.main.async { if seeking { previewImage = img } }
+                // 只认最新一次请求的结果，旧帧晚回来不盖新位置
+                DispatchQueue.main.async { if seeking, token == previewGen { previewImage = img } }
             }
         }
     }

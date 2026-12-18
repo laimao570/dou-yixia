@@ -79,9 +79,9 @@ private struct DYPagerFooter: View {
     let onMore: () -> Void
     var body: some View {
         Group {
-            if let error { Text(error).font(.footnote).foregroundStyle(.secondary).padding() }
+            if let error { Text(error).font(.footnote).foregroundStyle(DDPalette.textSecondary).padding() }
             else if loading { ProgressView().padding() }
-            else if empty { Text(emptyText).font(.footnote).foregroundStyle(.secondary).padding(30) }
+            else if empty { Text(emptyText).font(.footnote).foregroundStyle(DDPalette.textSecondary).padding(30) }
             else if hasMore { Color.clear.frame(height: 30).onAppear(perform: onMore) }
         }
         .frame(maxWidth: .infinity)
@@ -178,14 +178,14 @@ struct DYCollectsFoldersScreen: View {
     private func folderRow(_ f: DYCollectsFolder) -> some View {
         HStack(spacing: 12) {
             CachedAsyncImage(url: f.cover.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() }
-                placeholder: { Color.primary.opacity(0.08).overlay(Image(systemName: "folder").foregroundStyle(.secondary)) }
+                placeholder: { Color.primary.opacity(0.08).overlay(Image(systemName: "folder").foregroundStyle(DDPalette.textSecondary)) }
                 .frame(width: 56, height: 56).clipShape(RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
                     Text(f.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    if f.secret == 1 { Image(systemName: "lock.fill").font(.caption2).foregroundStyle(.secondary) }
+                    if f.secret == 1 { Image(systemName: "lock.fill").font(.caption2).foregroundStyle(DDPalette.textSecondary) }
                 }
-                Text("\(f.total) 个视频").font(.caption).foregroundStyle(.secondary)
+                Text("\(f.total) 个视频").font(.caption).foregroundStyle(DDPalette.textSecondary)
             }
             Spacer()
             Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
@@ -270,10 +270,10 @@ struct DYCollectsFolderPicker: View {
                 ForEach(pager.items) { f in
                     Button { Task { await move(f) } } label: {
                         HStack {
-                            Image(systemName: f.secret == 1 ? "lock.fill" : "folder").foregroundStyle(.secondary)
+                            Image(systemName: f.secret == 1 ? "lock.fill" : "folder").foregroundStyle(DDPalette.textSecondary)
                             Text(f.name)
                             Spacer()
-                            Text("\(f.total)").font(.caption).foregroundStyle(.secondary)
+                            Text("\(f.total)").font(.caption).foregroundStyle(DDPalette.textSecondary)
                         }
                         .contentShape(Rectangle())
                     }
@@ -388,7 +388,7 @@ struct DYCollectedMixesScreen: View {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(m.name).font(.subheadline.weight(.semibold)).lineLimit(2)
                                 Text([m.author, m.episodes > 0 ? "更新至第 \(m.episodes) 集" : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.caption).foregroundStyle(DDPalette.textSecondary)
                             }
                             Spacer()
                         }
@@ -469,13 +469,13 @@ struct DYCollectedMusicScreen: View {
                 ForEach(pager.items) { m in
                     HStack(spacing: 12) {
                         CachedAsyncImage(url: m.cover.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() }
-                            placeholder: { Color.primary.opacity(0.08).overlay(Image(systemName: "music.note").foregroundStyle(.secondary)) }
+                            placeholder: { Color.primary.opacity(0.08).overlay(Image(systemName: "music.note").foregroundStyle(DDPalette.textSecondary)) }
                             .frame(width: 48, height: 48).clipShape(RoundedRectangle(cornerRadius: 6))
                         VStack(alignment: .leading, spacing: 3) {
                             Text(m.title).font(.subheadline.weight(.semibold)).lineLimit(1)
                             Text([m.author, m.duration > 0 ? String(format: "%d:%02d", m.duration / 60, m.duration % 60) : nil]
                                 .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
-                                .font(.caption).foregroundStyle(.secondary)
+                                .font(.caption).foregroundStyle(DDPalette.textSecondary)
                         }
                         Spacer()
                     }
@@ -634,7 +634,7 @@ struct DYCollectPromptHost: ViewModifier {
             .overlay(alignment: .bottom) {
                 if (prompt.awemeID != nil && prompt.owner == owner) || done != nil {
                     HStack(spacing: 10) {
-                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.primary)
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(DDPalette.textPrimary)
                         Text(done ?? "收藏成功").font(.subheadline.weight(.medium))
                         Spacer(minLength: 8)
                         if done == nil, DouyinBridge.primary != nil {
@@ -648,7 +648,7 @@ struct DYCollectPromptHost: ViewModifier {
                     }
                     .padding(.horizontal, 16).frame(height: 48)
                     .frame(maxWidth: 520)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
+                    .background(DDPalette.glassTint, in: RoundedRectangle(cornerRadius: 14))
                     .padding(.horizontal, 20).padding(.bottom, 90)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .accessibilityIdentifier("douyin.collect.prompt")

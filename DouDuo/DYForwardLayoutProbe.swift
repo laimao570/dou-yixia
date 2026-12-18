@@ -33,8 +33,8 @@ struct DYForwardLayoutProbe: View {
         ZStack {
             Color.black.ignoresSafeArea()
             VStack(spacing: 24) {
-                Image(systemName: "play.rectangle").font(.system(size: 64)).foregroundStyle(.secondary)
-                Text("离线分享测试").foregroundStyle(.secondary)
+                Image(systemName: "play.rectangle").font(.system(size: 64)).foregroundStyle(DDPalette.textSecondary)
+                Text("离线分享测试").foregroundStyle(DDPalette.textSecondary)
                 Button("分享") { showing = true }.accessibilityIdentifier("douyin.share")
             }
         }
@@ -45,7 +45,6 @@ struct DYForwardLayoutProbe: View {
             DYForwardScreen(item: item).presentationBackground(.clear)
         }
         .modifier(DYForwardFeedbackPresentation(bottomInset: 16))
-        .preferredColorScheme(.dark)
     }
 }
 #endif

@@ -174,14 +174,14 @@ struct DYRelationsScreen: View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 Button { dismiss() } label: {
-                    Image(systemName: "chevron.left").font(.headline.weight(.semibold)).foregroundStyle(Color.primary)
+                    Image(systemName: "chevron.left").font(.headline.weight(.semibold)).foregroundStyle(DDPalette.textPrimary)
                         .frame(width: 40, height: 40)
                 }
                 .accessibilityIdentifier("douyin.relations.back")
                 // 有总数时显示「已加载 / 总数」，否则显示已加载条数
                 Text(model.total > model.items.count ? "\(kind.title)（\(model.items.count)/\(model.total)）"
                                                      : "\(kind.title)（\(model.items.count)）")
-                    .font(.headline).foregroundStyle(Color.primary).shadow(radius: 3)
+                    .font(.headline).foregroundStyle(DDPalette.textPrimary).shadow(radius: 3)
                 Spacer()
             }
             .padding(.leading, 22).padding(.top, 10)
@@ -204,14 +204,14 @@ struct DYRelationsScreen: View {
                             }
                     }
                     if model.loading {
-                        ProgressView().tint(.primary).padding(.vertical, 20)
+                        ProgressView().tint(DDPalette.textPrimary).padding(.vertical, 20)
                     } else if let e = model.error {
-                        Text(e).font(.footnote).foregroundStyle(Color.primary.opacity(0.7)).padding(.vertical, 20)
+                        Text(e).font(.footnote).foregroundStyle(DDPalette.textPrimary.opacity(0.7)).padding(.vertical, 20)
                     } else if !model.hasMore, !model.items.isEmpty {
-                        Text("到底了").font(.caption).foregroundStyle(Color.primary.opacity(0.5)).padding(.vertical, 20)
+                        Text("到底了").font(.caption).foregroundStyle(DDPalette.textPrimary.opacity(0.5)).padding(.vertical, 20)
                     } else if model.items.isEmpty {
                         Text(kind == .following ? "还没有关注任何人" : "还没有粉丝").font(.footnote)
-                            .foregroundStyle(Color.primary.opacity(0.7)).frame(maxWidth: .infinity).padding(.top, 40)
+                            .foregroundStyle(DDPalette.textPrimary.opacity(0.7)).frame(maxWidth: .infinity).padding(.top, 40)
                     }
                 }
             }
@@ -262,9 +262,9 @@ struct DYRelationsScreen: View {
                 placeholder: { Color.primary.opacity(0.1) }
                 .frame(width: 48, height: 48).clipShape(Circle())
             VStack(alignment: .leading, spacing: 3) {
-                Text(u.name).font(.subheadline.weight(.semibold)).foregroundStyle(Color.primary)
+                Text(u.name).font(.subheadline.weight(.semibold)).foregroundStyle(DDPalette.textPrimary)
                 if !u.signature.isEmpty {
-                    Text(u.signature).font(.caption).foregroundStyle(Color.primary.opacity(0.6)).lineLimit(1)
+                    Text(u.signature).font(.caption).foregroundStyle(DDPalette.textPrimary.opacity(0.6)).lineLimit(1)
                 }
             }
             Spacer(minLength: 0)

@@ -706,7 +706,6 @@ struct DYOfflineLibraryScreen: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
         .onReceive(DYOfflineDownloads.shared.$storageRevision) { reloadRevision = $0 }
         .task(id: reloadRevision) { await reload() }
     }

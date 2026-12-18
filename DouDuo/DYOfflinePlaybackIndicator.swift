@@ -42,7 +42,7 @@ struct DYPlaybackBadge: View {
             }
         }
         .fixedSize()
-        .foregroundStyle(.white)
+        .foregroundStyle(DDPalette.onMedia)
         .padding(.horizontal, 9)
         .padding(.vertical, 5)
         .background(.black.opacity(0.45), in: .capsule)
@@ -66,7 +66,6 @@ extension View {
     func dyPlaybackHintStyle() -> some View {
         padding(12)
             .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .environment(\.colorScheme, .dark)
             .allowsHitTesting(false)
     }
 }

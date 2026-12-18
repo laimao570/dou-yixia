@@ -97,7 +97,7 @@ struct DDReleaseNotesSheet: View {
                 VStack(alignment: .leading, spacing: 10) {
                     if case .update = mode {
                         Text("新版本 \(version)（当前 \(DDUpdateChecker.currentVersion)）。点「去下载更新」到 GitHub Releases 下载未签名 IPA，自行签名安装，登录态会保留。")
-                            .font(.subheadline).foregroundStyle(.secondary)
+                            .font(.subheadline).foregroundStyle(DDPalette.textSecondary)
                             .padding(.bottom, 4)
                     }
                     if let text {
@@ -106,7 +106,7 @@ struct DDReleaseNotesSheet: View {
                         }
                     } else if failed {
                         Text("更新说明暂时读不到。")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DDPalette.textSecondary)
                     } else {
                         HStack { Spacer(); ProgressView(); Spacer() }.padding(.top, 40)
                     }
@@ -152,7 +152,7 @@ struct DDReleaseNotesSheet: View {
             Text(DDReleaseNotes.inline(s)).font(.subheadline.weight(.semibold)).padding(.top, 4)
         case .bullet(let s):
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("•").foregroundStyle(.secondary)
+                Text("•").foregroundStyle(DDPalette.textSecondary)
                 Text(DDReleaseNotes.inline(s)).font(.body)
             }
         case .text(let s):

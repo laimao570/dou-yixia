@@ -93,7 +93,7 @@ struct DYAppLoginScreen: View {
                 if page.savingTrust {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
-                        Text("登录成功，正在保存登录信息…").font(.footnote).foregroundStyle(.secondary)
+                        Text("登录成功，正在保存登录信息…").font(.footnote).foregroundStyle(DDPalette.textSecondary)
                     }
                     .accessibilityIdentifier("douyin.login.savingTrust")
                 }
@@ -102,7 +102,7 @@ struct DYAppLoginScreen: View {
                         .accessibilityIdentifier("douyin.login.message")
                 }
                 Text("登录走的是抖音网页版自己的登录，账号密码不经过本 App。登录即代表同意抖音《用户协议》和《隐私政策》。")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(DDPalette.textSecondary)
             }
             .padding(20)
             .frame(maxWidth: 460)
@@ -119,7 +119,7 @@ struct DYAppLoginScreen: View {
     private var codeForm: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                Text("+86").foregroundStyle(.secondary)
+                Text("+86").foregroundStyle(DDPalette.textSecondary)
                 TextField("手机号", text: $phone)
                     .keyboardType(.numberPad).textContentType(.telephoneNumber)
                     .focused($focus, equals: .phone)
@@ -144,7 +144,7 @@ struct DYAppLoginScreen: View {
 
             if Self.nativeAvailable {
                 if !nativeLogin.smsHint.isEmpty, nativeLogin.smsError.isEmpty {
-                    Text(nativeLogin.smsHint).font(.footnote).foregroundStyle(.secondary)
+                    Text(nativeLogin.smsHint).font(.footnote).foregroundStyle(DDPalette.textSecondary)
                 }
                 if !nativeLogin.smsError.isEmpty {
                     Text(nativeLogin.smsError).font(.footnote).foregroundStyle(theme.status.danger.color(for: scheme))
@@ -181,7 +181,7 @@ struct DYAppLoginScreen: View {
                     .font(.headline).multilineTextAlignment(.center)
                     .accessibilityIdentifier("douyin.login.qr.status")
                 Text("拿另一台已登录抖音的手机 → 打开抖音 App → 左上角「扫一扫」→ 对准这块屏幕上的二维码 → 在那台手机上确认登录")
-                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .font(.footnote).foregroundStyle(DDPalette.textSecondary).multilineTextAlignment(.center)
                     .accessibilityIdentifier("douyin.login.qr.hint")
                 Button("刷新二维码", systemImage: "arrow.clockwise") { page.showQR(refresh: true) }
                     .buttonStyle(.bordered)
@@ -209,7 +209,7 @@ struct DYAppLoginScreen: View {
             case .mfa:
                 VStack(alignment: .leading, spacing: 12) {
                     Text("需要短信安全验证").font(.headline)
-                    Text(nativeLogin.mfaHint).font(.footnote).foregroundStyle(.secondary)
+                    Text(nativeLogin.mfaHint).font(.footnote).foregroundStyle(DDPalette.textSecondary)
                         .accessibilityIdentifier("douyin.login.mfa.hint")
                     HStack(spacing: 10) {
                         TextField("短信验证码", text: $mfaCode)
@@ -248,7 +248,7 @@ struct DYAppLoginScreen: View {
                     .accessibilityIdentifier("douyin.login.native.status")
             }
             Text("拿另一台已登录抖音的手机，打开抖音 App 左上角「扫一扫」，对准这块屏幕上的二维码，在那台手机上确认。二维码过期会自动换新。")
-                .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .font(.footnote).foregroundStyle(DDPalette.textSecondary).multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
         .task { if nativeLogin.phase == .idle { await nativeLogin.start() } }

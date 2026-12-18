@@ -210,7 +210,7 @@ struct DYImageGallery: View {
             if isActive && audio.userPaused {
                 Image(systemName: "play.fill")
                     .font(.system(size: 52))
-                    .foregroundStyle(.white.opacity(0.9))
+                    .foregroundStyle(DDPalette.onMedia.opacity(0.9))
                     .shadow(radius: 12)
                     .allowsHitTesting(false)
             }

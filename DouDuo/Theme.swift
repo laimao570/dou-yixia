@@ -1,5 +1,6 @@
 // 页面使用自适应语义颜色；媒体画布和直接叠在视频上的文字保留独立对比色。
 import SwiftUI
+import UIKit
 
 struct DDColor {
     let light: Color
@@ -7,6 +8,45 @@ struct DDColor {
     init(_ c: Color) { light = c; dark = c }
     init(light: Color, dark: Color) { self.light = light; self.dark = dark }
     func color(for scheme: ColorScheme) -> Color { scheme == .dark ? dark : light }
+}
+
+
+// MARK: - 统一色板（第十七轮追加：全 App 一套色，浅全浅、深全深，跟随系统不混搭）
+
+/// 所有界面的颜色只从这里取：背景/卡片/浮层/主次文字/分隔/强调红/玻璃 tint，
+/// 浅深两套由系统外观自动切换。视频画面本身除外，压在画面上的字走 onMedia 白字+黑幕。
+enum DDPalette {
+    private static func dyn(_ light: UIColor, _ dark: UIColor) -> Color {
+        Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? dark : light })
+    }
+    private static func rgb(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1) -> UIColor {
+        UIColor(red: r, green: g, blue: b, alpha: a)
+    }
+    /// 页面底：浅色浅灰 / 深色深蓝（贴 ncat 参考图）
+    static let background = dyn(rgb(0.961, 0.961, 0.969), rgb(0.031, 0.051, 0.141))
+    /// 卡片/行/气泡（对方）底
+    static let card = dyn(rgb(1, 1, 1), rgb(0.078, 0.102, 0.212))
+    /// 弹窗/菜单/浮层底
+    static let elevated = dyn(rgb(1, 1, 1), rgb(0.106, 0.133, 0.278))
+    /// 占位/填充块
+    static let placeholder = dyn(rgb(0.894, 0.894, 0.918), rgb(0.137, 0.165, 0.302))
+    static let textPrimary = dyn(rgb(0.063, 0.071, 0.086), rgb(1, 1, 1))
+    static let textSecondary = dyn(rgb(0.431, 0.431, 0.471), rgb(0.655, 0.671, 0.761))
+    static let separator = dyn(rgb(0, 0, 0, 0.12), rgb(1, 1, 1, 0.12))
+    /// 强调红（全 App 唯一强调色）
+    static let accent = Color(red: 1.0, green: 0.17, blue: 0.33)
+    static let accentSoft = accent.opacity(0.12)
+    /// 玻璃/胶囊 tint：跟随浅深，底栏/搜索钮/弹窗共用
+    static let glassTint = dyn(rgb(1, 1, 1, 0.72), rgb(0.078, 0.102, 0.212, 0.72))
+    /// 压在视频/封面/红底上的字与图标
+    static let onMedia = Color.white
+    static let onAccent = Color.white
+    /// 视频画面黑幕/画布
+    static let mediaScrim = Color.black
+    /// UIKit 侧同底色（网页/验证容器）
+    static let uiBackground = UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0.031, green: 0.051, blue: 0.141, alpha: 1)
+        : UIColor(red: 0.961, green: 0.961, blue: 0.969, alpha: 1) }
 }
 
 enum DDFontSize { case caption, body, headline, title, displayLarge, splash }
@@ -37,7 +77,7 @@ struct DDTheme {
         let actionGroupSpacing: CGFloat = 12   // 原 16，整体缩 1/4
     }
     struct Status {
-        let danger = DDColor(Color(red: 1.0, green: 0.17, blue: 0.33))     // 抖音红
+        let danger = DDColor(DDPalette.accent)
         let warning = DDColor(.orange)
         let success = DDColor(.green)
     }
@@ -66,7 +106,7 @@ struct DDTheme {
         let headerHeight: CGFloat = 60
     }
     let messages = Messages()
-    let accent = DDColor(Color(red: 1.0, green: 0.17, blue: 0.33))
+    let accent = DDColor(DDPalette.accent)
 }
 
 extension EnvironmentValues {
@@ -87,8 +127,8 @@ extension View {
 }
 
 extension ShapeStyle where Self == Color {
-    static var themeTextPrimary: Color { .primary }
-    static var themeTextSecondary: Color { .secondary }
+    static var themeTextPrimary: Color { DDPalette.textPrimary }
+    static var themeTextSecondary: Color { DDPalette.textSecondary }
 }
 
 // MARK: - 小胶囊统一规格（第九轮：三布局播放页共用，重点保留优化）
@@ -126,7 +166,7 @@ extension View {
     // （截图里菜单整块大模糊）。改实色半透明底 + 发丝描边，观感接近，GPU 零采样。
     func ddGlassCircle(_ tint: Color? = nil) -> some View {
         self
-            .foregroundStyle(.primary)
+            .foregroundStyle(DDPalette.onMedia)
             .background {
                 Circle().fill(Color.black.opacity(DDCapsule.fillOpacity))
                 if let tint { Circle().fill(tint.opacity(0.22)) }
@@ -138,7 +178,7 @@ extension View {
 extension View {
     /// 竖向胶囊底板（小红书式右侧栏，实色半透明）
     func ddGlassCapsule() -> some View {
-        self.foregroundStyle(.primary)
+        self.foregroundStyle(DDPalette.onMedia)
             .background {
                 Capsule().fill(Color.black.opacity(DDCapsule.fillOpacity))
                 Capsule().strokeBorder(Color.white.opacity(DDCapsule.strokeOpacity), lineWidth: DDCapsule.strokeWidth)
@@ -146,20 +186,19 @@ extension View {
     }
 }
 
-// Scope the dark appearance to media controls, so sheets and page canvases
-// continue to follow the user's global selection.
+// 媒体控件不再强制深色：全 App 跟随系统，浅全浅、深全深（第十七轮追加）。
 extension View {
     func ddMediaGlassCircle(_ tint: Color? = nil) -> some View {
-        ddGlassCircle(tint).environment(\.colorScheme, .dark)
+        ddGlassCircle(tint)
     }
 
     func ddMediaGlassCapsule() -> some View {
-        ddGlassCapsule().environment(\.colorScheme, .dark)
+        ddGlassCapsule()
     }
 }
 
 struct GlassBackground: View {
-    var body: some View { Rectangle().fill(.regularMaterial).ignoresSafeArea() }
+    var body: some View { Rectangle().fill(DDPalette.background).ignoresSafeArea() }
 }
 
 enum WuWeiDesign {

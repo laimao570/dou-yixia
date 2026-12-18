@@ -89,8 +89,8 @@ struct DYDanmakuBar: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            TextField("", text: $model.draft, prompt: Text("发个弹幕见证当下").foregroundStyle(.white.opacity(0.5)))
-                .foregroundStyle(.white)
+            TextField("", text: $model.draft, prompt: Text("发个弹幕见证当下").foregroundStyle(DDPalette.onMedia.opacity(0.5)))
+                .foregroundStyle(DDPalette.onMedia)
                 .focused(focused)
                 .submitLabel(.send)
                 .onSubmit(onSend)
@@ -98,16 +98,16 @@ struct DYDanmakuBar: View {
                 .background(Capsule().fill(.black.opacity(0.6)))
                 .accessibilityIdentifier("douyin.danmaku.input")
             Button(action: onSend) {
-                if model.sending { ProgressView().tint(.white) }
+                if model.sending { ProgressView().tint(DDPalette.onMedia) }
                 else { Text("发送").font(.subheadline.weight(.semibold)) }
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(DDPalette.onMedia)
             .padding(.horizontal, 14).frame(height: 40)
             .background(Capsule().fill(theme.accent.color(for: scheme)))
             .disabled(model.draft.trimmingCharacters(in: .whitespaces).isEmpty || model.sending)
             .accessibilityIdentifier("douyin.danmaku.send")
             Button { model.showInput = false; focused.wrappedValue = false } label: {
-                Image(systemName: "xmark").font(.subheadline.weight(.semibold)).foregroundStyle(.white)
+                Image(systemName: "xmark").font(.subheadline.weight(.semibold)).foregroundStyle(DDPalette.onMedia)
                     .frame(width: 36, height: 40)
             }
             .accessibilityIdentifier("douyin.danmaku.close")

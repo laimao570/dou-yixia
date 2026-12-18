@@ -104,7 +104,7 @@ struct DYClassicNativeForwardPanel: View {
                                 image.resizable().scaledToFill()
                             } placeholder: {
                                 Circle()
-                                    .fill(Color(uiColor: .tertiarySystemFill))
+                                    .fill(DDPalette.placeholder)
                                     .overlay {
                                         Image(systemName: contact.kind == 2 ? "person.2.fill" : "person.fill")
                                             .font(.title2)
@@ -117,7 +117,7 @@ struct DYClassicNativeForwardPanel: View {
                                 if selectedID == contact.id {
                                     Image(systemName: "checkmark.circle.fill")
                                         .symbolRenderingMode(.palette)
-                                        .foregroundStyle(.white, Color(red: 1, green: 0.17, blue: 0.33))
+                                        .foregroundStyle(DDPalette.onMedia, DDPalette.accent)
                                         .font(.system(size: 22, weight: .semibold))
                                         .background(.black, in: .circle).offset(x: 2, y: 2)
                                 }
@@ -145,7 +145,7 @@ struct DYClassicNativeForwardPanel: View {
                     Button(action: onMore) {
                         VStack(spacing: WuWeiDesign.Spacing.sm) {
                             Circle()
-                                .fill(Color(uiColor: .tertiarySystemFill))
+                                .fill(DDPalette.placeholder)
                                 .overlay {
                                     Image(systemName: "ellipsis")
                                         .font(.title2.weight(.semibold))
@@ -197,7 +197,7 @@ struct DYClassicNativeForwardPanel: View {
                             Image(systemName: action.symbol)
                                 .font(.title2.weight(.semibold))
                                 .frame(width: avatarSize, height: avatarSize)
-                                .foregroundStyle(.white)
+                                .foregroundStyle(DDPalette.onMedia)
                                 .background(actionColor(action.id), in: Circle())
                                 .accessibilityHidden(true)
                             Text(action.title)
@@ -297,7 +297,7 @@ struct DYUpstreamNativeForwardPanel: View {
                 Image(systemName: "xmark")
                     .font(.body.weight(.semibold))
                     .frame(width: inset * 2, height: inset * 2)
-                    .background(Color(uiColor: .tertiarySystemFill), in: Circle())
+                    .background(DDPalette.placeholder, in: Circle())
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
@@ -322,7 +322,7 @@ struct DYUpstreamNativeForwardPanel: View {
                                 image.resizable().scaledToFill()
                             } placeholder: {
                                 Circle()
-                                    .fill(Color(uiColor: .tertiarySystemFill))
+                                    .fill(DDPalette.placeholder)
                                     .overlay {
                                         Image(systemName: contact.kind == 2 ? "person.2.fill" : "person.fill")
                                             .font(.title2)
@@ -335,7 +335,7 @@ struct DYUpstreamNativeForwardPanel: View {
                                 if selectedID == contact.id {
                                     Image(systemName: "checkmark.circle.fill")
                                         .symbolRenderingMode(.palette)
-                                        .foregroundStyle(.white, Color(red: 1, green: 0.17, blue: 0.33))
+                                        .foregroundStyle(DDPalette.onMedia, DDPalette.accent)
                                         .font(.system(size: 22, weight: .semibold))
                                         .background(.black, in: .circle).offset(x: 2, y: 2)
                                 }
@@ -363,7 +363,7 @@ struct DYUpstreamNativeForwardPanel: View {
                     Button(action: onMore) {
                         VStack(spacing: WuWeiDesign.Spacing.sm) {
                             Circle()
-                                .fill(Color(uiColor: .tertiarySystemFill))
+                                .fill(DDPalette.placeholder)
                                 .overlay {
                                     Image(systemName: "ellipsis")
                                         .font(.title2.weight(.semibold))
@@ -415,7 +415,7 @@ struct DYUpstreamNativeForwardPanel: View {
                             Image(systemName: action.symbol)
                                 .font(.title2.weight(.semibold))
                                 .frame(width: avatarSize, height: avatarSize)
-                                .background(Color(uiColor: .systemBackground), in: Circle())
+                                .background(DDPalette.elevated, in: Circle())
                                 .accessibilityHidden(true)
                             Text(action.title)
                                 .font(.subheadline)
@@ -446,7 +446,7 @@ private struct DYForwardPanelChrome: ViewModifier {
             content
         } else {
             content
-                .background(Color(uiColor: .secondarySystemBackground),
+                .background(DDPalette.card,
                             in: RoundedRectangle(cornerRadius: radius, style: .continuous))
                 .themeShadow(.floatingPanel)
         }

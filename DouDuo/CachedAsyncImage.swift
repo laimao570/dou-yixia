@@ -12,6 +12,10 @@ final class ImageCache {
     // 正在下载中的任务，避免同一 URL 并发重复下载
     private var inflight: [URL: Task<UIImage?, Never>] = [:]
     private var thumbInflight: [URL: Task<UIImage?, Never>] = [:]
+    // 第十七轮：缩略图解码并发上限。主页一屏几十张封面同时 userInitiated 解码
+    // 会和视频解码/滚动抢 CPU；排队最多 4 张并行，其余等位
+    private var thumbSlots = 4
+    private var thumbWaiters: [CheckedContinuation<Void, Never>] = []
     private let lock = NSLock()
     // 磁盘缓存目录（持久化，跨启动不丢；内存缓存清空/重启后从这里秒读）
     private let diskDir: URL
@@ -197,8 +201,31 @@ extension ImageCache {
         return thumb
     }
 
+    private func acquireThumbSlot() async {
+        // 查槽位与入队同一把锁内完成，避免释放与入队竞态把等待者漏掉
+        await withCheckedContinuation { (cont: CheckedContinuation<Void, Never>) in
+            let granted: Bool = lock.withLock {
+                if thumbSlots > 0 { thumbSlots -= 1; return true }
+                thumbWaiters.append(cont)
+                return false
+            }
+            if granted { cont.resume() }
+        }
+    }
+
+    private func releaseThumbSlot() {
+        let next: CheckedContinuation<Void, Never>? = lock.withLock {
+            if thumbWaiters.isEmpty { thumbSlots += 1; return nil }
+            return thumbWaiters.removeFirst()
+        }
+        next?.resume()
+    }
+
     private func makeThumb(_ url: URL, maxPixel: Int) async -> UIImage? {
         let key = thumbKey(url, maxPixel)
+        if let hit = memoryCached(key) { return hit }
+        await acquireThumbSlot()
+        defer { releaseThumbSlot() }
         if let hit = memoryCached(key) { return hit }
         let thumb: UIImage? = await Task.detached(priority: .userInitiated) { [self] () -> UIImage? in
             var data = diskData(url)

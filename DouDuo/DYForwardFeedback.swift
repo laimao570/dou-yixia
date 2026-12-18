@@ -80,14 +80,14 @@ struct DYForwardSuccessBanner: View {
                 $0.resizable().scaledToFill()
             } placeholder: {
                 Image(systemName: receipt.contact.kind == 2 ? "person.2.circle.fill" : "person.crop.circle.fill")
-                    .resizable().foregroundStyle(.secondary)
+                    .resizable().foregroundStyle(DDPalette.textSecondary)
             }
             .frame(width: 36, height: 36).clipShape(.circle).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Label("分享成功", systemImage: "checkmark.circle.fill")
                     .font(.headline)
                 Text("已私信给 \(receipt.contact.name)")
-                    .font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                    .font(.subheadline).foregroundStyle(DDPalette.textSecondary).lineLimit(2)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Button(action: onOpen) {
@@ -98,15 +98,15 @@ struct DYForwardSuccessBanner: View {
                     .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .foregroundStyle(Color(red: 1, green: 0.17, blue: 0.33))
+            .foregroundStyle(DDPalette.accent)
             .accessibilityLabel("去聊天框看看")
             .accessibilityIdentifier("douyin.forward.success.open")
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
-        .foregroundStyle(.white)
+        .foregroundStyle(DDPalette.onMedia)
         .background {
             if !DDChromeMode.isClassic(mode) {
-                RoundedRectangle(cornerRadius: 18).fill(Color(uiColor: .secondarySystemBackground))
+                RoundedRectangle(cornerRadius: 18).fill(DDPalette.card)
             }
         }
         .glassEffect(DDChromeMode.isClassic(mode) ? .regular : .identity, in: .rect(cornerRadius: 18))

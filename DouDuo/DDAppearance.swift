@@ -45,12 +45,14 @@ extension DDAppearance {
 }
 
 extension Color {
-    static let ddBackground = Color("AppBackground")
-    static let ddSecondaryBackground = Color("AppSecondaryBackground")
-    static let ddMessageListBackground = Color("MessageListBackground")
-    static let ddMessageChatBackground = Color("MessageChatBackground")
-    static let ddMessagePinnedRow = Color("MessagePinnedRow")
-    static let ddSeparator = Color("AppSeparator")
+    // 统一色板别名（第十七轮追加）：旧名保留，取值全部来自 DDPalette，
+    // 消息/聊天/设置/主页同底同卡，不再各页一套。
+    static let ddBackground = DDPalette.background
+    static let ddSecondaryBackground = DDPalette.card
+    static let ddMessageListBackground = DDPalette.background
+    static let ddMessageChatBackground = DDPalette.background
+    static let ddMessagePinnedRow = DDPalette.card
+    static let ddSeparator = DDPalette.separator
     /// 信息页左右分栏（联系人 | 聊天）之间的分割线，比普通分隔线更显眼
-    static let ddMessageSplitDivider = Color("MessageSplitDivider")
+    static let ddMessageSplitDivider = DDPalette.separator
 }
