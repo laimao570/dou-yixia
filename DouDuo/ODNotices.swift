@@ -1,4 +1,4 @@
-// 统一通知（dou一下 / 果多 / 一键签 / 音多共用一份 dl.oneduo.app/oneduo/notices.json，发布用 oneduo-release/notice.py）。
+// 统一通知（远程通知与内置版本更新同一列表；第十九轮起更新内容发布在这里）。
 // 规则跟音多一致：新通知（popup 不为 false、没弹过、没读过）打开 App 时弹一次；设置 →「通知」看历史，未读有红点。
 // 只在屏幕上没有别的弹窗 / 全屏页时才弹（不打断更新提示、播放），这次没弹成下次打开再弹。
 import SwiftUI
@@ -26,6 +26,150 @@ struct ODNotice: Codable, Identifiable, Equatable {
     }
 }
 
+/// 第十九轮（Kai：以后更新内容都发布在通知页）：历次版本更新内置进通知页，
+/// 卡片式标题 + 日期 + 更新条目，与远程通知同一列表展示。
+/// 后续每发一版，在这里最前面加一条（与 docs/releases/v<版本>.md 同步），
+/// 新条目 id 没读过 → 通知入口亮红点；popup=false 不弹窗打扰。
+enum DDUpdateNotices {
+    static let all: [ODNotice] = [
+        ODNotice(id: "update-1.1.6", title: "dou一下 1.1.6 更新",
+                 body: """
+本次更新：
+· 更新内容以后发布在通知页
+· 搜索圆钮统一：轻点搜索、短按拖动、长按二级菜单
+· 上滑切视频与退出应用流畅度优化
+""", date: "2026-12-18", popup: false),
+        ODNotice(id: "update-1.1.5", title: "dou一下 1.1.5 更新",
+                 body: """
+本次更新：
+· 设置入口进下方悬浮胶囊，胶囊居中
+· 搜索圆钮点按修复、短按拖动
+· 卡片官方收藏量/转发量
+· 自己主页顶栏清理
+""", date: "2026-12-18", popup: false),
+        ODNotice(id: "update-1.1.4", title: "dou一下 1.1.4 更新",
+                 body: """
+本次更新：
+· 主页/沉浸卡顿优化
+· 全界面颜色统一跟随系统
+· 进度条拖动与搜索圆钮拖动修复
+""", date: "2026-12-18", popup: false),
+        ODNotice(id: "update-1.1.3", title: "dou一下 1.1.3 更新",
+                 body: """
+本次更新：
+· 抖音一级界面改每日推荐轮播 + 分类行 + 全部/分类封面行
+· 滑动动效补齐
+""", date: "2026-12-18", popup: false),
+        ODNotice(id: "update-1.1.2", title: "dou一下 1.1.2 更新",
+                 body: """
+本次更新：
+· 弹幕密集卡顿修复
+· 下方功能区上滑唤出修复
+""", date: "2026-12-18", popup: false),
+        ODNotice(id: "update-1.1.1", title: "dou一下 1.1.1 更新",
+                 body: """
+本次更新：
+· 右侧功能区并入搜索圆钮，点击向上展开；搜索圆钮长按可拖动，扇形展开不遮挡
+· 返回并入左上角模式菜单；打开默认抖音；设置里界面模式改开关
+· 底栏改首页/消息/发现/我的，默认隐藏、底部上滑唤出；顶栏只留模式按钮；朋友流/直播流并入发现
+· 互动封面修复；聊天乱码修复，聊天设置加查找/背景/清空，气泡收窄
+· 对方主页加收藏三按钮，右上角特别关注/拉黑
+· 所有沉浸画面垂直居中；全局流畅度优化
+""", date: "2026-12-18", popup: false),
+        ODNotice(id: "update-1.1.0", title: "dou一下 1.1.0 更新",
+                 body: """
+本次更新：
+· 界面模式切换改左上角按钮 + 玻璃下拉菜单（抖音 / 哔哩哔哩 / YouTube），三种模式上下功能区统一
+· 顶栏只留推荐 / 直播，关注走底栏朋友、消息走底栏消息
+· 删底栏中间加号，胶囊变四项 + 搜索圆钮
+· 消息行微信式左滑：置顶 / 免打扰 / 不显示 / 删除
+· 打开聊天自动隐藏下方功能区，输入框不被挡
+· 对方主页改新样式，资料加载失败不再显示原始错误
+· 消息分类（互动 / 粉丝 / 系统 / 陌生人）合并进右下搜索圆钮，点击包围展开
+· 搜索页返回移到左上与搜索框平齐；视频卡与图文卡等高对齐
+""", date: "2026-12-18", popup: false),
+        ODNotice(id: "update-1.0.9", title: "dou一下 1.0.9 更新",
+                 body: """
+本次更新：
+· 修复抖音模式进入/退出与点击设置的卡顿：沉浸页常驻隐藏、设置背景改渐变
+· 界面模式改名：抖音 / 哔哩哔哩 / YouTube
+· 主页去掉右下小胶囊和右上角头像，设置入口移到我的页
+· 粉丝/系统/互动子页返回统一左上角
+· 抖音模式底栏统一悬浮功能区（胶囊五项 + 搜索圆钮），更多菜单改长按胶囊
+""", date: "2026-12-18", popup: false),
+        ODNotice(id: "update-1.0.8", title: "dou一下 1.0.8 更新",
+                 body: """
+本次更新：
+· 哔哩哔哩式/YouTube式主页顶栏统一抖音式：关注/推荐/直播/消息 + 右上角个人主页头像，右下小胶囊功能区
+· 消息页 Telegram 三行排列，互动/粉丝/系统/陌生人下移为底部悬浮功能区，功能不变
+· 底部五项改悬浮液态玻璃胶囊 + 独立搜索圆钮，设置页栏改液态玻璃
+· 上滑退出分段优化，减少卡顿
+""", date: "2026-12-18", popup: false),
+        ODNotice(id: "update-1.0.7", title: "dou一下 1.0.7 更新",
+                 body: """
+本次更新：
+· 哔哩哔哩式/YouTube式点卡直接进抖音沉浸页本体：右上角个人主页、右侧小胶囊功能区与抖音布局一致
+· 退出群聊 App 内自动完成，不再跳转官方网页
+· 关于页维护者改 laimao570
+""", date: "2026-12-18", popup: false),
+        ODNotice(id: "update-1.0.6", title: "dou一下 1.0.6 更新",
+                 body: """
+本次更新：
+· 三种排列的视频页统一成抖音沉浸样式：顶栏页签、底部五项、信息/进度条/操作列同位
+· 小胶囊统一规格优化：实底半透明、尺寸描边点击区一致
+""", date: "2026-12-18", popup: false),
+        ODNotice(id: "update-1.0.5", title: "dou一下 1.0.5 更新",
+                 body: """
+本次更新：
+· 退出群聊换三级路径：会话内群设置面板退出行、列表菜单、官方页面手动兜底，保证能退成
+· 消息界面改官方原样：去掉右侧竖排胶囊栏，消息列表横排入口，聊天页标准顶栏
+""", date: "2026-12-18", popup: false),
+        ODNotice(id: "update-1.0.4", title: "dou一下 1.0.4 更新",
+                 body: """
+本次更新：
+· 删除腾讯视频式布局，剩抖音 / 哔哩哔哩式 / YouTube 式三种
+· 退出群聊修复：确认弹窗与菜单触发改进，失败提示具体原因
+· 关于页恢复：维护者简介与 GitHub 简介，可点击跳转
+· 仓库换上三种布局真机图
+""", date: "2026-12-18", popup: false),
+        ODNotice(id: "update-1.0.3", title: "dou一下 1.0.3 更新",
+                 body: """
+本次更新：
+· 删灵动岛进度圈、删 Netflix 式布局（剩抖音 / 哔哩哔哩式 / YouTube 式 / 腾讯视频式四种）
+· 设置「关于」直跳 GitHub 项目主页
+· 消息 / 我的改底栏直接切页，不再弹出
+· 群信息页加退出群聊
+· 卡片主页去掉 6 条限制，一直往下滑加载；黑封面自动换图
+· 智能推荐：抖音原生推荐流 + 本地兴趣重排（设置可关、可重置画像）
+""", date: "2026-12-18", popup: false),
+        ODNotice(id: "update-1.0.2", title: "dou一下 1.0.2 更新",
+                 body: """
+本次更新：
+· 五种排列融入抖音框架：主体还是抖音，只换主页刷视频区域（抖音沉浸 / 哔哩哔哩式双列 / YouTube 式单列大卡默认 / 腾讯视频式大 Banner+三列 / Netflix 式海报横排），设置 → 界面模式随意切换
+· 群聊点头像进入群信息页：群成员、消息免打扰、置顶聊天
+· 点三点更多进设置卡顿优化、抖音布局下滑视频流畅优化
+· 新图标
+· App 更名 dou一下（桌面名、关于页、软件源同步）
+""", date: "2026-12-18", popup: false),
+        ODNotice(id: "update-1.0.1", title: "dou一下 1.0.1 更新",
+                 body: """
+本次更新：
+· 修复画面底部色带：压黑做到封面模糊填充层，底部纯黑不再有灰条分界
+· 修复点击群聊头像闪退：群里点成员头像进该成员主页，表头打开群信息
+· 新增五种首页界面布局（设置 → 界面模式）：抖音全屏沉浸 / 哔哩哔哩双列信息流 / YouTube 推荐信息流（默认）/ 腾讯视频剧场+信息流 / Netflix 海报横排，点卡片进全屏播放
+""", date: "2026-12-18", popup: false),
+        ODNotice(id: "update-1.0.0", title: "dou一下 1.0.0 更新",
+                 body: """
+本次更新：
+· 流畅度优化：高刷保持、状态隔离、播放器池与预加载收紧、负担优化
+· 消息：免打扰会话不进红点（灰色角标）、私信数字与互动消息入口对齐
+· 画面底部黑渐变，进度条贴底
+· 设置与评论区打开卡顿优化
+· 新图标
+""", date: "2026-12-18", popup: false),
+    ]
+}
+
 @MainActor
 final class ODNoticeStore: ObservableObject {
     static let shared = ODNoticeStore()
@@ -50,10 +194,26 @@ final class ODNoticeStore: ObservableObject {
 
     private init() {
         readIDs = UserDefaults.standard.stringArray(forKey: Self.readKey) ?? []
+        var cached: [ODNotice] = []
         if let d = UserDefaults.standard.data(forKey: Self.cacheKey),
            let list = try? JSONDecoder().decode([ODNotice].self, from: d) {
-            items = list
+            cached = list
         }
+        items = Self.merged(remote: cached)
+        // 第十九轮：内置更新条目首次出现时先标已读，免得一次亮十几个红点；
+        // 之后新版本加的条目没读过，照常亮红点提醒
+        let seedKey = "od_update_notices_seeded_v1"
+        if !UserDefaults.standard.bool(forKey: seedKey) {
+            UserDefaults.standard.set(true, forKey: seedKey)
+            markRead(DDUpdateNotices.all.map(\.id))
+        }
+    }
+
+    /// 远程通知 + 内置版本更新合并（同 id 以远程为准），按日期新到旧
+    static func merged(remote: [ODNotice]) -> [ODNotice] {
+        let remoteIDs = Set(remote.map(\.id))
+        let all = remote + DDUpdateNotices.all.filter { !remoteIDs.contains($0.id) }
+        return all.sorted { ($0.date ?? "") > ($1.date ?? "") }
     }
 
     func markRead(_ n: ODNotice) { markRead([n.id]) }
@@ -85,7 +245,7 @@ final class ODNoticeStore: ObservableObject {
         // 404 = 还没发过任何通知
         let list = code == 200 ? Self.parse(data) : (code == 404 ? [] : nil)
         guard let list else { return }
-        let mine = list.filter { Self.applies($0, app: Self.app, version: Self.version) }
+        let mine = Self.merged(remote: list.filter { Self.applies($0, app: Self.app, version: Self.version) })
         if mine != items { items = mine }
         if let d = try? JSONEncoder().encode(mine) { UserDefaults.standard.set(d, forKey: Self.cacheKey) }
     }
@@ -253,7 +413,7 @@ struct ODNoticesScreen: View {
                     VStack(spacing: 10) {
                         Image(systemName: "bell.slash").font(.system(size: 30)).foregroundStyle(subtitleColor)
                         Text(loading ? "正在获取…" : "暂时没有通知").foregroundStyle(subtitleColor)
-                        Text("新功能、使用教程会在这里发").font(.footnote).foregroundStyle(subtitleColor.opacity(0.8))
+                        Text("版本更新、新功能、使用教程会在这里发").font(.footnote).foregroundStyle(subtitleColor.opacity(0.8))
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, 36)
                 }

@@ -35,7 +35,7 @@ ck("card chat open force hide", "if hidden { DYBottomBarReveal.shared.hide() }" 
 ck("card capsule reveal modifier", "DYBottomBarCapsuleReveal(shown: barShown)" in home)
 ck("card select hides", "private func selectMainTab(_ tab: DYMainTab) {\n        DYBottomBarReveal.shared.hide()" in home)
 ck("card items stagger index", home.count("index: ") >= 4 and "DYBottomBarItemReveal(index: index" in home)
-ck("card search retained", "DYDraggableSearchButton(storageKey: DYFloatingSearch.homeKey, diameter: 62)" in home)
+ck("card search retained", "DYDraggableSearchButton(storageKey: DYFloatingSearch.homeKey, diameter: 62, onTap:" in home)
 
 feed = read("DouDuo/DouyinFeedView.swift")
 ck("classic tab change hides", ".onChange(of: mainTab) { old, selected in\n            DYBottomBarReveal.shared.hide()" in feed)

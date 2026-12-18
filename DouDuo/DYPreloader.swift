@@ -73,7 +73,18 @@ final class DYPreloader {
             DYStreamStore.shared.setNext([])
         }
         // 离开窗口的：释放没被领走的；已领走的只要离当前 ≥2 条就不再记账（页面已经销毁）
-        for (id, p) in players where !ids.contains(id) { release(id, p) }
+        // 第十九轮追加：释放（pause+replaceCurrentItem(nil) 拆解码会话）推迟到滑动落定后，
+        // 不在换条那一帧和起播抢主线程；延后期间又滑回来进了窗口的就不释放。
+        let leaving = players.filter { !ids.contains($0.key) }
+        if !leaving.isEmpty {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(400))
+                guard let self else { return }
+                for (id, p) in leaving where self.window[id] == nil && self.players[id] === p {
+                    self.release(id, p)
+                }
+            }
+        }
         let near = Set(items[max(0, index - 1)...min(items.count - 1, index + 1)].map(\.id))
         handedOut = handedOut.filter { near.contains($0) || ids.contains($0) }
         let pending = window.filter { players[$0.id] == nil && !handedOut.contains($0.id) }

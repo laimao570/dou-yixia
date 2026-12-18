@@ -1520,7 +1520,7 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
         // 从另一套界面切过来：接着播同一条、同一进度
         // 首次布局 LazyVStack 不认 scrollPosition 初值（会停在第一条），由 DYFeedPager.onAppear 显式滚到当前条。
         let handoff = feed.handoff()
-        _resume = State(initialValue: handoff?.positions ?? [:])
+        _resumeBox = State(initialValue: DYResumeBox(handoff?.positions ?? [:]))
         _handoffID = State(initialValue: handoff?.currentID)
         _currentID = State(initialValue: handoff?.currentID)
         _scrollID = State(initialValue: handoff?.currentID)
@@ -1546,7 +1546,11 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
     @Environment(\.dyHashtagFilterPresented) private var hashtagFilterPresented
     @State private var insets = EdgeInsets()
     @State var preloader = DYPreloader()
-    @State var resume: [String: Double] = [:]
+    @State var resumeBox = DYResumeBox()
+    var resume: [String: Double] {
+        get { resumeBox.positions }
+        nonmutating set { resumeBox.positions = newValue }
+    }
     @State var currentID: String?
     @State var scrollID: String?
     @State var userScrolling = false
@@ -1558,6 +1562,8 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
     /// App 内登录页（关注页「登录」等入口）
     @State private var showAppLogin = false
     @State private var showSettings = false
+    /// 第十九轮：经典底栏搜索圆钮长按调出的频道菜单
+    @State private var showChannelMenu = false
     @State private var settingsCoverID = UUID()
     /// 第十四轮追加：发现板块（朋友/直播并入），简洁/极简从模块菜单打开
     @State private var showDiscover = false
@@ -3317,7 +3323,7 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
         // 从另一套界面切过来：接着播同一条、同一进度
         // 首次布局 LazyVStack 不认 scrollPosition 初值（会停在第一条），由 DYFeedPager.onAppear 显式滚到当前条。
         let handoff = feed.handoff()
-        _resume = State(initialValue: handoff?.positions ?? [:])
+        _resumeBox = State(initialValue: DYResumeBox(handoff?.positions ?? [:]))
         _handoffID = State(initialValue: handoff?.currentID)
         _currentID = State(initialValue: handoff?.currentID)
         _scrollID = State(initialValue: handoff?.currentID)
@@ -3340,7 +3346,11 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
     @Environment(\.dyHashtagFilterPresented) private var hashtagFilterPresented
     @State private var insets = EdgeInsets()
     @State var preloader = DYPreloader()
-    @State var resume: [String: Double] = [:]
+    @State var resumeBox = DYResumeBox()
+    var resume: [String: Double] {
+        get { resumeBox.positions }
+        nonmutating set { resumeBox.positions = newValue }
+    }
     @State var currentID: String?
     @State var scrollID: String?
     @State var userScrolling = false
@@ -3884,12 +3894,20 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
                                    // 第十四轮追加：顶栏搜索已去掉，底栏可拖动搜索圆钮保留（消息页有自己的，不重复）
                                    showsSearch: true,
                                    onSearch: { openSearch() },
+                                   onSearchLongPress: { showChannelMenu = true },
                                    onSettings: { showSettings = true },
                                    onImmersive: {
                                        if mainTab != .home { mainTab = .home }
                                        cleanScreen.toggle()
                                    }) { moreExtrasMenu }
             }
+        }
+        // 第十九轮：搜索圆钮长按 = 频道二级菜单
+        .confirmationDialog("频道", isPresented: $showChannelMenu, titleVisibility: .visible) {
+            Button("推荐") { mainTab = .home; tapChannel(.recommend) }
+            Button("朋友流") { mainTab = .home; tapChannel(.follow) }
+            Button("直播流") { mainTab = .home; tapChannel(.live) }
+            Button("取消", role: .cancel) {}
         }
         // 第十五轮追加：底部 120pt 内上滑同时识别兜底唤出（概念胶囊常显/清屏/整栏隐藏时不唤出）
         .modifier(DYBottomRevealSwipe(enabled: !conceptMode
@@ -4834,7 +4852,7 @@ struct DYUpstreamVideoPage: View {
     /// 第十四轮：右侧功能区统一并入搜索圆钮——默认只显示右下角搜索圆钮（放大镜，
     /// 下移代替原沉浸功能区三个点的位置，不挡作者信息/进度条）；点击向上纵向展开
     /// 全部功能（点赞/评论/收藏/搜索/全屏/更多自上而下、图标+数字，更多在胶囊末尾），
-    /// 再点搜索圆钮或点视频空白收起。单独三个点按钮去掉，更多菜单并入展开区。
+    /// 第十九轮：轻点圆钮 = 搜索，长按圆钮展开/收起功能区，点视频空白收起。单独三个点按钮去掉，更多菜单并入展开区。
     private func toggleRail() {
         guard !boost.blocksTap else { return }
         withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) { railExpanded.toggle() }
@@ -4850,23 +4868,24 @@ struct DYUpstreamVideoPage: View {
             if immersed {
                 DYImmersiveExitButton(tint: fg) { withAnimation(.easeOut(duration: 0.2)) { immersive.on = false } }
             } else {
-                // 第十四轮追加：搜索圆钮 + 展开胶囊整簇长按可拖动（放大+震动），
-                // 松手停住并记住位置（与消息页/主页分别记）；轻点仍展开/收起，
+                // 第十九轮：搜索圆钮 + 展开胶囊整簇短按拖动（放大+震动），
+                // 松手停住并记住位置（与消息页/主页分别记）；轻点搜索、长按展开/收起，
                 // 拖到上半屏后胶囊改朝下展开。展开区按钮落点不触发拖动。
                 VStack(spacing: theme.media.actionGroupSpacing) {
                     if railExpanded, railExpandsUp { railCapsule(fg) }
                     DYRailSearchLabel(tint: fg)
                         .accessibilityAddTraits(.isButton)
-                        .accessibilityHint("长按可拖动到任意位置")
-                        .accessibilityAction { toggleRail() }
-                        .accessibilityLabel(railExpanded ? "收起功能区" : "展开点赞、评论、收藏、搜索、全屏和更多")
+                        .accessibilityHint("轻点搜索，长按展开功能区，短按拖动移动")
+                        .accessibilityAction { collapseRail(); onSearch() }
+                        .accessibilityLabel("搜索")
                         .accessibilityIdentifier("douyin.rail.searchToggle")
                     if railExpanded, !railExpandsUp { railCapsule(fg) }
                 }
                 .modifier(DYDraggableSearchButton(
                     storageKey: DYFloatingSearch.immersiveKey, diameter: DYRailCapsule.width,
                     anchor: railExpanded && !railExpandsUp ? .topCenter : .bottomCenter,
-                    onTap: toggleRail, onDragStart: { collapseRail() }))
+                    onTap: { collapseRail(); onSearch() },
+                    onLongPress: toggleRail, onDragStart: { collapseRail() }))
             }
         }
         .themeShadow(.mediaLabel)

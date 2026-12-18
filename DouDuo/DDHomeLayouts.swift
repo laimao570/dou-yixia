@@ -272,6 +272,8 @@ struct DDLayoutHomeView: View {
     @State private var heroScrollID: Int? = 0
     @State private var homeAppeared = false
     @State private var selectedCategoryID: String?
+    /// 第十九轮：搜索圆钮长按调出的分类菜单
+    @State private var showCategoryMenu = false
     @State private var categorySearchItems: [String: [DYAweme]] = [:]
     @State private var categorySearchAttempted: Set<String> = []
     @State private var categorySearching: Set<String> = []
@@ -1099,12 +1101,15 @@ struct DDLayoutHomeView: View {
                     .frame(width: 62, height: 62)
                     .contentShape(Circle())
                     .glassEffect(.regular.tint(DDPalette.glassTint).interactive(), in: .circle)
-                    .modifier(DYDraggableSearchButton(storageKey: DYFloatingSearch.homeKey, diameter: 62) {
+                    .modifier(DYDraggableSearchButton(storageKey: DYFloatingSearch.homeKey, diameter: 62, onTap: {
                         DYBottomBarReveal.shared.hide()
                         DYSearchSession.transition { searchSession = DYSearchSession() }
-                    })
+                    }, onLongPress: {
+                        DYBottomBarReveal.shared.hide()
+                        showCategoryMenu = true
+                    }))
                     .accessibilityAddTraits(.isButton)
-                    .accessibilityHint("长按可拖动到任意位置")
+                    .accessibilityHint("轻点搜索，长按分类菜单，短按拖动移动")
                     .accessibilityAction {
                         DYBottomBarReveal.shared.hide()
                         DYSearchSession.transition { searchSession = DYSearchSession() }
@@ -1121,6 +1126,16 @@ struct DDLayoutHomeView: View {
         .animation(.easeOut(duration: 0.22), value: mainTab)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("douyin.bottomBar")
+        // 第十九轮：搜索圆钮长按 = 分类二级菜单，点分类进该分类页
+        .confirmationDialog("分类", isPresented: $showCategoryMenu, titleVisibility: .visible) {
+            ForEach(Self.homeCategories) { cat in
+                Button(cat.title) {
+                    if mainTab != .home { selectMainTab(.home) }
+                    selectCategory(cat.id == "all" ? nil : cat.id)
+                }
+            }
+            Button("取消", role: .cancel) {}
+        }
     }
 
     /// 消息红点与沉浸页同口径：互动通知未读 + 私信会话未读（免打扰不进）

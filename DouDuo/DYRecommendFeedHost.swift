@@ -17,6 +17,14 @@ struct DYOfflinePlaybackContext {
     }
 }
 
+/// 播放进度盒子（第十九轮追加）：进度原来是 @State 字典，每次滑走/退出存进度都写它，
+/// SwiftUI 把整个推荐流（分页器+全部挂载页+chrome）判失效重算，正撞滑动落定/退出动画帧。
+/// 进度只在建页和存档时读，不需要驱动界面刷新——放引用盒子，写它不失效任何视图。
+final class DYResumeBox {
+    var positions: [String: Double]
+    init(_ positions: [String: Double] = [:]) { self.positions = positions }
+}
+
 /// 推荐流的共用操作（默认 / 简洁 / 极简 / 经典四种界面同一份）。
 ///
 /// 维护规矩：推荐流「数据怎么动」只写在这里——刷新、连播、不感兴趣、话题屏蔽、存档会话、上报观看、
@@ -407,7 +415,11 @@ extension DYRecommendFeedHost {
         }.map(\.id)
         Task(priority: .utility) { await DYPublicationRegionClient.shared.prefetch(regionIDs) }
         let currentItem = feed.items[i]
-        Task {
+        // 第十九轮追加：缓存聚焦（取消旧下载任务、排新下载、写索引）推迟到滑动落定后，
+        // 不和起播/收尾动画抢主线程与带宽；快滑时只执行最后停稳那条的聚焦。
+        Task(priority: .utility) {
+            try? await Task.sleep(for: .milliseconds(450))
+            guard !Task.isCancelled, DDNowPlaying.id == curID else { return }  // 结构体捕获是旧副本，用实时播放登记判停稳
             await DYVideoCache.shared.markWatched(curID)
             await DYVideoCache.shared.focus(current: currentItem, ahead: ahead)
         }

@@ -98,10 +98,19 @@ enum DYCacheLimit {
         }.value
     }
 
-    /// 进后台时顺手收一次：网页缓存每次都清（下次用到再下，很小），总量超限再按规则回收
+    /// 进后台时顺手收一次。第十九轮追加：退出动画期间不做清理（WK 缓存清理要走
+    /// WebKit 进程 IPC、enforce 要遍历缓存目录，和退出动画抢 CPU/IO 是退出卡顿来源之一）——
+    /// 先等退出动画落定再收；网页缓存每小时最多清一次，不必每次退出都清。
     @MainActor
     static func trimOnBackground() async {
-        await clearWebCaches()
+        try? await Task.sleep(for: .seconds(1.2))
+        guard !Task.isCancelled else { return }
+        let lastKey = "douduo_webcache_trim_at_v1"
+        let last = UserDefaults.standard.double(forKey: lastKey)
+        if Date().timeIntervalSince1970 - last > 3600 {
+            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: lastKey)
+            await clearWebCaches()
+        }
         await Task.detached(priority: .utility) { DYStreamStore.shared.trim() }.value
         await enforce()
     }

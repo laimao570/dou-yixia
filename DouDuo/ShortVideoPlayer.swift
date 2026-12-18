@@ -152,14 +152,9 @@ final class DDPlayback {
         if !keepSession {
             if Thread.isMainThread { MainActor.assumeIsolated { DDAudioKeepAlive.release() } }
             else { DispatchQueue.main.sync { MainActor.assumeIsolated { DDAudioKeepAlive.release() } } }
-            if reason == .cover {
-                // 打开信息页等覆盖层时人还在前台：关音频会话可能卡住主线程几百毫秒（转场掉帧），挪到后台队列做
-                deactivateSessionOffMain()
-            } else {
-                DDAudioSessionGuard.allowDeactivate {
-                    try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-                }
-            }
+            // 关音频会话可能卡住主线程几百毫秒：覆盖层转场、退出应用动画都怕这一顿，
+            // 一律挪到后台队列（epoch 保护：期间又起播就不关）。第十九轮追加：退出路径原是同步关。
+            deactivateSessionOffMain()
         }
     }
 

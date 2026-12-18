@@ -355,8 +355,8 @@ struct DYHiddenWhilePlaying: ViewModifier {
     }
 }
 
-/// 第十四轮追加：悬浮搜索圆钮拖动（第十八轮追加改短按即可拖动，不用长按）。
-/// 轻点仍是原功能；按住直接拖（位移过阈值进入拖动，放大 + 震动），
+/// 第十四轮追加：悬浮搜索圆钮拖动（第十九轮统一：轻点搜索、短按拖动移动、长按二级菜单）。
+/// 按住直接拖（位移过阈值进入拖动，放大 + 震动），
 /// 拖到任意位置松手停住，偏移量按位置分别持久化
 /// （消息页 / 主页 / 沉浸页各一份，下次打开还在原地）。钳制在窗口内不丢出屏幕；
 /// 展开方向由各页按存下的偏移量自适应（见 DouyinMessages / DouyinFeedView）。
@@ -367,12 +367,20 @@ enum DYFloatingSearch {
 }
 
 /// 可挂在搜索圆钮本身、也可挂在「圆钮 + 展开区」整簇上（整簇一起拖）：
-/// 轻点/拖动只认圆钮范围内的落点，展开区里的按钮不受影响。
+/// 手势只认圆钮范围内的落点，展开区里的按钮不受影响。
+/// 第十九轮统一手势（Kai）：轻点（无位移）任何界面 = 打开搜索；
+/// 短按拖动 = 移动位置；长按 = 调出二级菜单（视频功能区 / 消息扇形 / 主页分类）。
+/// 根因修复：第十八轮三套 SwiftUI 手势（SpatialTapGesture + 两条 DragGesture）
+/// 同时识别互相抢占，真机轻点仍被吞。改 UIKit 三个识别器盖在圆钮上
+/// （tap / pan / longPress 同时识别、手动分类），点按不再经过 SwiftUI 手势仲裁。
 struct DYDraggableSearchButton: ViewModifier {
     enum Anchor { case center, topCenter, bottomCenter }
     let diameter: CGFloat
     var anchor: Anchor = .center
+    /// 轻点：任何界面都是打开搜索
     var onTap: () -> Void
+    /// 长按：调出本界面的二级菜单
+    var onLongPress: () -> Void = {}
     var onDragStart: () -> Void = {}
     @AppStorage private var storedX: Double
     @AppStorage private var storedY: Double
@@ -382,36 +390,26 @@ struct DYDraggableSearchButton: ViewModifier {
     @State private var contentSize: CGSize = .zero
     @State private var windowSize: CGSize = UIScreen.main.bounds.size
     @State private var safeTop: CGFloat = 0
-    @State private var suppressTapUntil = Date.distantPast
-    /// 本次触摸在整簇本地坐标里的落点（拖动判定用，不依赖全局位置推算）
-    @State private var touchLocal: CGPoint?
-    /// 本次触摸落点不在圆钮内（展开区按钮等）：整段不拖，避免滑过圆钮时误拖
-    @State private var dragRejected = false
 
     init(storageKey: String, diameter: CGFloat, anchor: Anchor = .center,
-         onTap: @escaping () -> Void, onDragStart: @escaping () -> Void = {}) {
+         onTap: @escaping () -> Void, onLongPress: @escaping () -> Void = {},
+         onDragStart: @escaping () -> Void = {}) {
         self.diameter = diameter
         self.anchor = anchor
         self.onTap = onTap
+        self.onLongPress = onLongPress
         self.onDragStart = onDragStart
         _storedX = AppStorage(wrappedValue: 0.0, storageKey + "_x")
         _storedY = AppStorage(wrappedValue: 0.0, storageKey + "_y")
     }
 
-    /// 圆钮中心在整簇内的位置（落点判定用）
+    /// 圆钮中心在整簇内的位置（落点判定 / 缩放锚点用）
     private var buttonCenter: CGPoint {
         switch anchor {
         case .center: return CGPoint(x: contentSize.width / 2, y: contentSize.height / 2)
         case .topCenter: return CGPoint(x: contentSize.width / 2, y: diameter / 2)
         case .bottomCenter: return CGPoint(x: contentSize.width / 2, y: contentSize.height - diameter / 2)
         }
-    }
-
-    private func hitsButton(_ location: CGPoint) -> Bool {
-        // contentSize 还没量到时按圆钮本身算（单圆钮落点必在直径内），不误杀首点
-        guard contentSize.width > 0, contentSize.height > 0 else { return true }
-        let c = buttonCenter
-        return hypot(location.x - c.x, location.y - c.y) <= diameter / 2 + 8
     }
 
     /// 存下偏移 + 本次拖动，再按窗口钳制（旋转/换屏后旧位置也不会丢出屏幕）。
@@ -428,6 +426,24 @@ struct DYDraggableSearchButton: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            // 手势层盖在圆钮上（只吃圆钮范围内的触摸，展开区按钮照常点）
+            .overlay {
+                DYSearchGestureOverlay(
+                    diameter: diameter, anchor: anchor,
+                    onTap: onTap, onLongPress: onLongPress,
+                    onDragBegan: {
+                        dragging = true
+                        onDragStart()
+                    },
+                    onDragChanged: { dragTranslation = $0 },
+                    onDragEnded: {
+                        let final = appliedOffset
+                        storedX = Double(final.width)
+                        storedY = Double(final.height)
+                        dragTranslation = .zero
+                        dragging = false
+                    })
+            }
             .scaleEffect(dragging ? 1.12 : 1, anchor: UnitPoint(
                 x: contentSize.width > 0 ? buttonCenter.x / contentSize.width : 0.5,
                 y: contentSize.height > 0 ? buttonCenter.y / contentSize.height : 0.5))
@@ -437,9 +453,7 @@ struct DYDraggableSearchButton: ViewModifier {
             .animation(.spring(response: 0.3, dampingFraction: 0.8), value: dragging)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
                 if frame.size != contentSize { contentSize = frame.size }
-                // frame 是布局坐标（不含 .offset 渲染位移）：圆钮布局原位 = frame 原点 + 簇内中心。
-                // 以前误减 appliedOffset，拖过一次后 baseCenter 被偏移量污染：钳制把圆钮拽回
-                // 屏幕中间、长按落点判定拿旧位置比对永远不命中 → 停在中间再也拖不动（消息页实测）。
+                // frame 是布局坐标（不含 .offset 渲染位移）：圆钮布局原位 = frame 原点 + 簇内中心
                 let base = CGPoint(x: frame.minX + buttonCenter.x,
                                    y: frame.minY + buttonCenter.y)
                 if baseCenter == nil || abs(base.x - baseCenter!.x) > 1 || abs(base.y - baseCenter!.y) > 1 {
@@ -452,62 +466,127 @@ struct DYDraggableSearchButton: ViewModifier {
                     if window.safeAreaInsets.top != safeTop { safeTop = window.safeAreaInsets.top }
                 }
             }
-            // 落点记录（拖动判定用）：只记录、不判轻点
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 0, coordinateSpace: .local)
-                    .onChanged { value in
-                        if touchLocal == nil { touchLocal = value.startLocation }
-                    }
-                    .onEnded { _ in touchLocal = nil })
-            // 轻点：真点按手势（第十八轮追加修复）。原来拿 DragGesture(minimumDistance: 0)
-            // 的 onChanged 记录落点、onEnded 再判轻点——纯点按没有位移时 onChanged
-            // 不保证触发，touchStart 为空整段被 guard 吞掉，三处圆钮（主页/沉浸/消息）
-            // 点击全无反应。改 SpatialTapGesture 直接收点按，拖动靠 dragging +
-            // suppressTapUntil 挡住松手误触发，展开区按钮落点不在圆钮内不误触。
-            .simultaneousGesture(
-                SpatialTapGesture(count: 1, coordinateSpace: .local)
-                    .onEnded { value in
-                        guard !dragging, Date() > suppressTapUntil,
-                              hitsButton(value.location) else { return }
-                        onTap()
-                    })
-            // 第十八轮追加（Kai：都改成短按可以移动）：按住直接拖，不用长按。
-            // 位移过 8pt 才算拖动（轻点原功能保留）；拖动用全局坐标，视图跟着
-            // 手指 offset 时本地坐标会反馈抖动。落点不在圆钮内整段不拖。
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 8, coordinateSpace: .global)
-                    .onChanged { drag in
-                        if !dragging {
-                            guard !dragRejected else { return }
-                            // 落点判定优先用本地坐标（整簇内圆钮位置是确定的）；
-                            // 全局中心推算只作兜底，避免位置推算偏差把拖动整段拦死
-                            if let local = touchLocal {
-                                guard hitsButton(local) else { dragRejected = true; return }
-                            } else if let baseCenter {
-                                let c = CGPoint(x: baseCenter.x + appliedOffset.width,
-                                                y: baseCenter.y + appliedOffset.height)
-                                guard hypot(drag.startLocation.x - c.x, drag.startLocation.y - c.y) <= diameter / 2 + 8
-                                else { dragRejected = true; return }
-                            }
-                            dragging = true
-                            onDragStart()
-                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-                        }
-                        // 拖动全程压住轻点（长拖超过窗口也不在松手误触发），松手后 onEnded 再续 0.35 秒
-                        suppressTapUntil = Date().addingTimeInterval(10)
-                        dragTranslation = drag.translation
-                    }
-                    .onEnded { _ in
-                        dragRejected = false
-                        guard dragging else { return }
-                        let final = appliedOffset
-                        storedX = Double(final.width)
-                        storedY = Double(final.height)
-                        dragTranslation = .zero
-                        dragging = false
-                        suppressTapUntil = Date().addingTimeInterval(0.35)
-                        UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    })
+    }
+}
+
+/// 搜索圆钮手势层（UIKit）：轻点 = 搜索、短按拖动 = 移动、长按 = 二级菜单。
+/// 三个识别器同时识别、手动分类，互不抢占；落点不在圆钮内直接穿透给展开区按钮。
+private struct DYSearchGestureOverlay: UIViewRepresentable {
+    let diameter: CGFloat
+    let anchor: DYDraggableSearchButton.Anchor
+    var onTap: () -> Void
+    var onLongPress: () -> Void
+    var onDragBegan: () -> Void
+    var onDragChanged: (CGSize) -> Void
+    var onDragEnded: () -> Void
+
+    func makeUIView(context: Context) -> DYSearchGestureView {
+        let v = DYSearchGestureView()
+        v.backgroundColor = .clear
+        v.isAccessibilityElement = false
+        apply(to: v)
+        return v
+    }
+
+    func updateUIView(_ v: DYSearchGestureView, context: Context) { apply(to: v) }
+
+    private func apply(to v: DYSearchGestureView) {
+        v.diameter = diameter
+        v.anchor = anchor
+        v.onTap = onTap
+        v.onLongPress = onLongPress
+        v.onDragBegan = onDragBegan
+        v.onDragChanged = onDragChanged
+        v.onDragEnded = onDragEnded
+    }
+}
+
+private final class DYSearchGestureView: UIView, UIGestureRecognizerDelegate {
+    var diameter: CGFloat = 62
+    var anchor: DYDraggableSearchButton.Anchor = .center
+    var onTap: () -> Void = {}
+    var onLongPress: () -> Void = {}
+    var onDragBegan: () -> Void = {}
+    var onDragChanged: (CGSize) -> Void = { _ in }
+    var onDragEnded: () -> Void = {}
+
+    private var dragging = false
+    private var longPressed = false
+    private var suppressTapUntil = Date.distantPast
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap))
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
+        let press = UILongPressGestureRecognizer(target: self, action: #selector(handlePress(_:)))
+        press.minimumPressDuration = 0.45
+        press.allowableMovement = 8
+        for g in [tap, pan, press] {
+            g.delegate = self
+            addGestureRecognizer(g)
+        }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    /// 只吃圆钮范围内的触摸；展开区按钮等圆外落点穿透下去
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        let c: CGPoint = switch anchor {
+        case .center: CGPoint(x: bounds.midX, y: bounds.midY)
+        case .topCenter: CGPoint(x: bounds.midX, y: diameter / 2)
+        case .bottomCenter: CGPoint(x: bounds.midX, y: bounds.height - diameter / 2)
+        }
+        return hypot(point.x - c.x, point.y - c.y) <= diameter / 2 + 8 ? self : nil
+    }
+
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+
+    @objc private func handleTap() {
+        guard !dragging, !longPressed, Date() > suppressTapUntil else { return }
+        onTap()
+    }
+
+    @objc private func handlePress(_ g: UILongPressGestureRecognizer) {
+        switch g.state {
+        case .began:
+            guard !dragging else { return }
+            longPressed = true
+            suppressTapUntil = Date().addingTimeInterval(10)
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            onLongPress()
+        case .ended, .cancelled, .failed:
+            if longPressed { suppressTapUntil = Date().addingTimeInterval(0.35) }
+            longPressed = false
+        default:
+            break
+        }
+    }
+
+    @objc private func handlePan(_ g: UIPanGestureRecognizer) {
+        let t = g.translation(in: self)
+        switch g.state {
+        case .changed:
+            guard !longPressed else { return }
+            if !dragging {
+                // 位移过 8pt 才算拖动，轻点/长按不误入
+                guard hypot(t.x, t.y) > 8 else { return }
+                dragging = true
+                suppressTapUntil = Date().addingTimeInterval(10)
+                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                onDragBegan()
+            }
+            onDragChanged(CGSize(width: t.x, height: t.y))
+        case .ended, .cancelled, .failed:
+            guard dragging else { return }
+            dragging = false
+            suppressTapUntil = Date().addingTimeInterval(0.35)
+            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            onDragEnded()
+        default:
+            break
+        }
     }
 }
 
@@ -523,6 +602,8 @@ struct DYClassicBottomBar<More: View>: View {
     var onDiscover: () -> Void = {}
     var showsSearch = true
     var onSearch: () -> Void = {}
+    /// 第十九轮：搜索圆钮长按调出二级菜单（频道菜单）
+    var onSearchLongPress: () -> Void = {}
     /// 第十八轮修正：胶囊「设置」项（我的后面）点开原设置页
     var onSettings: () -> Void = {}
     let onImmersive: () -> Void
@@ -601,9 +682,11 @@ struct DYClassicBottomBar<More: View>: View {
                             .modifier(DYDraggableSearchButton(storageKey: DYFloatingSearch.homeKey,
                                                               diameter: 62, onTap: {
                                 DYBottomBarReveal.shared.hide(); onSearch()
+                            }, onLongPress: {
+                                DYBottomBarReveal.shared.hide(); onSearchLongPress()
                             }))
                             .accessibilityAddTraits(.isButton)
-                            .accessibilityHint("长按可拖动到任意位置")
+                            .accessibilityHint("轻点搜索，长按菜单，短按拖动移动")
                             .accessibilityAction { DYBottomBarReveal.shared.hide(); onSearch() }
                             .accessibilityLabel("搜索")
                             .accessibilityIdentifier("douyin.home.search")
@@ -926,6 +1009,7 @@ struct DYClassicBottomBarHost<More: View>: View {
     var onDiscover: () -> Void = {}
     var showsSearch = true
     var onSearch: () -> Void = {}
+    var onSearchLongPress: () -> Void = {}
     var onSettings: () -> Void = {}
     let onImmersive: () -> Void
     @ViewBuilder let more: () -> More
@@ -937,7 +1021,7 @@ struct DYClassicBottomBarHost<More: View>: View {
                     DYBottomEdgeRevealArea(shown: DYBottomBarReveal.shared.shown)
                 }
                 DYClassicBottomBar(tab: tab, channel: channel, unread: unread, immersive: immersive, onSelect: onSelect,
-                                   onDiscover: onDiscover, showsSearch: showsSearch, onSearch: onSearch, onSettings: onSettings,
+                                   onDiscover: onDiscover, showsSearch: showsSearch, onSearch: onSearch, onSearchLongPress: onSearchLongPress, onSettings: onSettings,
                                    onImmersive: onImmersive, more: more)
                     .padding(.leading, g.safeAreaInsets.leading)
                     .frame(width: g.size.width + g.safeAreaInsets.leading + g.safeAreaInsets.trailing)

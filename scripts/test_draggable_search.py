@@ -7,16 +7,16 @@ home = (ROOT / 'DouDuo/DDHomeLayouts.swift').read_text()
 msgs = (ROOT / 'DouDuo/DouyinMessages.swift').read_text()
 feed = (ROOT / 'DouDuo/DouyinFeedView.swift').read_text()
 
-# 共用修饰器：短按位移过阈值进入拖动（第十八轮追加，不用长按）、放大+震动、松手持久化、钳制窗口内、轻点判定
+# 共用修饰器（第十九轮 UIKit 三识别器）：短按位移过阈值拖动、长按二级菜单、放大+震动、松手持久化、钳制窗口内
 assert 'struct DYDraggableSearchButton: ViewModifier' in dock
-assert 'DragGesture(minimumDistance: 8, coordinateSpace: .global)' in dock
-assert 'LongPressGesture' not in dock
+assert 'UIPanGestureRecognizer' in dock and 'hypot(t.x, t.y) > 8' in dock
+assert 'UILongPressGestureRecognizer' in dock and 'press.minimumPressDuration = 0.45' in dock
 assert 'scaleEffect(dragging ? 1.12 : 1' in dock
 assert 'UIImpactFeedbackGenerator(style: .medium)' in dock
 assert 'storedX = Double(final.width)' in dock and 'storedY = Double(final.height)' in dock
 assert 'windowSize.width - r' in dock and 'windowSize.height - r' in dock  # 钳制不出屏
 assert 'suppressTapUntil' in dock  # 拖动松手不误触发轻点
-assert 'coordinateSpace: .global' in dock  # 拖动全局坐标防反馈抖动
+assert 'override func hitTest' in dock  # 落点只认圆钮范围，展开区穿透
 
 # 三处位置分别记住
 for key in ['messagesKey', 'homeKey', 'immersiveKey']:
@@ -26,8 +26,8 @@ assert 'DYFloatingSearch.homeKey' in home
 assert 'DYFloatingSearch.messagesKey' in msgs
 assert 'DYFloatingSearch.immersiveKey' in feed
 
-# 消息页：整簇拖动、轻点扇形展开、方向自适应镜像
-assert 'onTap: fanMainTap' in msgs
+# 消息页：整簇拖动、轻点搜索、长按扇形展开、方向自适应镜像
+assert 'onTap: fanMainTap' in msgs and 'onLongPress: fanMainLongPress' in msgs
 assert 'fanExpandsLeft' in msgs and 'fanExpandsUp' in msgs
 assert '(fanExpandsLeft ? 1 : -1)' in msgs and '(fanExpandsUp ? 1 : -1)' in msgs
 assert 'douyin.messages.search.toggle' in msgs

@@ -47,6 +47,27 @@ final class DDRecommendRanker: @unchecked Sendable {
         DYLiveModel.log("DDRANK profile reset")
     }
 
+    /// 画像落盘合并：连滑时只在停下 3 秒后写一次，编码+写盘在后台队列，不占滑动帧。
+    /// 内存里的权重即时生效（重排读内存），落盘晚几秒不影响功能；退出时系统回收进程
+    /// 最多丢最近几秒的信号，可接受。
+    private var saveScheduled = false
+    private func scheduleSave() {
+        lock.lock()
+        guard !saveScheduled else { lock.unlock(); return }
+        saveScheduled = true
+        lock.unlock()
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 3) { [weak self] in
+            guard let self else { return }
+            self.lock.lock()
+            self.saveScheduled = false
+            let profile = Profile(authors: self.authorWeights, topics: self.topicWeights, updatedAt: self.updatedAt)
+            self.lock.unlock()
+            if let data = try? JSONEncoder().encode(profile) {
+                self.defaults.set(data, forKey: Self.profileKey)
+            }
+        }
+    }
+
     // MARK: - 信号记录
 
     static func authorKey(_ a: DYAweme) -> String {
@@ -70,7 +91,10 @@ final class DDRecommendRanker: @unchecked Sendable {
     }
 
     private func applyDecayLocked(now: TimeInterval) {
+        // 第十九轮追加：半衰期 7 天，衰减不用每滑一次全表 mapValues（两张表各至多 300 项，
+        // 每滑在主线程全量重算+排序+JSON 编码写盘，是上滑顿挫来源之一）。1 小时内只衰减一次。
         guard updatedAt > 0, now > updatedAt else { updatedAt = now; return }
+        guard now - updatedAt > 3600 else { return }
         let factor = pow(0.5, (now - updatedAt) / Self.halfLife)
         if factor < 0.999 {
             authorWeights = authorWeights.mapValues { $0 * factor }
@@ -91,16 +115,17 @@ final class DDRecommendRanker: @unchecked Sendable {
                 topicWeights[t] = min(4, max(-4, (topicWeights[t] ?? 0) + topicDelta))
             }
         }
-        // 剪枝：太弱的忘掉，数量封顶防无限膨胀
-        authorWeights = Dictionary(uniqueKeysWithValues: authorWeights.filter { abs($0.value) >= 0.05 }
-            .sorted { abs($0.value) > abs($1.value) }.prefix(300).map { ($0.key, $0.value) })
-        topicWeights = Dictionary(uniqueKeysWithValues: topicWeights.filter { abs($0.value) >= 0.05 }
-            .sorted { abs($0.value) > abs($1.value) }.prefix(300).map { ($0.key, $0.value) })
-        let profile = Profile(authors: authorWeights, topics: topicWeights, updatedAt: updatedAt)
-        lock.unlock()
-        if let data = try? JSONEncoder().encode(profile) {
-            defaults.set(data, forKey: Self.profileKey)
+        // 剪枝只在超上限时做：每滑全表 filter+sorted 是纯浪费（表平时远小于上限）
+        if authorWeights.count > 360 {
+            authorWeights = Dictionary(uniqueKeysWithValues: authorWeights.filter { abs($0.value) >= 0.05 }
+                .sorted { abs($0.value) > abs($1.value) }.prefix(300).map { ($0.key, $0.value) })
         }
+        if topicWeights.count > 360 {
+            topicWeights = Dictionary(uniqueKeysWithValues: topicWeights.filter { abs($0.value) >= 0.05 }
+                .sorted { abs($0.value) > abs($1.value) }.prefix(300).map { ($0.key, $0.value) })
+        }
+        lock.unlock()
+        scheduleSave()
     }
 
     /// 观看信号：完播强正、看过半正、快滑跳过负（YouTube 式完成度信号）
