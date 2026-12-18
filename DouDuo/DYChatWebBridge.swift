@@ -97,105 +97,90 @@ enum DYChatWebBridge {
 
     /// 退出群聊第一路：进会话内的群设置面板点「退出群聊」行（官方群面板本就有这一行，
     /// 见 DYMessageFixture 对照的网页结构）。列表右键菜单在真机上触发不到（Kai 两次 menu-missing），
-    /// 面板行是普通点击，可靠得多。大群网页没有设置面板时返回 panel-missing，调用方走可见官方页兜底。
+    /// 面板行是普通点击，可靠得多。第十轮：真实 touch/click 事件序列 + MutationObserver 等渲染 + 分步日志；失败只报原因，不跳可见官方页。
     static func quitGroupInChat(_ row: DYConversationRow, web: WKWebView) async throws {
         let result = try await web.callAsyncJavaScript(helpersJS + quitInChatJS,
             arguments: ["id": row.id, "name": row.name], contentWorld: .page)
         let code = result as? String ?? "unknown"
         DYLiveModel.log("DDQUIT in-chat result=\(code.prefix(200))")
-        guard code == "ok" else { throw BridgeError.reason(code) }
+        guard code.hasPrefix("ok") else { throw BridgeError.reason(code) }
     }
-
-    /// 可见官方页兜底：定位并高亮这个群的会话行，返回 found / missing
-    static func highlightConversation(_ row: DYConversationRow, web: WKWebView) async -> String {
-        let r = try? await web.callAsyncJavaScript(helpersJS + locateRowJS,
-            arguments: ["id": row.id, "name": row.name, "highlight": true], contentWorld: .page)
-        return r as? String ?? "missing"
-    }
-
-    /// 兜底页轮询：会话行还在不在（用户手动退出后行会消失）
-    static func conversationPresent(_ row: DYConversationRow, web: WKWebView) async -> Bool {
-        let r = try? await web.callAsyncJavaScript(helpersJS + locateRowJS,
-            arguments: ["id": row.id, "name": row.name, "highlight": false], contentWorld: .page)
-        return (r as? String) == "found"
-    }
-
-    static let locateRowJS = #"""
-    const conversationOf = e => {
-      let f=e[Object.keys(e).find(k=>k.startsWith('__reactFiber'))];
-      for(let i=0;f && i<10;i++,f=f.return) if(f.memoizedProps?.conversation) return f.memoizedProps.conversation;
-      return null;
-    };
-    const titleOf = e => (e.querySelector('[class*="conversationConversationItemtitle"],[class*="ConversationItemtitle"]')?.textContent || '').trim();
-    const rows=[...document.querySelectorAll('[data-e2e="conversation-item"]')];
-    let row=rows.find(e=>{const c=conversationOf(e); return c && 'conversation:'+c.id===id;})
-      || (rows.filter(e=>titleOf(e)===name).length===1 ? rows.find(e=>titleOf(e)===name) : null);
-    if (!row) {
-      // 虚拟列表没渲染到这一行：滚一屏再找（兜底页轮询会反复调用，逐屏逼近）
-      const wrap=document.querySelector('[class*="ConversationListwrapper"]');
-      const scroll=wrap && [wrap,...wrap.querySelectorAll('div')].find(e=>e.scrollHeight>e.clientHeight+5);
-      if (scroll && highlight) { scroll.scrollTop+=Math.max(200,scroll.clientHeight*0.8);
-        scroll.dispatchEvent(new Event('scroll',{bubbles:true})); }
-      return 'missing';
-    }
-    if (highlight) {
-      row.scrollIntoView({block:'center'});
-      row.style.outline='3px solid #fe2c55'; row.style.outlineOffset='-3px';
-      row.style.background='rgba(254,44,85,0.12)';
-    }
-    return 'found';
-    """#
 
     static let quitInChatJS = #"""
-    if (window.__ddNativeChatID !== id) return 'not-in-chat';
-    const quitRow = () => optionRows().find(e => /^(退出群聊|退出该群|离开群聊|解散群聊|退出并解散.*)$/.test(optionTitle(e)));
-    const isOpen = () => !!document.querySelector('[class*="conversationConversationInfoopen"]') || rowsByText().length > 0;
-    if (!isOpen()) {
-      const toggle = infoToggle();
-      if (!toggle) return 'panel-missing';
-      invoke(toggle);
-      for (let i=0;i<25 && !isOpen();i++) await sleep(120);
-      if (!isOpen()) return 'panel-missing';
+    const steps=[];
+    const log=m=>steps.push(m);
+    const tail=()=>(' ['+steps.join('>')+']').slice(0,180);
+    const waitFor=async(fn,ms=6000)=>{const t0=Date.now();
+      return await new Promise(res=>{const check=()=>{const v=fn(); if(v)res(v);
+        else if(Date.now()-t0>ms)res(null); else setTimeout(check,120);};
+        const mo=new MutationObserver(check); mo.observe(document.body,{childList:true,subtree:true,attributes:true});
+        setTimeout(()=>mo.disconnect(),ms+500); check();});};
+    const realTap=e=>{ if(!e)return false; e.scrollIntoView({block:'center'});
+      const r=e.getBoundingClientRect(), x=r.left+r.width/2, y=r.top+r.height/2;
+      for(const t of ['pointerdown','mousedown','pointerup','mouseup','click']){
+        const C=t.startsWith('pointer')?PointerEvent:MouseEvent;
+        e.dispatchEvent(new C(t,{bubbles:true,cancelable:true,clientX:x,clientY:y,button:0,pointerId:1,pointerType:'touch'})); }
+      const h=props(e)?.onClick; if(typeof h==='function')try{h({target:e,currentTarget:e,button:0,clientX:x,clientY:y,stopPropagation(){},preventDefault(){},nativeEvent:{stopImmediatePropagation(){},preventDefault(){}}});}catch(_){}
+      return true; };
+    const leafText=re=>[...document.querySelectorAll('div,span,p,button,[role="button"]')]
+      .find(e=>e.children.length===0&&re.test(e.textContent.trim())&&e.getClientRects().length);
+    const quitLeaf=()=>leafText(/^(退出群聊|退出该群|离开群聊|解散群聊|退出并解散.*)$/);
+    const panelOpen=()=>!!document.querySelector('[class*="conversationConversationInfoopen"]')||rowsByText().length>0||!!quitLeaf();
+    const summary=()=>[...document.querySelectorAll('div,span,button')]
+      .filter(e=>e.children.length===0&&e.textContent.trim()&&e.getClientRects().length)
+      .map(e=>e.textContent.trim()).filter(t=>t.length<24).slice(0,14).join('|');
+    // 1) 确保在该群会话里：不在就点列表行打开（隐藏网页内自动完成，不跳可见页）
+    if(window.__ddNativeChatID!==id){
+      log('open-row');
+      const rows=[...document.querySelectorAll('[data-e2e="conversation-item"]')];
+      const row=rows.find(e=>(e.querySelector('[class*="ConversationItemtitle"]')?.textContent||'').trim()===name);
+      if(row){ realTap(row); await waitFor(()=>window.__ddNativeChatID===id,5000); }
+      if(window.__ddNativeChatID!==id) return 'not-in-chat'+tail()+' page='+summary();
     }
-    for (let i=0;i<30 && !optionRows().length;i++) await sleep(120);
-    // 面板行可能要滚动才渲染（成员列表下面）：滚面板找退出行
-    let target = quitRow();
-    for (let i=0;i<12 && !target;i++) {
-      const panel=document.querySelector('[class*="conversationConversationInfoopen"]') || optionRows()[0]?.parentElement;
-      const scroller=panel && [panel,...panel.querySelectorAll('div')].find(e=>e.scrollHeight>e.clientHeight+5);
-      if (!scroller) break;
-      scroller.scrollTop+=Math.max(200,scroller.clientHeight*0.8);
-      scroller.dispatchEvent(new Event('scroll',{bubbles:true}));
-      await sleep(200); target=quitRow();
+    log('in-chat');
+    // 2) 打开群设置面板：群名区 / 更多图标 / 头部按钮逐个真实点
+    if(!panelOpen()){
+      const header=document.querySelector('[class*="RightPanelHeaderconvHeader"]');
+      const cands=[infoToggle(),
+        document.getElementById('ei-conversation-header-info'),
+        ...(header?[...header.querySelectorAll('button,[role="button"],[class*="more"],[class*="More"],svg')]:[])].filter(Boolean);
+      for(const c of cands){ log('tap-entry'); realTap(c);
+        if(await waitFor(panelOpen,2500)) break; }
+      if(!panelOpen()) return 'panel-missing'+tail()+' page='+summary();
     }
-    if (!target) return 'panel-no-quit:' + optionRows().map(e=>optionTitle(e)).join('|').slice(0,120);
-    const targetTitle = optionTitle(target);
-    const clickTarget=[target,...target.querySelectorAll('*')].find(e=>typeof props(e)?.onClick==='function') || target;
-    invoke(clickTarget);
-    // 官方二次确认「确认退出此群聊?」按钮文案「退出群聊」
-    for (let i=0;i<40;i++) {
-      await sleep(150);
-      const dialogs=[...document.querySelectorAll('[role="dialog"],.semi-modal-content,.semi-modal,.semi-popconfirm')]
-        .filter(e=>/退出|解散/.test(e.textContent));
-      let clicked=false;
-      for (const d of dialogs) {
-        const btn=[...d.querySelectorAll('button,[role="button"],.semi-button')].find(e=>{
-          const t=e.textContent.trim();
-          return t && !/取消|关闭/.test(t) && /退出|解散|确定|确认/.test(t); });
-        if (btn) { invoke(btn); clicked=true; break; }
-      }
-      if (clicked) {
-        // 等面板关闭/会话切走作为完成信号；最长等 6 秒
-        for (let j=0;j<40;j++) {
-          await sleep(150);
-          if (!isOpen() || window.__ddNativeChatID !== id) return 'ok';
-        }
-        return 'not-confirmed';
-      }
-      if (!isOpen()) return 'ok';
+    log('panel-open');
+    // 3) 滚动面板找退出行（MutationObserver 等渲染）
+    let target=await waitFor(quitLeaf,3000);
+    for(let i=0;i<16&&!target;i++){
+      const panel=document.querySelector('[class*="conversationConversationInfoopen"]')||document.body;
+      const sc=[panel,...panel.querySelectorAll('div')].filter(e=>e.scrollHeight>e.clientHeight+5)
+        .sort((a,b)=>b.scrollHeight-a.scrollHeight)[0];
+      if(!sc)break;
+      sc.scrollTop+=Math.max(240,sc.clientHeight*0.85);
+      sc.dispatchEvent(new Event('scroll',{bubbles:true}));
+      target=await waitFor(quitLeaf,700);
     }
-    return 'confirm-missing';
+    if(!target) return 'panel-no-quit'+tail()+' rows='+optionRows().map(e=>optionTitle(e)).join('|').slice(0,100)+' page='+summary();
+    log('quit-row');
+    // 4) 真实点退出行 -> 等确认弹窗 -> 点确认
+    realTap(target.closest('[class*="item"],[role="button"],button')||target);
+    const confirmBtn=await waitFor(()=>{
+      const ds=[...document.querySelectorAll('[role="dialog"],.semi-modal,.semi-modal-content,.semi-popconfirm,[class*="Modal"],[class*="modal"]')]
+        .filter(e=>/退出|解散/.test(e.textContent)&&e.getClientRects().length);
+      for(const d of ds){const b=[...d.querySelectorAll('button,[role="button"],.semi-button,div,span')]
+        .find(e=>e.children.length===0&&/^(退出群聊|退出|解散|确定|确认)$/.test(e.textContent.trim())); if(b)return b;}
+      return null;},6000);
+    if(!confirmBtn){
+      if(!panelOpen()||window.__ddNativeChatID!==id) return 'ok'+tail();
+      return 'confirm-missing'+tail()+' page='+summary();
+    }
+    log('confirm');
+    realTap(confirmBtn);
+    // 5) 等完成信号：面板关 / 会话切走 / 列表行消失
+    const done=await waitFor(()=>!panelOpen()||window.__ddNativeChatID!==id,8000);
+    return done?('ok'+tail()):('not-confirmed'+tail()+' page='+summary());
     """#
+
 
     static func change(_ row: DYConversationRow, action: Action, web: WKWebView) async throws {
         let result = try await web.callAsyncJavaScript(helpersJS + conversationActionJS,
@@ -203,7 +188,7 @@ enum DYChatWebBridge {
                         "stranger": row.stranger, "action": action.rawValue], contentWorld: .page)
         let code = result as? String ?? "unknown"
         DYLiveModel.log("DDCHGACT web action=\(action.rawValue) result=\(code.prefix(200))")
-        guard code == "ok" else { throw BridgeError.reason(code) }
+        guard code.hasPrefix("ok") else { throw BridgeError.reason(code) }
     }
 
     static let snapshotJS = #"""

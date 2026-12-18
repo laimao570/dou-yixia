@@ -346,7 +346,7 @@ struct DYSettingsScreen: View {
                 Section {
                     NavigationLink { DDAboutScreen() } label: {
                         DDSettingRow(icon: "info.circle.fill", tint: DDSettingTint.gray, title: "关于 dou一下",
-                                     subtitle: "Kai · GitHub") {
+                                     subtitle: "laimao570 · GitHub") {
                             Text("v\(DDUpdateChecker.currentVersion)").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
                         }
                     }
@@ -479,7 +479,7 @@ struct DDAboutScreen: View {
                 .listRowBackground(Color.clear)
             }
             Section {
-                DDSettingRow(icon: "person.crop.circle.fill", tint: DDSettingTint.blue, title: "Kai",
+                DDSettingRow(icon: "person.crop.circle.fill", tint: DDSettingTint.blue, title: "laimao570",
                              subtitle: "项目维护与产品方向") { EmptyView() }
                 Button { openURL(URL(string: "https://github.com/laimao570")!) } label: {
                     DDSettingRow(icon: "link.circle.fill", tint: DDSettingTint.blue, title: "GitHub 主页",

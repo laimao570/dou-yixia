@@ -61,8 +61,10 @@ enum DDHomeLayout: String, CaseIterable, Identifiable {
             feed.showToast("主页已换成 YouTube 式排列 · 可在设置 → 界面模式里切换")
         }
     }
-    static func openChannel(_ channel: String) {
-        NotificationCenter.default.post(name: channelNotification, object: nil, userInfo: ["channel": channel])
+    static func openChannel(_ channel: String, itemID: String? = nil) {
+        var info: [String: Any] = ["channel": channel]
+        if let itemID { info["itemID"] = itemID }
+        NotificationCenter.default.post(name: channelNotification, object: nil, userInfo: info)
     }
 }
 
@@ -82,23 +84,18 @@ private enum DDHomeChannel: String, CaseIterable {
 /// 非抖音两种排列的首页：抖音框架（顶栏页签 + 五项底栏）+ 中间卡片排列。
 /// 三个频道共用同一套排列，只换数据来源：推荐=DYFeedModel，
 /// 关注=DYPagedModelHolder 的关注流，直播=DYLiveModel 的直播间转卡片。
-/// 点视频卡进 DYListPlayer 全屏播放（返回位置保留），点直播卡进沉浸页直播频道。
+/// 点视频卡直接进抖音沉浸页本体并定位该条（与抖音布局像素级同一播放页），返回主页滚动位置保留；点直播卡进沉浸页直播频道。
 struct DDLayoutHomeView: View {
     let bridge: DouyinBridge
     @ObservedObject var feed: DYFeedModel
     let layout: DDHomeLayout
     /// 跳沉浸页（抖音式全屏播放），参数是频道：recommend / follow / live
-    let onImmersive: (String) -> Void
+    let onImmersive: (String, String?) -> Void
 
     @State private var channel: DDHomeChannel = .recommend
     /// 关注流 / 直播列表留在视图上：切频道不丢已加载数据，切回来不重拉第一页
     @StateObject private var followHolder = DYPagedModelHolder()
     @StateObject private var liveModel = DYLiveModel()
-    @State private var player: DYListTarget?
-    /// 播放器里加载更多的来源频道（打开时定下，不随顶栏状态漂移）
-    @State private var playerChannel: DDHomeChannel = .recommend
-    /// onDismiss 时 player 可能已被置 nil，单独留一份引用读最后停留的条目
-    @State private var lastPlayerTarget: DYListTarget?
     @State private var lastPlayedID: String?
     @State private var searchSession: DYSearchSession?
     @State private var searchIsSplit = false
@@ -109,8 +106,6 @@ struct DDLayoutHomeView: View {
     @State private var authorTarget: DYAweme.Author?
     @ObservedObject private var messageCache = DYMessageCache.shared
     @State private var showSettings = false
-    /// 播放页评论打开时收起统一顶栏/底栏
-    @State private var playerCommentsOpen = false
     @State private var web: DYWebTarget?
     @State private var refreshing = false
     /// 自动加载更多节流：上次尝试时间 + 已停自动加载的频道（零增长/失败后停，手动重试恢复）
@@ -204,166 +199,11 @@ struct DDLayoutHomeView: View {
             prefetchCovers()
         }
         .modifier(DYSearchPresentation(bridge: bridge, session: $searchSession, isSplit: $searchIsSplit))
-        .fullScreenCover(item: $player, onDismiss: {
-            lastPlayedID = lastPlayerTarget?.playback.currentID
-            playerCommentsOpen = false
-        }) { target in
-            // 第九轮统一播放页：卡片布局点进视频与抖音沉浸页同一套 chrome
-            // （顶部关注/推荐/直播 + 返回小胶囊、底部五项 dock、右侧小胶囊列同位）
-            ZStack {
-                DYListPlayer(bridge: bridge, title: target.title, playback: target.playback,
-                         loadMore: {
-                             switch playerChannel {
-                             case .recommend:
-                                 await feed.loadMore(bridge)
-                                 return feed.items.filter { $0.live == nil }
-                             case .follow:
-                                 let m = followHolder.model(bridge)
-                                 _ = await m.loadMore()
-                                 return m.items.filter { $0.live == nil }
-                             case .live:
-                                 return []
-                             }
-                         },
-                         onAuthor: { _ in }, presentsAuthor: true, unifiedHomeChrome: true,
-                         onCommentsVisibility: { playerCommentsOpen = $0 })
-                if !playerCommentsOpen {
-                    VStack(spacing: 0) {
-                        playerTopBar
-                        Spacer()
-                        playerBottomDock
-                    }
-                }
-            }
-        }
         .sheet(item: $authorTarget) { author in
             NavigationStack { DYAuthorScreen(bridge: bridge, author: author, onWeb: { u in web = DYWebTarget(url: u) }) }
         }
         .sheet(isPresented: $showSettings) { DYSettingsScreen() }
         .fullScreenCover(item: $web) { target in DouyinWebScreen(start: target.url) }
-    }
-
-    // MARK: 统一播放页 chrome（与抖音沉浸页一致）
-
-    private func closePlayer(_ then: @escaping () -> Void = {}) {
-        player = nil
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { then() }
-    }
-
-    private var playerTopBar: some View {
-        ZStack {
-            HStack(spacing: 26) {
-                ForEach(DDHomeChannel.allCases, id: \.self) { c in
-                    let selected = playerChannel == c
-                    Button {
-                        if c == .live { closePlayer { onImmersive("live") } }
-                        else if !selected { closePlayer { selectChannel(c) } }
-                    } label: {
-                        VStack(spacing: 4) {
-                            Text(c.title).font(.body.weight(selected ? .bold : .regular))
-                                .foregroundStyle(.white.opacity(selected ? 1 : 0.75))
-                            Capsule().fill(selected ? Color.white : .clear).frame(width: 18, height: 3)
-                        }
-                        .frame(minWidth: DDCapsule.hitSize, minHeight: DDCapsule.hitSize)
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(c.title)
-                    .accessibilityAddTraits(selected ? .isSelected : [])
-                }
-            }
-            HStack(spacing: 0) {
-                Button { closePlayer() } label: {
-                    Image(systemName: "chevron.backward")
-                        .font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
-                        .frame(width: DDCapsule.hitSize, height: DDCapsule.hitSize)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .ddMediaGlassCircle()
-                .accessibilityLabel("返回")
-                Spacer()
-                Button {
-                    closePlayer { DYSearchSession.transition { searchSession = DYSearchSession() } }
-                } label: {
-                    Image(systemName: "magnifyingglass")
-                        .font(.system(size: 16, weight: .semibold)).foregroundStyle(.white)
-                        .frame(width: DDCapsule.hitSize, height: DDCapsule.hitSize)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .ddMediaGlassCircle()
-                .accessibilityLabel("搜索")
-            }
-        }
-        .padding(.horizontal, DDCapsule.sidePadding)
-        .padding(.top, 4)
-        .themeShadow(.mediaLabel)
-    }
-
-    private var playerBottomDock: some View {
-        HStack(spacing: 0) {
-            playerDockTab("首页", symbol: playerChannel == .recommend ? "house.fill" : "house",
-                          selected: playerChannel == .recommend) {
-                closePlayer { selectMainTab(.home); selectChannel(.recommend) }
-            }
-            playerDockTab("朋友", symbol: playerChannel == .follow ? "person.2.fill" : "person.2",
-                          selected: playerChannel == .follow) {
-                closePlayer { selectMainTab(.home); selectChannel(.follow) }
-            }
-            Button {
-                closePlayer { web = DYWebTarget(url: URL(string: "https://www.douyin.com/")!) }
-            } label: {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 9).fill(Color(red: 0.10, green: 0.80, blue: 0.85))
-                        .frame(width: 42, height: 30).offset(x: -4)
-                    RoundedRectangle(cornerRadius: 9).fill(Color(red: 0.95, green: 0.18, blue: 0.35))
-                        .frame(width: 42, height: 30).offset(x: 4)
-                    RoundedRectangle(cornerRadius: 9).fill(Color.white).frame(width: 42, height: 30)
-                    Image(systemName: "plus").font(.system(size: 16, weight: .bold)).foregroundStyle(.black)
-                }
-                .frame(maxWidth: .infinity, minHeight: DDCapsule.hitSize)
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("发布")
-            playerDockTab("消息", symbol: "message", selected: false, badge: messageBadge) {
-                closePlayer { selectMainTab(.messages) }
-            }
-            playerDockTab("我的", symbol: "person.crop.circle", selected: false) {
-                closePlayer { selectMainTab(.mine) }
-            }
-        }
-        .frame(height: DDPlayerChrome.bottomDockHeight)
-        .padding(.bottom, 4)
-        .background(Color.black)
-        .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.12)).frame(height: 0.5) }
-    }
-
-    private func playerDockTab(_ title: String, symbol: String, selected: Bool, badge: Int = 0,
-                               action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            VStack(spacing: 3) {
-                Image(systemName: symbol).font(.system(size: 20, weight: selected ? .semibold : .regular))
-                    .overlay(alignment: .topTrailing) {
-                        if badge > 0 {
-                            Text(badge > 99 ? "99+" : "\(badge)")
-                                .font(.system(size: 10, weight: .bold).monospacedDigit())
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
-                                .background(Capsule().fill(.red))
-                                .offset(x: 12, y: -6)
-                        }
-                    }
-                Text(title).font(.caption2.weight(selected ? .semibold : .regular))
-            }
-            .foregroundStyle(selected ? Color.white : Color.white.opacity(0.65))
-            .frame(maxWidth: .infinity, minHeight: DDCapsule.hitSize)
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(title)
-        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     // MARK: 频道切换 / 数据
@@ -474,16 +314,13 @@ struct DDLayoutHomeView: View {
     private func open(_ item: DYAweme) {
         DDRecommendRanker.shared.recordClick(item)
         if item.live != nil {
-            // 直播卡进沉浸页直播频道（列表播放器不处理直播）
-            onImmersive("live")
+            onImmersive("live", nil)
             return
         }
-        let playable = displayItems.filter { $0.live == nil }
-        let start = playable.firstIndex { $0.id == item.id } ?? 0
-        let target = DYListTarget(title: channel.title, items: playable, start: start, model: nil)
-        playerChannel = channel
-        lastPlayerTarget = target
-        player = target
+        // 第十轮：不再走单独的列表播放器（第九轮外层叠 chrome 看不出统一），
+        // 直接进抖音沉浸页本体并定位到这条，返回时主页常驻底层、滚动位置不丢。
+        lastPlayedID = item.id
+        onImmersive(channel.rawValue, item.id)
     }
 
     // MARK: 顶栏（抖音式：关注 / 推荐 / 直播居中，左设置、右搜索）
@@ -739,7 +576,7 @@ struct DDLayoutHomeView: View {
 // MARK: - 直播间转卡片
 
 private extension DYLiveRoom {
-    /// 直播间套上 DYAweme 外壳，复用同一套卡片排列；点开走 onImmersive("live")，
+    /// 直播间套上 DYAweme 外壳，复用同一套卡片排列；点开走 onImmersive("live", nil)，
     /// 不进列表播放器，所以 play 为 nil、统计全 0（在看人数走 live.viewers）。
     var asCardAweme: DYAweme {
         DYAweme(
