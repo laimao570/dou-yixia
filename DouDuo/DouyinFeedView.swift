@@ -1562,8 +1562,6 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
     /// App 内登录页（关注页「登录」等入口）
     @State private var showAppLogin = false
     @State private var showSettings = false
-    /// 第十九轮：经典底栏搜索圆钮长按调出的频道菜单
-    @State private var showChannelMenu = false
     @State private var settingsCoverID = UUID()
     /// 第十四轮追加：发现板块（朋友/直播并入），简洁/极简从模块菜单打开
     @State private var showDiscover = false
@@ -3366,6 +3364,8 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
     /// App 内登录页（关注页「登录」等入口）
     @State private var showAppLogin = false
     @State private var showSettings = false
+    /// 第十九轮：经典底栏搜索圆钮长按调出的频道菜单
+    @State private var showChannelMenu = false
     @State private var settingsCoverID = UUID()
     @State var tab: DYTab = {
         let e = ProcessInfo.processInfo.environment
