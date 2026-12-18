@@ -113,7 +113,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           # 产物名带版本号与日期，下载下来一眼知道是哪一版
-          name: DouDuo-${{ steps.meta.outputs.version }}-unsigned-${{ steps.meta.outputs.date }}
+          name: dou-yixia-${{ steps.meta.outputs.version }}-unsigned-${{ steps.meta.outputs.date }}
           path: build/ipa/*.ipa
           if-no-files-found: error
           retention-days: 14
