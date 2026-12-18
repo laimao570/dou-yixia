@@ -1,0 +1,27 @@
+{
+  "name": "dou一下软件源",
+  "identifier": "me.rrmm.douduo.source",
+  "sourceURL": "https://raw.githubusercontent.com/laimao570/dou-yixia/main/docs/source/douduo-github.json",
+  "sourceicon": "https://raw.githubusercontent.com/laimao570/dou-yixia/main/docs/brand/app-icon.png",
+  "message": "dou一下软件源。安装包来自本仓库 Releases（未签名），需要自备证书签名。\n非抖音官方，仅供个人学习交流。",
+  "payURL": "",
+  "unlockURL": "",
+  "apps": [
+    {
+      "name": "dou一下",
+      "bundleIdentifier": "me.rrmm.douduo",
+      "type": "1",
+      "version": "1.0.3",
+      "versionDate": "2026-12-18T00:00:00+00:00",
+      "versionDescription": "dou一下 1.0.3\n\n包为未签名 IPA，需要自行签名安装。\n\n本版内容\n- 删灵动岛进度圈与 Netflix 式布局\n- 关于直跳 GitHub、消息/我的直接切页、群信息页可退出群聊\n- 主页无限加载、黑封面修复\n- 智能推荐（抖音原生+本地兴趣重排）\n\n非抖音官方，仅供个人学习交流。",
+      "subtitle": "原生 SwiftUI 第三方抖音客户端，适配折叠屏与 iPad",
+      "localizedDescription": "dou一下：第三方抖音客户端（非官方），原生 SwiftUI，适配 iPhone Duo 折叠屏、iPad 与普通 iPhone。安装包为未签名 IPA，需要用自己的证书签名。仅供个人学习交流。",
+      "lock": "0",
+      "downloadURL": "https://github.com/laimao570/dou-yixia/releases/download/v1.0.3/DouDuo-1.0.3-build4-unsigned.ipa",
+      "isLanZouCloud": "0",
+      "iconURL": "https://raw.githubusercontent.com/laimao570/dou-yixia/main/docs/brand/app-icon.png",
+      "tintColor": "FE2C55",
+      "size": "0"
+    }
+  ]
+}
