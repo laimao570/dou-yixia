@@ -3872,6 +3872,10 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
                                    }) { moreExtrasMenu }
             }
         }
+        // 第十五轮追加：底部 120pt 内上滑同时识别兜底唤出（概念胶囊常显/清屏/整栏隐藏时不唤出）
+        .modifier(DYBottomRevealSwipe(enabled: !conceptMode
+                                       && !(cleanScreen && mainTab == .home)
+                                       && !DYClassicBarState.shared.hidden.contains(mainTab)))
         // Only the tab selector inherits this accent. Every tab restores the
         // existing default tint; explicitly styled buttons keep their colors.
         .tint(theme.accent.color(for: scheme))

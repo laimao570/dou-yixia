@@ -556,7 +556,8 @@ struct PlayerPage: View {
     private func rateText(_ r: Double) -> String {
         r == r.rounded() ? String(format: "%.0f×", r) : String(format: "%g×", r)
     }
-    @State private var dmClock = DYDanmakuClock()
+    @State private var dmClockStore = DYDanmakuClockStore()
+    private var dmClock: DYDanmakuClock { dmClockStore.clock }
     @State private var timeToken: Any?
     @State private var stallGuard: NSKeyValueObservation?
     /// 等待原因变化也要听：从「评估缓冲速率」变成「怕卡」时 timeControlStatus 不变（一直是 waiting），只听它会漏掉
@@ -586,7 +587,6 @@ struct PlayerPage: View {
     @State private var stalledTicks = 0
     @State private var headCompleted = false
     private var hadStagedHead: Bool { headEndSeconds != nil && continuationURL != nil }
-    @State private var lastTick: Double = 0
     // 节流计数放引用盒子：@State 每 tick 写一次会整页失效，优化变负优化
     @State private var tickBox = DDTickBox()
     @State private var telemetry = DYPlaybackTelemetry()
@@ -736,7 +736,7 @@ struct PlayerPage: View {
             // 评论底部面板盖住大半屏时停掉弹幕层（引擎 60fps 逐帧排版大半被盖住仍在算）；
             // 侧栏评论（restrictsPlaybackToPane）视频区还露着，弹幕照常。
             if isActive && !touchpadEngaged && (!commentsOpen || restrictsPlaybackToPane) && (!danmaku.isEmpty || dmStress) {
-                DYDanmakuLayer(items: danmaku, clock: dmClock, topInset: topInset)
+                DYDanmakuClockLayer(store: dmClockStore, items: danmaku, topInset: topInset)
             }
             // 手势层铺满整页（含视频上下黑边）：横滑快进 / 单击 / 双击 / 长按，竖滑漏给分页
             if player != nil || vlc != nil { gestures }
@@ -1146,10 +1146,10 @@ struct PlayerPage: View {
     /// 播放中改速度：起播一律原生声音；播放中交给 seamAudio.setRate，原生时就地交接给独立引擎（不断声），
     /// 已在引擎上就直接改引擎速率。不再按 1x / 非 1x 换声音通路。
     private func applyRate(_ target: Double) {
-        if let v = vlc { v.setRate(Float(target)); dmClock.sync(v.current, playing: v.isPlaying, rate: target) }
+        if let v = vlc { v.setRate(Float(target)); dmClockStore.sync(v.current, playing: v.isPlaying, rate: target) }
         else if isPlaying {
             seamAudio.setRate(Float(target))
-            dmClock.sync(seamAudio.currentMediaTime ?? player?.currentTime().seconds ?? current, playing: isPlaying, rate: target)
+            dmClockStore.sync(seamAudio.currentMediaTime ?? player?.currentTime().seconds ?? current, playing: isPlaying, rate: target)
         }
     }
 
@@ -2258,7 +2258,7 @@ struct PlayerPage: View {
             if v.isPlaying, pos >= playbackRecordThreshold { noteSavedPlayback(completed: false) }
             refreshNowPlaying(pos)
             if playbackIsActive { DDNowPlaying.note(id, pos, owner: playbackID) }
-            dmClock.sync(pos, playing: v.isPlaying && !seeking, rate: Double(v.mediaPlayer.rate))
+            dmClockStore.sync(pos, playing: v.isPlaying && !seeking, rate: Double(v.mediaPlayer.rate))
             if !rateBoost, v.isPlaying, v.mediaPlayer.rate != Float(effectiveRate) { v.setRate(Float(effectiveRate)) }
             if v.duration > 0, abs(duration - v.duration) > 0.01 { duration = v.duration }
         }
@@ -2334,10 +2334,10 @@ struct PlayerPage: View {
                 recordOfflinePosition(pos)
                 if p.rate > 0, t.seconds >= playbackRecordThreshold { noteSavedPlayback(completed: false) }
                 // 往回跳检测：当前页播放中时间倒退（非用户拖动/循环）就记一笔，用来验证「回弹一帧」是否还在
-                if isActive, !seeking, p.rate > 0, lastTick > 0.3, t.seconds + 0.12 < lastTick, t.seconds > 0.05 {
-                    DYLiveModel.log("DDBACKJUMP \(id.suffix(6)) \(String(format: "%.2f→%.2f", lastTick, t.seconds))")
+                if isActive, !seeking, p.rate > 0, tickBox.lastTick > 0.3, t.seconds + 0.12 < tickBox.lastTick, t.seconds > 0.05 {
+                    DYLiveModel.log("DDBACKJUMP \(id.suffix(6)) \(String(format: "%.2f→%.2f", tickBox.lastTick, t.seconds))")
                 }
-                lastTick = t.seconds
+                tickBox.lastTick = t.seconds
                 // 起播/卡顿等待数据时让缓存下载让路（否则长视频被下载抢死，实测等 12 秒）
                 let waiting = player?.timeControlStatus == .waitingToPlayAtSpecifiedRate
                 // 只在状态变化时上报：原来每 0.25s 往 actor 派一个 Task，纯排队开销
@@ -2366,7 +2366,7 @@ struct PlayerPage: View {
                         }
                     }
                 }
-                dmClock.sync(pos, playing: isPlaying && p.rate > 0 && !seeking, rate: Double(playRate))
+                dmClockStore.sync(pos, playing: isPlaying && p.rate > 0 && !seeking, rate: Double(playRate))
                 refreshNowPlaying(pos)
                 // 原生声音模式下每 0.25s 拉回锁定倍速（交给 seamAudio：能交接给独立引擎就不走会卡一下的原生变速）；
                 // engaged 模式下由 seamAudio 的 Soft PLL 维护速率
@@ -2515,7 +2515,7 @@ struct PlayerPage: View {
         if let v = vlc {
             if isPlaying { v.pause() } else { v.resume() }
             isPlaying = v.isPlaying; userPaused = !isPlaying
-            dmClock.userToggle(v.current, playing: v.isPlaying, rate: 1)
+            dmClockStore.userToggle(v.current, playing: v.isPlaying, rate: 1)
             if userPaused && offlineContext?.inLibrary == true { savePosition(v.current) }
             return
         }
@@ -2529,7 +2529,7 @@ struct PlayerPage: View {
         }
         userPaused = !isPlaying
         let pos = seamAudio.currentMediaTime ?? p.currentTime().seconds
-        dmClock.userToggle(pos, playing: isPlaying, rate: Double(playRate))
+        dmClockStore.userToggle(pos, playing: isPlaying, rate: Double(playRate))
         if userPaused && offlineContext?.inLibrary == true { savePosition(pos) }
     }
 
@@ -2543,7 +2543,7 @@ struct PlayerPage: View {
         // 不再用 canControlPlayback 拦：用户已经拖了进度条，至少要把画面跳到落点。
         // 出声/播放仍由 isPlaying + 音频地板决定，不会让非当前页偷偷响。
         DYLiveModel.log("DDSEEK id=\(id.suffix(4)) to=\(String(format: "%.1f", pos))/\(String(format: "%.1f", duration)) playing=\(isPlaying) ctl=\(canControlPlayback) seam=\(seamAudio.isEngaged) autoNext=\(onEnded != nil)")
-        dmClock.seek(pos, playing: isPlaying, rate: Double(playRate))
+        dmClockStore.seek(pos, playing: isPlaying, rate: Double(playRate))
         if let v = vlc {
             v.seekTo(pos); current = pos
             if offlineContext?.inLibrary == true { pendingOfflineSeek = nil; savePosition(pos) }
@@ -2891,6 +2891,7 @@ enum DYResumePolicy {
 @MainActor final class DDTickBox {
     var count = 0
     var lastWaitingReported: Bool?
+    var lastTick: Double = 0   // 原 @State 每 0.25 秒写一次 = 整页每秒失效 4 次，挪进盒子
 }
 
 /// 播放进度（见 PlayerPage.clock）：只让读它的小视图跟着刷新

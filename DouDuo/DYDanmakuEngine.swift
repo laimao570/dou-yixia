@@ -64,7 +64,7 @@ final class DYDanmakuEngineView: UIView {
     private var images: [String: CGImage] = [:]
     private var sizes: [String: CGSize] = [:]
     /// 弹幕文字图在后台线程提前画好（以前出场那一帧在主线程现画：文字 + 阴影光栅化占主线程约两成）
-    private static let renderQueue = DispatchQueue(label: "douduo.danmaku.render", qos: .userInitiated)
+    private static let renderQueue = DispatchQueue(label: "douduo.danmaku.render", qos: .utility)  // 预画不跟视频解码抢 CPU
     private var rendering = Set<String>()
     private var renderGen = 0
     private var prerenderedTo = 0
@@ -79,6 +79,14 @@ final class DYDanmakuEngineView: UIView {
     private var deduplicate = true
     private var maxPerSecond = 4
     private var spawnedAt: [Double] = []      // 最近一秒的出场时刻（限流）
+    private var imageOrder: [String] = []     // 图片缓存淘汰顺序（增量淘汰，不整表清空引发重画风暴）
+    private var keyCache: [String: String] = [:]  // 去重归一化结果缓存（folding 很贵，堵车重试时别每帧算）
+    private var nextSpawnAttempt: Double = 0  // 出场被堵（轨道满/限流/图未画好）时 20Hz 重试，不 60Hz 空转
+    private var lastMergeCount = -1
+    private var lastMergeHead = ""
+    private var lastMergeTail = ""
+    private var laneBuffer: [DYFlying?] = []
+    private var tickCount = 0
     // 诊断
     private var lastTS: CFTimeInterval = 0
     private var gaps: [Double] = []
@@ -106,10 +114,10 @@ final class DYDanmakuEngineView: UIView {
         if fs != fontSize || op != textOpacity {
             fontSize = fs
             textOpacity = op
-            images.removeAll(); sizes.removeAll()
+            images.removeAll(); sizes.removeAll(); imageOrder.removeAll(); keyCache.removeAll()
             renderGen &+= 1; rendering.removeAll(); prerenderedTo = 0
         }
-        maxPerSecond = density.maxPerSecond * 3   // 抖音密度：每秒能出的条数比原来宽
+        maxPerSecond = density.maxPerSecond * 2   // 稀疏2/标准4/密集8 条每秒：再高屏上图层数失控、合成掉帧
         CATransaction.begin(); CATransaction.setDisableActions(true)
         clip.frame = CGRect(x: 0, y: regionTop, width: bounds.width, height: regionHeight)
         CATransaction.commit()
@@ -132,7 +140,8 @@ final class DYDanmakuEngineView: UIView {
         if jumped { restart(at: clock.now(Date())) }
         prerender()
         if clock.playing && hasWork { start() } else { stop() }
-        render(clock.now(Date()))
+        // 显示链路在跑时它下一帧就会画；这里再 render 一次等于每 0.25 秒多做一整帧排版
+        if link == nil { render(clock.now(Date())) }
     }
 
     /// 没有在飞的、也没有待出场的弹幕时不跑逐帧刷新（否则 120 帧空转。真机：弹幕刷新占主线程约 1 成）
@@ -140,6 +149,10 @@ final class DYDanmakuEngineView: UIView {
 
     /// 新到的弹幕并入队列；已经在飞的不受影响，过去时间点的不倒着补（跟抖音一样）
     private func merge(_ items: [DYDanmaku]) {
+        // updateUIView 每 0.25 秒来一次，弹幕列表没变时别把几千条全 filter 一遍
+        let head = items.first?.id ?? "", tail = items.last?.id ?? ""
+        if items.count == lastMergeCount, head == lastMergeHead, tail == lastMergeTail { return }
+        lastMergeCount = items.count; lastMergeHead = head; lastMergeTail = tail
         let fresh = items.filter { $0.offset.isFinite && $0.offset >= 0 && !$0.id.isEmpty && !queued.contains($0.id) }
         guard !fresh.isEmpty else { return }
         for d in fresh { queued.insert(d.id) }
@@ -152,24 +165,24 @@ final class DYDanmakuEngineView: UIView {
     /// 把接下来要出场的几十条先在后台画好，出场时主线程只取图
     private func prerender() {
         guard !DDPerfExperiment.off("NEW") else { return }
-        guard cursor < queue.count, prerenderedTo < cursor + 20 else { return }
-        let from = max(cursor, prerenderedTo), end = min(queue.count, cursor + 40)
+        guard cursor < queue.count, prerenderedTo < cursor + 12 else { return }
+        let from = max(cursor, prerenderedTo), end = min(queue.count, cursor + 24)
         guard from < end else { return }
         prerenderedTo = end
         let todo = queue[from..<end].filter { images[$0.id] == nil && !rendering.contains($0.id) }
         guard !todo.isEmpty else { return }
         for d in todo { rendering.insert(d.id) }
-        let fs = fontSize, op = textOpacity, gen = renderGen, scale = window?.screen.scale ?? 3
+        let fs = fontSize, op = textOpacity, gen = renderGen, scale = min(window?.screen.scale ?? 2, 2)  // 2x 足够清晰，纹理面积比 3x 少一半多
         Self.renderQueue.async { [weak self] in
             let out = todo.map { ($0.id, Self.draw($0.text, fontSize: fs, opacity: op, scale: scale)) }
             DispatchQueue.main.async {
                 guard let self else { return }
                 for (id, _) in out { self.rendering.remove(id) }
                 guard gen == self.renderGen else { return }
-                if self.images.count > 800 { self.images.removeAll(); self.sizes.removeAll() }
                 for (id, r) in out where self.images[id] == nil {
-                    self.images[id] = r.image; self.sizes[id] = r.size
+                    self.images[id] = r.image; self.sizes[id] = r.size; self.imageOrder.append(id)
                 }
+                self.evictImages()
             }
         }
     }
@@ -238,6 +251,15 @@ final class DYDanmakuEngineView: UIView {
             }
         }
         lastTS = l.timestamp
+        // 自适应帧率：屏上弹幕多或机器发热时降到 30 帧（平移仍顺），给视频解码与合成让路
+        tickCount &+= 1
+        if tickCount % 60 == 0 {
+            let hot = ProcessInfo.processInfo.thermalState == .serious || ProcessInfo.processInfo.thermalState == .critical
+            let fps: Float = (flying.count > 18 || hot) ? 30 : 60
+            if l.preferredFrameRateRange.maximum != fps {
+                l.preferredFrameRateRange = CAFrameRateRange(minimum: 30, maximum: fps, preferred: fps)
+            }
+        }
         let lead = l.targetTimestamp - CACurrentMediaTime()
         render(clock.now(Date().addingTimeInterval(max(0, lead))))
     }
@@ -256,7 +278,7 @@ final class DYDanmakuEngineView: UIView {
         for f in flying {
             let x = f.x(at: t)
             if x + f.width < 0 {
-                f.layer.removeFromSuperlayer(); pool.append(f.layer)
+                f.layer.removeFromSuperlayer(); if pool.count < 40 { pool.append(f.layer) }
                 continue
             }
             let s = f.layer.contentsScale
@@ -276,31 +298,52 @@ final class DYDanmakuEngineView: UIView {
         }
     }
 
-    /// 让到点的弹幕出场：找右侧空出来、而且不会被追尾的轨道
+    /// 让到点的弹幕出场：找右侧空出来、而且不会被追尾的轨道。
+    /// 堵车（轨道满/限流/图还没画好）时整队 20Hz 重试，不在 60fps 每帧重复归一化+量宽+找轨道。
     private func spawn(upTo t: Double, screen: CGFloat) {
         guard lanes > 0 else { cursor = queue.count; return }
+        guard t >= nextSpawnAttempt else { return }
         spawnedAt.removeAll { t - $0 > 1 }
+        let maxOnScreen = max(12, lanes * 6)   // 屏上图层封顶：标准 4 轨最多 24 条，密集 6 轨 36 条
         while cursor < queue.count, queue[cursor].offset <= t {
             let d = queue[cursor]
-            cursor += 1
-            if done.contains(d.id) { continue }
-            if t - d.offset > DYDanmakuStyle.maxDelay { done.insert(d.id); dropped += 1; continue }   // 太迟了，丢掉
-            let key = DYDanmakuPolicy.normalized(d.text)
-            if key.isEmpty { continue }
-            if deduplicate, let last = lastShown[key], d.offset - last < 10 { done.insert(d.id); continue }
-            if spawnedAt.count >= maxPerSecond { cursor -= 1; break }   // 这一秒满了，下一帧再看
+            if done.contains(d.id) { cursor += 1; continue }
+            if t - d.offset > DYDanmakuStyle.maxDelay { cursor += 1; done.insert(d.id); dropped += 1; continue }
+            let key: String
+            if let cached = keyCache[d.id] { key = cached } else {
+                key = DYDanmakuPolicy.normalized(d.text)
+                if keyCache.count > 2000 { keyCache.removeAll() }
+                keyCache[d.id] = key
+            }
+            if key.isEmpty { cursor += 1; continue }
+            if deduplicate, let last = lastShown[key], d.offset - last < 10 { cursor += 1; done.insert(d.id); continue }
+            if spawnedAt.count >= maxPerSecond || flying.count >= maxOnScreen {
+                nextSpawnAttempt = t + 0.05; break
+            }
+            // 图还没在后台画好就等下一拍，绝不在主线程现画（带阴影光栅化是掉帧大户）
+            let img: CGImage?
+            if let ready = images[d.id] { img = ready }
+            else if DDPerfExperiment.off("NEW") {
+                // 对照开关关掉预画时回退旧路：主线程现画（仅实验用）
+                let r = Self.draw(d.text, fontSize: fontSize, opacity: textOpacity, scale: min(window?.screen.scale ?? 2, 2))
+                images[d.id] = r.image; sizes[d.id] = r.size; imageOrder.append(d.id); evictImages()
+                img = r.image
+            } else {
+                prerenderedTo = min(prerenderedTo, cursor)
+                prerender()
+                nextSpawnAttempt = t + 0.05; break
+            }
             let size = measure(d)
             let travel = DYDanmakuStyle.travelSeconds(width: size.width, screen: screen)
             let speed = (screen + size.width) / CGFloat(travel)
             guard let lane = freeLane(at: t, width: size.width, speed: speed, screen: screen) else {
-                // 轨道都满：先放回队列，下一帧再试（最多等 maxDelay）
-                cursor -= 1
-                break
+                nextSpawnAttempt = t + 0.05; break
             }
+            cursor += 1
             let layer = pool.popLast() ?? CALayer()
             layer.anchorPoint = .zero
-            layer.contentsScale = UIScreen.main.scale
-            layer.contents = image(for: d)
+            layer.contentsScale = min(UIScreen.main.scale, 2)
+            layer.contents = img
             layer.bounds = CGRect(origin: .zero, size: size)
             layer.position = CGPoint(x: screen, y: CGFloat(lane) * DYDanmakuStyle.laneHeight)
             clip.addSublayer(layer)
@@ -314,7 +357,9 @@ final class DYDanmakuEngineView: UIView {
 
     /// 一条轨道能放：上一条的尾巴已经离开右边缘至少 gap，且新的（可能更快）在上一条离屏之前追不上它
     private func freeLane(at t: Double, width: CGFloat, speed: CGFloat, screen: CGFloat) -> Int? {
-        var lastOn = [DYFlying?](repeating: nil, count: lanes)
+        if laneBuffer.count != lanes { laneBuffer = [DYFlying?](repeating: nil, count: lanes) }
+        else { for i in laneBuffer.indices { laneBuffer[i] = nil } }
+        var lastOn = laneBuffer
         for f in flying where f.lane < lanes {
             if let cur = lastOn[f.lane], cur.born >= f.born { continue }
             lastOn[f.lane] = f
@@ -334,19 +379,21 @@ final class DYDanmakuEngineView: UIView {
         return nil
     }
 
-    private func measure(_ d: DYDanmaku) -> CGSize {
-        if let s = sizes[d.id] { return s }
-        _ = image(for: d)
-        return sizes[d.id] ?? CGSize(width: 60, height: DYDanmakuStyle.laneHeight)
+    /// 图片缓存上限 320 张，超了按先进先出淘汰 80 张（整表清空会让后面几十条同时重画）
+    private func evictImages() {
+        guard images.count > 320 else { return }
+        for id in imageOrder.prefix(80) { images[id] = nil; sizes[id] = nil }
+        imageOrder.removeFirst(min(80, imageOrder.count))
     }
 
-    private func image(for d: DYDanmaku) -> CGImage? {
-        if let i = images[d.id] { return i }
-        if images.count > 800 { images.removeAll(); sizes.removeAll() }
-        let r = Self.draw(d.text, fontSize: fontSize, opacity: textOpacity, scale: window?.screen.scale ?? 3)
-        images[d.id] = r.image
-        sizes[d.id] = r.size
-        return r.image
+    /// 只量尺寸不画图：量宽是纯文本测量，比带阴影光栅化便宜一个数量级
+    private func measure(_ d: DYDanmaku) -> CGSize {
+        if let s = sizes[d.id] { return s }
+        let font = UIFont.systemFont(ofSize: fontSize, weight: .semibold)
+        let size = (d.text as NSString).size(withAttributes: [.font: font])
+        let box = CGSize(width: ceil(size.width) + 6, height: ceil(size.height) + 6)
+        sizes[d.id] = box
+        return box
     }
 
     /// 画一条弹幕的文字图（任意线程可调）。标准色域就够：弹幕是白字，不需要广色域缓冲

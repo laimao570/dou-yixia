@@ -205,35 +205,96 @@ struct DYBottomBarItemReveal: ViewModifier {
 }
 
 /// 屏幕下方边缘手势条：只认底部边缘起始的纵向滑动——隐藏时上滑唤出、出现时下滑隐藏。
-/// 手势条盖在内容之上吃掉这条窄带内的滑动，列表滚动/沉浸翻页从别处起始不受影响；
-/// 底栏胶囊与搜索圆钮叠在它上面，落点在它们身上时仍是它们自己的手势。
+/// 第十五轮追加修复（Kai 真机上滑不出来）：原 36pt 窄带贴着系统手势条，手指稍靠上起滑
+/// 就落进列表滚动/沉浸翻页，阈值 24 又偏高、还只在松手（onEnded）判定，手势被系统或
+/// 滚动接管取消就整次丢失。改：起始带放宽到 64pt、阈值降到 14pt、滑动中（onChanged）
+/// 一达标立刻唤出、高优先级手势抢在内容滚动之前；另加底部小指示条提示可上滑，点它也能唤出。
+/// 手势条盖在内容之上吃掉这条带内的滑动；底栏胶囊与搜索圆钮叠在它上面，
+/// 落点在它们身上时仍是它们自己的手势。带外起始的上滑由根视图
+/// `DYBottomRevealSwipe` 同时识别兜底（不拦截滚动/翻页）。
 struct DYBottomEdgeRevealArea: View {
     let shown: Bool
-    /// 窄带高度：够手指起滑，又不挡内容底部操作（进度条/作者信息都在胶囊避让高度之上）
-    static let height: CGFloat = 36
+    /// 起始带高度：放宽到 64，手指在底部一带起滑都算，不必贴最底边（避开系统手势条）
+    static let height: CGFloat = 64
+    /// 唤出/隐藏的纵向位移阈值（原 24，真机偏高）
+    static let threshold: CGFloat = 14
     var body: some View {
-        Color.clear
-            .contentShape(Rectangle())
-            .frame(height: Self.height)
-            .frame(maxWidth: .infinity)
-            .gesture(
-                DragGesture(minimumDistance: 12)
-                    .onEnded { value in
-                        guard abs(value.translation.height) > abs(value.translation.width) else { return }
-                        if shown {
-                            if value.translation.height > 24 { DYBottomBarReveal.shared.hide() }
-                        } else if value.translation.height < -24 {
-                            DYBottomBarReveal.shared.reveal()
-                        }
-                    })
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(shown ? "隐藏功能栏" : "显示功能栏")
-            .accessibilityAddTraits(.isButton)
-            .accessibilityAction {
-                if shown { DYBottomBarReveal.shared.hide() }
-                else { DYBottomBarReveal.shared.reveal() }
+        ZStack(alignment: .bottom) {
+            Color.clear
+                .contentShape(Rectangle())
+                .frame(height: Self.height)
+                .frame(maxWidth: .infinity)
+            // 底部小指示条：隐藏时提示可上滑，点按直接唤出（兜底入口）
+            if !shown {
+                Button {
+                    DYBottomBarReveal.shared.reveal()
+                } label: {
+                    Capsule()
+                        .fill(Color.primary.opacity(0.35))
+                        .frame(width: 44, height: 5)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 10)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.bottom, 2)
+                .accessibilityLabel("显示功能栏")
+                .accessibilityIdentifier("douyin.bottomBar.grabber")
             }
-            .accessibilityIdentifier("douyin.bottomBar.edge")
+        }
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 6)
+                .onChanged { value in
+                    guard abs(value.translation.height) > abs(value.translation.width) else { return }
+                    if shown {
+                        if value.translation.height > Self.threshold { DYBottomBarReveal.shared.hide() }
+                    } else if value.translation.height < -Self.threshold {
+                        DYBottomBarReveal.shared.reveal()
+                    }
+                })
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(shown ? "隐藏功能栏" : "显示功能栏")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction {
+            if shown { DYBottomBarReveal.shared.hide() }
+            else { DYBottomBarReveal.shared.reveal() }
+        }
+        .accessibilityIdentifier("douyin.bottomBar.edge")
+    }
+}
+
+/// 根视图同时识别兜底：手指在屏幕底部 120pt 内起滑、向上滑过 20pt 就唤出功能栏。
+/// 用 simultaneousGesture 与列表滚动/沉浸翻页同时识别、不拦截它们——
+/// 边缘手势条没接住（起滑点偏高、被滚动接管）时这条仍能唤出；
+/// 出现时在底部下滑 28pt 隐藏。聊天/清屏时 enabled=false，不唤出。
+/// 每次拖动只触发一次（引用盒子记账，不写 @State 免整页重算）。
+struct DYBottomRevealSwipe: ViewModifier {
+    let enabled: Bool
+    private final class Box { var fired = false }
+    private let box = Box()
+    /// 起滑区：距屏幕底 120pt 内（比边缘手势条宽得多，真机随手上滑即可）
+    static let startZone: CGFloat = 120
+    func body(content: Content) -> some View {
+        content.simultaneousGesture(
+            DragGesture(minimumDistance: 8, coordinateSpace: .global)
+                .onChanged { value in
+                    guard enabled, !box.fired else { return }
+                    let screenH = UIApplication.shared.connectedScenes
+                        .compactMap { ($0 as? UIWindowScene)?.keyWindow?.bounds.height }
+                        .first ?? UIScreen.main.bounds.height
+                    guard value.startLocation.y > screenH - Self.startZone else { return }
+                    guard abs(value.translation.height) > abs(value.translation.width) * 1.2 else { return }
+                    if DYBottomBarReveal.shared.shown {
+                        if value.translation.height > 28 {
+                            box.fired = true
+                            DYBottomBarReveal.shared.hide()
+                        }
+                    } else if value.translation.height < -20 {
+                        box.fired = true
+                        DYBottomBarReveal.shared.reveal()
+                    }
+                }
+                .onEnded { _ in box.fired = false })
     }
 }
 

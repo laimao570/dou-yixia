@@ -12,9 +12,14 @@ ck("auto hide 3.5s", "autoHideDelay: Duration = .seconds(3.5)" in dock and "sche
 ck("spring float in", "spring(response: 0.5, dampingFraction: 0.78)" in dock)
 ck("capsule slides down hidden", "offset(y: shown ? 0 : 96)" in dock and "allowsHitTesting(shown)" in dock)
 ck("item stagger", "DYBottomBarItemReveal" in dock and "Double(index) * 0.05" in dock)
-ck("edge strip 36 swipe up reveal", "DYBottomEdgeRevealArea" in dock and "static let height: CGFloat = 36" in dock
-   and "value.translation.height < -24" in dock and "DYBottomBarReveal.shared.reveal()" in dock)
-ck("edge swipe down hide", "value.translation.height > 24" in dock)
+ck("edge strip 64 swipe up reveal onChanged", "DYBottomEdgeRevealArea" in dock and "static let height: CGFloat = 64" in dock
+   and "static let threshold: CGFloat = 14" in dock and "value.translation.height < -Self.threshold" in dock
+   and "DYBottomBarReveal.shared.reveal()" in dock and ".highPriorityGesture(" in dock)
+ck("edge swipe down hide", "value.translation.height > Self.threshold" in dock)
+ck("grabber indicator tap reveal", "douyin.bottomBar.grabber" in dock and "Capsule()" in dock)
+ck("root simultaneous swipe fallback", "struct DYBottomRevealSwipe" in dock
+   and "simultaneousGesture(" in dock and "static let startZone: CGFloat = 120" in dock
+   and "value.translation.height < -20" in dock)
 ck("capsule swipe down hide", "value.translation.height > 30" in dock)
 ck("classic capsule reveal modifier", dock.count("DYBottomBarCapsuleReveal(shown: barShown)") == 1)
 ck("classic select hides", dock.count("DYBottomBarReveal.shared.hide(); onSelect") == 3
@@ -34,6 +39,9 @@ ck("card search retained", "DYDraggableSearchButton(storageKey: DYFloatingSearch
 
 feed = read("DouDuo/DouyinFeedView.swift")
 ck("classic tab change hides", ".onChange(of: mainTab) { old, selected in\n            DYBottomBarReveal.shared.hide()" in feed)
+ck("card root swipe fallback gated by chat", "DYBottomRevealSwipe(enabled: !hidesBottomBar)" in home)
+ck("classic root swipe fallback gated", "DYBottomRevealSwipe(enabled: !conceptMode" in feed
+   and "DYClassicBarState.shared.hidden.contains(mainTab)" in feed)
 
 failed = [n for n, ok in checks if not ok]
 for n, ok in checks:

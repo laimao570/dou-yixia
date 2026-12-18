@@ -63,6 +63,7 @@ final class DYLiveDanmakuUIView: UIView {
     private var seen = Set<String>()
     private var laneFreeAt: [CFTimeInterval] = []
     private var flying: [DYPaddedLabel] = []
+    private var lastFedID: String?   // 增量游标：events 是整表，每次只处理游标之后的新评论
     private var lastWidth: CGFloat = 0
 
     override init(frame: CGRect) {
@@ -93,14 +94,25 @@ final class DYLiveDanmakuUIView: UIView {
     }
 
     func feed(_ events: [DYLiveIMEvent]) {
-        // 首次进入横屏 / 刚切过字号：只放最后几条，不把积攒的旧评论一股脑倒出来
-        let batch = seen.isEmpty ? Array(events.suffix(4)) : events
+        // 只处理新增的：整表扫描在评论刷屏时每批 O(n)，越刷越卡
+        let batch: [DYLiveIMEvent]
+        if let last = lastFedID, let idx = events.lastIndex(where: { $0.id == last }) {
+            batch = Array(events[(idx + 1)...])
+        } else if seen.isEmpty {
+            batch = Array(events.suffix(4))   // 首次进入只放最后几条，不倒旧评论
+        } else {
+            batch = Array(events.suffix(30))  // 游标被窗口挤掉：只看最近 30 条，seen 去重
+        }
+        if let last = events.last { lastFedID = last.id }
+        var spawnedThisBatch = 0
         for e in batch {
             // 剔除礼物 / 进场 / 点赞等特效，只播纯评论（含表情）
             guard e.kind == .chat || e.kind == .emoji, !e.text.isEmpty else { continue }
             guard !seen.contains(e.id) else { continue }
             seen.insert(e.id)
-            spawn(e)
+            // 一批最多上屏 3 条、屏上封顶 24 条：刷屏时限流，不消失也不堆积排队图层
+            guard spawnedThisBatch < 3, flying.count < 24 else { continue }
+            if spawn(e) { spawnedThisBatch += 1 }
         }
         if seen.count > 800 { seen = Set(events.suffix(200).map(\.id)) }
     }
@@ -114,9 +126,9 @@ final class DYLiveDanmakuUIView: UIView {
         laneFreeAt = [CFTimeInterval](repeating: 0, count: laneCount)
     }
 
-    private func spawn(_ e: DYLiveIMEvent) {
+    @discardableResult private func spawn(_ e: DYLiveIMEvent) -> Bool {
         let w = bounds.width
-        guard w > 40 else { return }
+        guard w > 40 else { return false }
 
         let text = attributed(e)
         let label = DYPaddedLabel()
@@ -149,6 +161,7 @@ final class DYLiveDanmakuUIView: UIView {
             let w0 = max(0, laneFreeAt[i] - now)
             if i == 0 || w0 < wait { lane = i; wait = w0 }
         }
+        if wait > 2 { return false }   // 轨道排队超过 2 秒就丢这条，不在屏外堆一排等动画的图层
         let begin = now + wait
         // 特别长的评论按整条飞，速度不低于「12 秒走完全程」，否则要在屏幕上挂半分钟。
         let actualSpeed = max(speed, (w + lw) / 12)
@@ -176,6 +189,7 @@ final class DYLiveDanmakuUIView: UIView {
             label.removeFromSuperview()
             self.flying.removeAll { $0 === label }
         }
+        return true
     }
 
     /// 描边层：同一段文字，只描边（正的 strokeWidth = 不填充），表情图保持原样。

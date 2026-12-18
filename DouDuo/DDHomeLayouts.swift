@@ -347,6 +347,8 @@ struct DDLayoutHomeView: View {
         }
         // 内容铺到屏幕底边，悬浮玻璃栏盖在内容上（Telegram 同款）；顶部安全区不动
         .ignoresSafeArea(.container, edges: .bottom)
+        // 第十五轮追加：底部 120pt 内上滑同时识别兜底唤出（聊天打开时不唤出）
+        .modifier(DYBottomRevealSwipe(enabled: !hidesBottomBar))
         .onChange(of: mainTab) { old, selected in
             // 发现页列表/消息/我的盖住时暂停；发现里的朋友/直播是卡片内容本身，不额外暂停
             if selected == .messages || selected == .mine || (selected == .discover && discoverDetail == nil) {

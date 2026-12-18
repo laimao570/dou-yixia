@@ -1140,6 +1140,24 @@ struct DYDanmakuClock {
     }
 }
 
+/// 弹幕时钟的独立可观察盒子：播放器每 0.25 秒校准一次时钟，
+/// 若时钟是 PlayerPage 的 @State，整页（玻璃功能栏/作者信息/手势层）每秒重算 4 次，
+/// 弹幕密集时与逐帧图层移动叠加就是肉眼卡顿。时钟放这里，只有弹幕层订阅它。
+@MainActor final class DYDanmakuClockStore: ObservableObject {
+    @Published var clock = DYDanmakuClock()
+    func sync(_ t: Double, playing: Bool, rate: Double) { clock.sync(t, playing: playing, rate: rate) }
+    func userToggle(_ t: Double, playing: Bool, rate: Double) { clock.userToggle(t, playing: playing, rate: rate) }
+    func seek(_ t: Double, playing: Bool, rate: Double) { clock.seek(t, playing: playing, rate: rate) }
+}
+
+/// 只订阅弹幕时钟的小包装：时钟校准只重算弹幕层，不拖整页。
+struct DYDanmakuClockLayer: View {
+    @ObservedObject var store: DYDanmakuClockStore
+    let items: [DYDanmaku]
+    let topInset: CGFloat
+    var body: some View { DYDanmakuLayer(items: items, clock: store.clock, topInset: topInset) }
+}
+
 /// 抖音同款滚动弹幕：所有弹幕同一速度从右往左飘（同速 → 同一轨道里后面的永远追不上前面的）。
 /// 轨道按「前一条尾巴已经完全进屏 + 间距」分配，整条视频一次排好（布局只在弹幕列表 / 屏幕宽变化时重算）；
 /// 某个时刻所有轨道都满就丢掉这一条（抖音也是这样）。
