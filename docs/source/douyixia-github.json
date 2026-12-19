@@ -11,17 +11,17 @@
       "name": "dou一下",
       "bundleIdentifier": "com.douyixia.app",
       "type": "1",
-      "version": "1.2.9",
+      "version": "1.3.0",
       "versionDate": "2026-12-19T00:00:00+00:00",
-      "versionDescription": "dou一下 1.2.9\n修复：横滑快进/快退恢复原版，整屏横滑、中间预览卡片显示时间与秒数，频道改点顶部标签切换；三布局卡片错位、标题重叠、封面大面积空白已修复，标题点哪个滚哪个、作者名不滚。\n优化：删掉发现页，底栏只剩首页/消息/我的；去掉首页右下搜索胶囊。\n新增：视频进度改到右下悬浮菜单外圈彩虹进度环，删掉底部进度条；Netflix 大海报下改为全部/推荐/朋友/直播四页签，统一缩略图网格；消息页按参考样式重排，右下菜单与视频统一，搜索为内圈，外圈系统/粉丝/互动/陌生人；聊天界面改微信式效果：绿/白气泡、背景图、按住说话转文字、表情与加号面板、玻璃底栏。\n未签名 IPA，需要自行签名安装。非抖音官方，仅供个人学习交流。",
+      "versionDescription": "dou一下 1.3.0\n修复：画面文字超幅修复，大画面铺满收紧裁切、小画面完整居中，设置删画面样式；下拉刷新真拉官方新数据，海报与网格一起换，失败有提示；消息页布局恢复 1.2.2 紧凑版，右下菜单颜色与视频页统一并适配四档玻璃。\n优化：全局流畅优化，删诊断探针等冗余代码约 830 行，删设置里的反馈；视频上下滑卡顿治理，聊天页布局不动只治卡顿，设置页排布统一防卡顿；左上角界面模式菜单缩小变窄。\n新增：首页大改，Netflix 顶部改为官方热搜动态海报，自动播放，显示排名与热搜词；三布局统一页签推荐/朋友/关注/直播，右侧搜索框点跳搜索页；布局按钮下放到下方功能区，放在我的后面；朋友栏时间优先，结合密友>互关>粉丝，关注剔除互关，官方数据优先，本地算法辅助。\n未签名 IPA，需要自行签名安装。非抖音官方，仅供个人学习交流。",
       "subtitle": "多种方式刷抖音 · Netflix / Bilibili / YouTube 三布局",
       "localizedDescription": "dou一下：多种方式刷抖音。Netflix、Bilibili、YouTube 三种首页布局，液态玻璃界面，真实官方数据。安装包为未签名 IPA，需要用自己的证书签名后安装。非抖音官方，仅供个人学习交流。",
       "lock": "0",
-      "downloadURL": "https://github.com/laimao570/dou-yixia/releases/download/v1.2.9/dou-yixia-1.2.9-unsigned.ipa",
+      "downloadURL": "https://github.com/laimao570/dou-yixia/releases/download/v1.3.0/dou-yixia-1.3.0-unsigned.ipa",
       "isLanZouCloud": "0",
       "iconURL": "https://raw.githubusercontent.com/laimao570/dou-yixia/main/dou-yixia/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "tintColor": "1677FF",
-      "size": "21507781"
+      "size": "21359754"
     }
   ]
 }
