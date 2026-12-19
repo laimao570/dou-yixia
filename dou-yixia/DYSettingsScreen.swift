@@ -570,9 +570,9 @@ struct DDAboutScreen: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("about.github.profile")
             }
-            DDGlassSection(title: "致谢", footer: "名单内全部为参考。") {
+            DDGlassSection(title: "致谢", footer: "dou一下基于 DouDuo 修改，其余开源项目为参考。") {
                 DDSettingRow(icon: "heart.fill", tint: DDSettingTint.gray, title: "DouDuo",
-                             subtitle: "参考") { EmptyView() }
+                             subtitle: "基于此修改 / 二次开发") { EmptyView() }
                 DDSettingRow(icon: "heart.fill", tint: DDSettingTint.gray, title: "Amor5207/douyin-tv",
                              subtitle: "参考") { EmptyView() }
                 DDSettingRow(icon: "heart.fill", tint: DDSettingTint.gray, title: "xianyulolo8/douyin-spark",

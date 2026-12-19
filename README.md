@@ -218,12 +218,12 @@ open dou-yixia.xcodeproj
 
 ## 六、致谢、开源协议与免责声明
 
-以下开源项目让 dou一下成为可能；名单内全部为参考。每个文件对应哪部分见 [NOTICE](NOTICE)。
+dou一下基于 DouDuo 修改，其余开源项目为参考。每个文件对应哪部分见 [NOTICE](NOTICE)。
 
 <table width="100%">
 <colgroup><col width="32%"><col width="56%"><col width="12%"></colgroup>
 <tr><th align="left" nowrap>项目</th><th align="left" nowrap>在 dou一下中的作用</th><th align="left" nowrap>方式</th></tr>
-<tr><td valign="top" nowrap><a href="https://github.com/81199000/DouDuo">81199000/DouDuo</a></td><td valign="top" nowrap>界面与功能思路参考</td><td valign="top" nowrap>参考</td></tr>
+<tr><td valign="top" nowrap><a href="https://github.com/81199000/DouDuo">81199000/DouDuo</a></td><td valign="top" nowrap>基于此修改 / 二次开发</td><td valign="top" nowrap>二次开发</td></tr>
 <tr><td valign="top" nowrap><a href="https://github.com/Amor5207/douyin-tv">Amor5207/douyin-tv</a></td><td valign="top" nowrap>登录与签名思路参考</td><td valign="top" nowrap>参考</td></tr>
 <tr><td valign="top" nowrap><a href="https://github.com/xianyulolo8/douyin-spark">xianyulolo8/douyin-spark</a></td><td valign="top" nowrap>私信结构思路参考</td><td valign="top" nowrap>参考</td></tr>
 <tr><td valign="top" nowrap><a href="https://github.com/jiajia2222/Moumusic">jiajia2222/Moumusic</a></td><td valign="top" nowrap>流畅度思路参考</td><td valign="top" nowrap>参考</td></tr>
