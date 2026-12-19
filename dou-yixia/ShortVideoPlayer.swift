@@ -1016,7 +1016,8 @@ struct PlayerPage: View {
             }
             if !active && hdPlayer != nil { revertToHD() }   // 秒开中途滑走：留下高清那个，回来接着用
             guard let p = player else { if active { setup() }; return }
-            if active, p.currentItem == nil || p.currentItem?.status == .failed {
+            let itemMissingOrFailed: Bool = p.currentItem == nil || p.currentItem?.status == .failed
+            if active, itemMissingOrFailed {
                 if offlineContext != nil { retryPlayback() } else { rebuild() }
                 return
             }

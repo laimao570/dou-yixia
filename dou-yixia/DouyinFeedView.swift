@@ -1838,7 +1838,8 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
             let wait = DYPagingDelegate.settleEndsAt - CACurrentMediaTime()
             if wait > 0 {
                 Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: UInt64((wait + 0.02) * 1_000_000_000))
+                    let delayNs: UInt64 = UInt64((wait + 0.02) * 1_000_000_000)
+                    try? await Task.sleep(nanoseconds: delayNs)
                     if currentID == new { scrollID = new }
                 }
             } else { scrollID = new }

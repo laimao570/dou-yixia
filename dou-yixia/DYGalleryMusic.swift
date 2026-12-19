@@ -133,6 +133,8 @@ final class DYGalleryAudio: ObservableObject {
 /// 图集画面（多图左右翻）+ 背景音乐
 struct DYImageGallery: View {
     let images: [String]
+    /// 作品画面比例（宽/高）：与视频同一条规则，大图铺满、小图完整居中（声明顺序决定成员初始化器参数顺序，调用处把 mediaAspect 放在 images 后）
+    var mediaAspect: Double = 0
     /// 实况照片的短视频地址，下标与 images 对齐；空串或越界表示这张是普通照片
     var liveVideos: [String] = []
     let musicURL: URL?
@@ -147,8 +149,6 @@ struct DYImageGallery: View {
     var onDoubleTap: (() -> Void)? = nil
 
     @Environment(\.ddCoverLevel) private var coverLevel
-    /// 作品画面比例（宽/高）：与视频同一条规则，大图铺满、小图完整居中
-    var mediaAspect: Double = 0
     @AppStorage(DYVideoFit.preferenceKey) private var frameFullscreen = DYVideoFit.defaultFillWidth
     @StateObject private var audio = DYGalleryAudio()
     @State private var playbackID = UUID()

@@ -110,7 +110,7 @@ struct DYSettingsScreen: View {
                     .contentShape(Rectangle())
                     .onTapGesture { if danmakuEnabled { withAnimation(.snappy(duration: 0.2)) { danmakuExpanded.toggle() } } }
                     if danmakuEnabled, danmakuExpanded {
-                        DDSettingPickerRow(icon: "line.3.horizontal.decrease", tint: DDSettingTint.orange, title: "弹幕密度",
+                        DDSettingIntPickerRow(icon: "line.3.horizontal.decrease", tint: DDSettingTint.orange, title: "弹幕密度",
                                            key: DYDanmakuPolicy.densityKey,
                                            defaultValue: DYDanmakuPolicy.Density.standard.rawValue,
                                            options: DYDanmakuPolicy.Density.allCases.map { ($0.rawValue, $0.title) },
@@ -469,6 +469,31 @@ struct DDSettingPickerRow: View {
     @AppStorage private var value: String
     init(icon: String, tint: Color, title: String, key: String, defaultValue: String,
          options: [(String, String)], id: String) {
+        self.icon = icon; self.tint = tint; self.title = title
+        self.options = options; self.id = id
+        _value = AppStorage(wrappedValue: defaultValue, key)
+    }
+    var body: some View {
+        DDSettingRow(icon: icon, tint: tint, title: title) {
+            Picker(title, selection: $value) {
+                ForEach(options, id: \.0) { Text($0.1).tag($0.0) }
+            }
+            .labelsHidden()
+            .accessibilityIdentifier(id)
+        }
+    }
+}
+
+/// 菜单选择行（Int 存储版）：弹幕密度存的是 Int，和播放侧 @AppStorage Int 对齐，不能走 String 版
+struct DDSettingIntPickerRow: View {
+    let icon: String
+    let tint: Color
+    let title: String
+    let options: [(Int, String)]
+    let id: String
+    @AppStorage private var value: Int
+    init(icon: String, tint: Color, title: String, key: String, defaultValue: Int,
+         options: [(Int, String)], id: String) {
         self.icon = icon; self.tint = tint; self.title = title
         self.options = options; self.id = id
         _value = AppStorage(wrappedValue: defaultValue, key)
