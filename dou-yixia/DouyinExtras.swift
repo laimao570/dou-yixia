@@ -1185,7 +1185,7 @@ struct DYDanmakuLayer: View {
 
     private var renderItems: [DYDanmaku] {
         #if DEBUG
-        if ProcessInfo.processInfo.environment["DOUDUO_DM_STRESS"] == "1" {
+        if ProcessInfo.processInfo.environment["DOUYIXIA_DM_STRESS"] == "1" {
             return (0..<600).map { DYDanmaku(id: "stress-\($0)", text: "弹幕流畅度测试 \($0)", offset: Double($0) * 0.15) }
         }
         #endif
@@ -2361,7 +2361,7 @@ struct DYSearchScreen: View {
         .task {
             guard state.hot.isEmpty else { return }
             #if DEBUG
-            if ProcessInfo.processInfo.environment["DOUDUO_SEARCH_FIXTURE"] == "1" {
+            if ProcessInfo.processInfo.environment["DOUYIXIA_SEARCH_FIXTURE"] == "1" {
                 state.hot = [DYHot(word: "开放之门：深圳", hot: 0, pos: nil),
                              DYHot(word: "手工敲虾到底有多好吃", hot: 11_103_000, pos: 1),
                              DYHot(word: "课本里的逍遥游有画面了", hot: 10_098_000, pos: 2),
@@ -2381,8 +2381,8 @@ struct DYSearchScreen: View {
                 run(state.initialQuery)
             } else { focused = true }
             #if DEBUG
-            if let w = ProcessInfo.processInfo.environment["DOUDUO_SEARCHKW"] { run(w) }
-            else if ProcessInfo.processInfo.environment["DOUDUO_SEARCHCAT"] == "1" { run("猫") }
+            if let w = ProcessInfo.processInfo.environment["DOUYIXIA_SEARCHKW"] { run(w) }
+            else if ProcessInfo.processInfo.environment["DOUYIXIA_SEARCHCAT"] == "1" { run("猫") }
             #endif
         }
         .task(id: state.keyword) {
@@ -2393,7 +2393,7 @@ struct DYSearchScreen: View {
             guard value != state.lastRun else { return }
             state.model = nil
             #if DEBUG
-            if ProcessInfo.processInfo.environment["DOUDUO_SEARCH_FIXTURE"] == "1" { return }
+            if ProcessInfo.processInfo.environment["DOUYIXIA_SEARCH_FIXTURE"] == "1" { return }
             #endif
             do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
             let result = await bridge.suggest(value)
@@ -2548,8 +2548,8 @@ struct DYSearchScreen: View {
         state.lastRun = w
         state.keyword = w
         #if DEBUG
-        if ProcessInfo.processInfo.environment["DOUDUO_SEARCH_FIXTURE"] == "1" {
-            let items = ProcessInfo.processInfo.environment["DOUDUO_PLAYBACK_FIXTURE"] == "1" || ProcessInfo.processInfo.environment["DOUDUO_GRID_FIXTURE"] == "1"
+        if ProcessInfo.processInfo.environment["DOUYIXIA_SEARCH_FIXTURE"] == "1" {
+            let items = ProcessInfo.processInfo.environment["DOUYIXIA_PLAYBACK_FIXTURE"] == "1" || ProcessInfo.processInfo.environment["DOUYIXIA_GRID_FIXTURE"] == "1"
                 ? Array(DYFeedModel.hashtagFixtures.dropFirst()) : []
             let model = DYPagedModel { _ in (items: items, cursor: "0", hasMore: false) }
             state.model = model
@@ -2637,7 +2637,6 @@ struct DYMineScreen: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.appTheme) private var theme
     @Environment(\.dyMineVisible) private var mineVisible
-    @AppStorage(DDChromeMode.key) private var chromeModeRaw = DDChromeMode.classic.rawValue
     let bridge: DouyinBridge
     let onLogin: () -> Void
     let onAuthor: (DYAweme) -> Void
@@ -2686,8 +2685,8 @@ struct DYMineScreen: View {
     var body: some View {
         NavigationStack {
             content
-                // 左缘右滑返回（和左上「返回」同条件：经典模式下「我的」是底部 Tab，没有上一层）
-                .dyEdgeBack(enabled: !embedded && !DDChromeMode.isClassic(chromeModeRaw)) { dismiss() }
+                // 「我的」是底部横胶囊的 Tab，没有上一层，不做左缘右滑返回
+                .dyEdgeBack(enabled: false) { dismiss() }
                 .modifier(DYSystemTabBar())
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar(embedded ? .hidden : .automatic, for: .navigationBar)
@@ -2748,7 +2747,7 @@ struct DYMineScreen: View {
     private func loadSelf() async {
         #if DEBUG
         // UI 测试：假的已登录资料，用来检查「我的」页头布局（不读真账号）
-        if ProcessInfo.processInfo.environment["DOUDUO_SELF_FIXTURE"] == "1" {
+        if ProcessInfo.processInfo.environment["DOUYIXIA_SELF_FIXTURE"] == "1" {
             user = DYUser(name: "测试账号", avatar: nil, signature: "这是一段测试用的个人简介，用来检查页头布局。",
                           secUid: "fixture", uid: "1", followers: 1280, following: 96, likes: 35600, works: 42,
                           ip: "IP属地：广东", cover: nil)
@@ -2906,8 +2905,8 @@ struct DYMineScreen: View {
         .task {
             #if DEBUG
             // UI-only entry fixture: a real public work, never a fake account list.
-            if ProcessInfo.processInfo.environment["DOUDUO_COMMENT_ENTRY"] == "mine",
-               let id = ProcessInfo.processInfo.environment["DOUDUO_VIDEO_ID"],
+            if ProcessInfo.processInfo.environment["DOUYIXIA_COMMENT_ENTRY"] == "mine",
+               let id = ProcessInfo.processInfo.environment["DOUYIXIA_VIDEO_ID"],
                let item = try? await bridge.awemeDetail(id) {
                 open = DYListTarget(title: "评论布局回归", items: [item], start: 0, model: nil)
                 return
@@ -2917,7 +2916,7 @@ struct DYMineScreen: View {
             // 未登录：进「我的」先弹登录。看共享 cookie 有没有 sessionid，不等资料接口——
             // 真机上签名页没加载好时接口报的是「页面还没加载好 / 被拦截」，不是「未登录」，以前因此不弹
             #if DEBUG
-            let selfFixture = ProcessInfo.processInfo.environment["DOUDUO_SELF_FIXTURE"] == "1"
+            let selfFixture = ProcessInfo.processInfo.environment["DOUYIXIA_SELF_FIXTURE"] == "1"
             #else
             let selfFixture = false
             #endif
@@ -3026,7 +3025,7 @@ struct DYMineScreen: View {
         guard let m = models[.like] else { return }
         applyLikeProjection()
         #if DEBUG
-        if ProcessInfo.processInfo.environment["DOUDUO_GRID_FIXTURE"] == "1" { return }
+        if ProcessInfo.processInfo.environment["DOUYIXIA_GRID_FIXTURE"] == "1" { return }
         #endif
         guard mineVisible, kind == .like, open == nil, m.hasLoadedFirstPage, !m.loading else { return }
         let sync = DYLikeSyncCenter.shared
@@ -3158,8 +3157,8 @@ struct DYMineScreen: View {
 
     private func ensure(_ k: DYListKind) {
         #if DEBUG
-        if ProcessInfo.processInfo.environment["DOUDUO_COMMENT_ENTRY"] == "mine" { return }
-        if ProcessInfo.processInfo.environment["DOUDUO_GRID_FIXTURE"] == "1" {
+        if ProcessInfo.processInfo.environment["DOUYIXIA_COMMENT_ENTRY"] == "mine" { return }
+        if ProcessInfo.processInfo.environment["DOUYIXIA_GRID_FIXTURE"] == "1" {
             guard models[k] == nil else { return }
             // 夹具：每拉一次第一页记一笔，UI 测试据此确认下拉刷新真的重拉了
             let model = DYPagedModel { cur in
@@ -3485,8 +3484,8 @@ struct DYAuthorScreen: View {
             // Exercise the real author -> work navigation when a logged-out
             // posts request returns an empty list. Only a matching public work
             // is seeded; the release build never includes this test route.
-            if ProcessInfo.processInfo.environment["DOUDUO_AUTHOR_WORK_FIXTURE"] == "1",
-               let id = ProcessInfo.processInfo.environment["DOUDUO_VIDEO_ID"],
+            if ProcessInfo.processInfo.environment["DOUYIXIA_AUTHOR_WORK_FIXTURE"] == "1",
+               let id = ProcessInfo.processInfo.environment["DOUYIXIA_VIDEO_ID"],
                let item = try? await bridge.awemeDetail(id), item.author.secUid == s {
                 posts = [item]
                 hasMore = false
@@ -3986,8 +3985,8 @@ struct DYFollowFeed: View {
             DYImmersiveState.shared.on = false
             #if DEBUG
             // Exercise the real following player without requiring an account.
-            if ProcessInfo.processInfo.environment["DOUDUO_COMMENT_ENTRY"] == "follow",
-               let id = ProcessInfo.processInfo.environment["DOUDUO_VIDEO_ID"],
+            if ProcessInfo.processInfo.environment["DOUYIXIA_COMMENT_ENTRY"] == "follow",
+               let id = ProcessInfo.processInfo.environment["DOUYIXIA_VIDEO_ID"],
                let item = try? await bridge.awemeDetail(id) {
                 m.items = [item]; m.hasMore = false; currentID.wrappedValue = item.id
                 return

@@ -569,7 +569,7 @@ final class DYLiveChat: NSObject, ObservableObject, WKNavigationDelegate, WKScri
             if ready, !self.composerLogged {
                 self.composerLogged = true
                 #if DEBUG
-                if ProcessInfo.processInfo.environment["DOUDUO_COMPOSERDIAG"] == "1" {
+                if ProcessInfo.processInfo.environment["DOUYIXIA_COMPOSERDIAG"] == "1" {
                     self.web.evaluateJavaScript(Self.composerDiagJS) { d, _ in DYLiveModel.log("DDCHAT composer-diag \(String(describing: d ?? "nil").prefix(3500))") }
                 }
                 #endif
@@ -579,7 +579,7 @@ final class DYLiveChat: NSObject, ObservableObject, WKNavigationDelegate, WKScri
             if self.ticks % 10 == 1 {
                 DYLiveModel.log("DDCHAT tick=\(self.ticks) new=\(arr.count) first=\(arr.first?.joined(separator: "：") ?? "-")")
                 #if DEBUG
-                if arr.isEmpty || ProcessInfo.processInfo.environment["DOUDUO_CHATPROBE"] == "1" {
+                if arr.isEmpty || ProcessInfo.processInfo.environment["DOUYIXIA_CHATPROBE"] == "1" {
                     self.web.evaluateJavaScript(Self.diagJS) { d, _ in DYLiveModel.log("DDCHAT diag \(String(describing: d ?? "nil").prefix(3200))") }
                 }
                 #endif
