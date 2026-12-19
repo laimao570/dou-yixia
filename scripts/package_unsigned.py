@@ -35,10 +35,13 @@ def main():
         staged.parent.mkdir()
         subprocess.run(['ditto', str(app), str(staged)], check=True)
         # 包名表述统一 dou-yixia：包内 .app / CFBundleName / 可执行文件同名，
-        # 显示名仍是「dou一下」，bundle id 不动（不影响数据与更新）。
+        # 显示名仍是「dou一下」；bundle id 第二十七轮改为 com.douyixia.app
+        # （新 App 身份，旧数据不迁移，存储键 douduo_* 不变）。打包时写死校验，
+        # 防止工程配置漂移出别的 bundle id。
         old_executable = info.get('CFBundleExecutable')
         if old_executable and old_executable != 'dou-yixia':
             (staged / old_executable).rename(staged / 'dou-yixia')
+        info['CFBundleIdentifier'] = 'com.douyixia.app'
         info['CFBundleName'] = 'dou-yixia'
         info['CFBundleExecutable'] = 'dou-yixia'
         with (staged / 'Info.plist').open('wb') as stream:

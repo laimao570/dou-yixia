@@ -1,6 +1,6 @@
 name: DouDuo
 options:
-  bundleIdPrefix: me.rrmm
+  bundleIdPrefix: com.douyixia
   deploymentTarget:
     iOS: "26.0"
   createIntermediateGroups: true
@@ -9,8 +9,8 @@ packages:
     path: Vendor/VLCKit
 settings:
   base:
-    MARKETING_VERSION: 1.2.3
-    CURRENT_PROJECT_VERSION: "24"
+    MARKETING_VERSION: 1.2.4
+    CURRENT_PROJECT_VERSION: "25"
     SWIFT_VERSION: "5.0"
     # 编译产物里只留相对路径（#file / 断言 / 调试信息），不写入本机用户目录
     OTHER_SWIFT_FLAGS: "$(inherited) -file-prefix-map $(HOME)=~ -debug-prefix-map $(HOME)=~"
@@ -26,7 +26,7 @@ targets:
       - package: VLCKitSPM
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: me.rrmm.douduo
+        PRODUCT_BUNDLE_IDENTIFIER: com.douyixia.app
         PRODUCT_NAME: DouDuo
         # VLCKit 部分接口出错直接抛 ObjC 异常，Swift 接不住，靠 DDObjCCatch 兜
         SWIFT_OBJC_BRIDGING_HEADER: DouDuo/DouDuo-Bridging-Header.h
@@ -69,7 +69,7 @@ targets:
       - target: DouDuo
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: me.rrmm.douduo.uitests
+        PRODUCT_BUNDLE_IDENTIFIER: com.douyixia.app.uitests
         GENERATE_INFOPLIST_FILE: YES
         TEST_TARGET_NAME: DouDuo
   DouDuoVideoFitTests:
@@ -83,7 +83,7 @@ targets:
       - path: DouDuoTests
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: me.rrmm.douduo.videofit.tests
+        PRODUCT_BUNDLE_IDENTIFIER: com.douyixia.app.videofit.tests
         GENERATE_INFOPLIST_FILE: YES
 schemes:
   DouDuo:
