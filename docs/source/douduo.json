@@ -2,8 +2,8 @@
   "name": "dou一下软件源",
   "identifier": "me.rrmm.douduo.source",
   "sourceURL": "https://raw.githubusercontent.com/laimao570/dou-yixia/main/docs/source/douduo.json",
-  "sourceicon": "https://raw.githubusercontent.com/laimao570/dou-yixia/main/docs/brand/app-icon.png",
-  "message": "dou一下软件源。安装包来自本仓库 Releases（未签名），需要自备证书签名。\\n非抖音官方，仅供个人学习交流。",
+  "sourceicon": "https://raw.githubusercontent.com/laimao570/dou-yixia/main/DouDuo/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
+  "message": "欢迎使用 dou一下软件源。安装包来自本仓库 Releases，为未签名 IPA，需要自备证书签名后安装。非抖音官方，仅供个人学习交流。",
   "payURL": "",
   "unlockURL": "",
   "apps": [
@@ -13,14 +13,14 @@
       "type": "1",
       "version": "1.2.1",
       "versionDate": "2026-12-19T00:00:00+00:00",
-      "versionDescription": "dou一下 1.2.1\\n\\n第二十四轮。包为未签名 IPA，需要自行签名安装。\\n\\n非抖音官方，仅供个人学习交流。\\n",
-      "subtitle": "原生 SwiftUI 第三方抖音客户端，适配折叠屏与 iPad",
-      "localizedDescription": "dou一下：第三方抖音客户端（非官方），原生 SwiftUI，适配 iPhone Duo 折叠屏、iPad 与普通 iPhone。安装包为未签名 IPA，需要用自己的证书签名。仅供个人学习交流。",
+      "versionDescription": "dou一下 1.2.1（第二十四轮）：字体锐利去糊、液态玻璃折射优化、搜索连接修复。未签名 IPA，需要自行签名安装。非抖音官方，仅供个人学习交流。",
+      "subtitle": "多种方式刷抖音 · Netflix / Bilibili / YouTube 三布局",
+      "localizedDescription": "dou一下：多种方式刷抖音。Netflix、Bilibili、YouTube 三种首页布局，液态玻璃界面，真实官方数据。安装包为未签名 IPA，需要用自己的证书签名后安装。非抖音官方，仅供个人学习交流。",
       "lock": "0",
       "downloadURL": "https://github.com/laimao570/dou-yixia/releases/download/v1.2.1/dou-yixia-1.2.1-unsigned.ipa",
       "isLanZouCloud": "0",
-      "iconURL": "https://raw.githubusercontent.com/laimao570/dou-yixia/main/docs/brand/app-icon.png",
-      "tintColor": "FE2C55",
+      "iconURL": "https://raw.githubusercontent.com/laimao570/dou-yixia/main/DouDuo/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
+      "tintColor": "1677FF",
       "size": "0"
     }
   ]
