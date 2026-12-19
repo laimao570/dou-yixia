@@ -9,7 +9,10 @@ final class DYEmojiStore: ObservableObject {
     @Published private(set) var images: [String: UIImage] = [:]
     /// 官方表情顺序（表情面板按这个排）
     @Published private(set) var names: [String] = []
+    /// 表情图就绪代次：气泡行靠它判断要不要重画富文本（平时滚动/轮询不重画）
+    @Published private(set) var generation = 0
     private var started = false
+    private var richCache: [String: Text] = [:]
 
     func load(bridge: DouyinBridge) async {
         guard !started else { return }
@@ -26,11 +29,17 @@ final class DYEmojiStore: ObservableObject {
                     return (e.displayName, Self.scaled(img, toSide: 20))
                 }
             }
+            // 先收进本地表再一次发布：以前每到一张图就 @Published 一次，
+            // 聊天页整列气泡跟着重画几十次，开表情面板/进聊天都卡一串
+            var loaded: [String: UIImage] = [:]
             for await (name, img) in group {
-                if let img { images[name] = img }
+                if let img { loaded[name] = img }
             }
+            images = loaded
         }
         names = list.map(\.displayName).filter { images[$0] != nil }
+        richCache.removeAll()
+        generation += 1
     }
 
     /// 等比缩放到指定边长（pt），供 Text 内联使用
@@ -46,6 +55,9 @@ final class DYEmojiStore: ObservableObject {
 
     /// 把 "好[微笑]的" 拼成带表情图的 Text
     func rich(_ s: String) -> Text {
+        // 绝大多数消息没有表情占位：直接返回，不逐字扫描拼接
+        guard s.contains("[") else { return Text(s) }
+        if let hit = richCache[s] { return hit }
         var out = Text("")
         var buf = ""
         var i = s.startIndex
@@ -63,6 +75,9 @@ final class DYEmojiStore: ObservableObject {
             i = s.index(after: i)
         }
         if !buf.isEmpty { out = out + Text(buf) }
+        // 同一条消息滚动回来反复重画：拼好的 Text 缓存复用（上限防涨）
+        if richCache.count >= 300 { richCache.removeAll() }
+        richCache[s] = out
         return out
     }
 }

@@ -264,6 +264,9 @@ final class DYDanmakuEngineView: UIView {
         lastTS = l.timestamp
         // 自适应帧率：屏上弹幕多或机器发热时降到 30 帧（平移仍顺），给视频解码与合成让路
         tickCount &+= 1
+        // 竖滑中弹幕层随页一起移动，位置更新降到半帧率给分页合成让路；
+        // 出新条/预画本来就被滑动闸停住，停稳后下一帧自动对齐时钟
+        if tickCount % 2 == 0, MainActor.assumeIsolated({ DDScrollGate.shared.paging }) { return }
         if tickCount % 60 == 0 {
             let hot = ProcessInfo.processInfo.thermalState == .serious || ProcessInfo.processInfo.thermalState == .critical
             let fps: Float = (flying.count > 18 || hot) ? 30 : 60

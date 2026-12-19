@@ -31,6 +31,7 @@ struct DYChatComposer: View {
             }
             if emojiOpen {
                 DYChatEmojiPanel(onInsert: model.insert, onDelete: model.deleteBackward)
+                    .equatable()
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             if plusOpen {
@@ -225,7 +226,10 @@ struct DYChatComposer: View {
 
 }
 
-private struct DYChatEmojiPanel: View {
+/// Equatable 隔离：打字/键盘状态变化引起输入栏整体重算时，表情网格不跟着重排；
+/// 表情图到货由它自己观察 store 更新，不靠父视图。
+private struct DYChatEmojiPanel: View, Equatable {
+    static func == (a: DYChatEmojiPanel, b: DYChatEmojiPanel) -> Bool { true }
     @ObservedObject private var store = DYEmojiStore.shared
     let onInsert: (String) -> Void
     let onDelete: () -> Void

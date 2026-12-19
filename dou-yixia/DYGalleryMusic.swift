@@ -139,15 +139,16 @@ struct DYImageGallery: View {
     let isActive: Bool
     let muted: Bool
     var hidesIndex = false
-    /// 顶部预留（模式按钮行）：画面在顶部预留与底部预留之间的可用区正中，不贴下
+    /// 顶部预留（保留参数，画面真居中不再用它挪位）
     var topReserve: CGFloat = 0
-    /// 底部预留（作者信息 + 进度点）：同上，画面按可用区居中
+    /// 底部预留（保留参数，同上）
     var bottomReserve: CGFloat = 0
     /// 双击点赞
     var onDoubleTap: (() -> Void)? = nil
 
     @Environment(\.ddCoverLevel) private var coverLevel
-    /// 画面样式与视频共用：全屏档图文也铺满，小画面档完整居中
+    /// 作品画面比例（宽/高）：与视频同一条规则，大图铺满、小图完整居中
+    var mediaAspect: Double = 0
     @AppStorage(DYVideoFit.preferenceKey) private var frameFullscreen = DYVideoFit.defaultFillWidth
     @StateObject private var audio = DYGalleryAudio()
     @State private var playbackID = UUID()
@@ -186,26 +187,30 @@ struct DYImageGallery: View {
     var body: some View {
         TabView(selection: $page) {
             ForEach(Array(images.enumerated()), id: \.offset) { index, s in
-                ZStack {
-                    CachedAsyncImage(url: URL(string: s)) { img in
-                        if frameFullscreen {
-                            img.resizable().scaledToFill()
-                        } else {
-                            img.resizable().scaledToFit()
+                GeometryReader { geo in
+                    // 与视频统一：大图铺满，小图完整居中（比例未知时按完整居中，不裁图）
+                    let fills = frameFullscreen && geo.size.height > 1
+                        && DYVideoFit.isLargeFrame(videoAspect: mediaAspect,
+                                                   screenAspect: geo.size.width / geo.size.height)
+                    ZStack {
+                        CachedAsyncImage(url: URL(string: s)) { img in
+                            if fills {
+                                img.resizable().scaledToFill()
+                            } else {
+                                img.resizable().scaledToFit()
+                            }
+                        } placeholder: {
+                            ProgressView()
                         }
-                    } placeholder: {
-                        ProgressView()
+                        // 实况照片：当前这一页循环播放配套短视频（静音，背景音乐照常），出画面后淡入盖住静态图
+                        if let live = liveURL(at: index), isActive, page == index {
+                            DYLiveClipView(url: live, fillWidth: fills)
+                        }
                     }
-                    // 实况照片：当前这一页循环播放配套短视频（静音，背景音乐照常），出画面后淡入盖住静态图
-                    if let live = liveURL(at: index), isActive, page == index {
-                        DYLiveClipView(url: live, fillWidth: frameFullscreen)
-                    }
+                    // 小图真正垂直居中：不再按上下预留收可用区（那会把画面推偏上），
+                    // 直接撑满整页居中，画面中心就是屏幕正中，与视频同口径。
+                    .frame(width: geo.size.width, height: geo.size.height)
                 }
-                // 画面在可用区（顶部模式按钮与底部作者信息/进度点之间）正中：
-                // 先按预留收可用区，再撑满整页居中。原来图集没撑满，
-                // 父级 ZStack 是 bottomLeading 对齐，画面被压到贴下、顶部大片黑。
-                .padding(.top, frameFullscreen ? 0 : topReserve)
-                .padding(.bottom, frameFullscreen ? 0 : bottomReserve)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .clipped()
                 .tag(index)

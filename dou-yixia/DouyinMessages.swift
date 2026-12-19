@@ -2277,7 +2277,7 @@ struct DYMessagesScreen: View {
                     .buttonStyle(.plain).accessibilityLabel("返回")
                     .accessibilityIdentifier("douyin.messages.close")
                 }
-                Text("消息").font(compactSidebar ? .subheadline.weight(.semibold) : .system(size: 32, weight: .bold))
+                Text("消息").font(compactSidebar ? .subheadline.weight(.semibold) : .system(size: 20, weight: .semibold))
                     .fixedSize()
                 // 第二十二轮追加（洋洋）：点开搜索后搜索框移到最上方「消息」
                 // 标题旁边同行，不再浮在列表中间挡会话。
@@ -2289,8 +2289,8 @@ struct DYMessagesScreen: View {
                 }
             }
             .animation(.spring(response: 0.34, dampingFraction: 0.78), value: showMessageSearch)
-            .padding(.horizontal, 16)
-            .frame(height: compactSidebar ? 52 : 68)
+            .padding(.horizontal, 14)
+            .frame(height: 52)
             .padding(.top, messageTopInset)
             .background(theme.messages.sidebarTint)
             .accessibilityIdentifier("douyin.messages.list.title")
@@ -2529,14 +2529,14 @@ struct DYMessagesScreen: View {
                     .accessibilityHidden(true)
             }
                 ZStack {
-                    fanCategory(.system, title: "系统", icon: "bell.fill", tint: .gray,
+                    fanCategory(.system, title: "系统", icon: "bell.fill",
                                 badge: counts[DYNoticeGroup.system.rawValue] ?? 0, index: 0, angle: 90)
-                    fanCategory(.fans, title: "粉丝", icon: "person.fill", tint: .blue,
+                    fanCategory(.fans, title: "粉丝", icon: "person.fill",
                                 badge: counts[DYNoticeGroup.fans.rawValue] ?? 0, index: 1, angle: 150)
-                    fanCategory(.interactive, title: "互动", icon: "heart.fill", tint: .pink,
+                    fanCategory(.interactive, title: "互动", icon: "heart.fill",
                                 badge: DYMessageCache.interactiveBadge(counts), index: 2, angle: 210)
                     fanCategory(.stranger, title: "陌生人", icon: "person.crop.circle.badge.questionmark",
-                                tint: .orange, badge: strangerBadge, index: 3, angle: 270)
+                                badge: strangerBadge, index: 3, angle: 270)
                     fanMainButton
                 }
                 .frame(width: 280, height: 280)
@@ -2572,7 +2572,8 @@ struct DYMessagesScreen: View {
     private var fanMainButton: some View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 21, weight: .semibold))
-                .foregroundStyle(DDPalette.textPrimary)
+                // 与视频页中心/外圈同色：深色底衬+白图标，不再白底黑图标
+                .foregroundStyle(.white)
                 .frame(width: 58, height: 58)
                 .contentShape(Circle())
                 .overlay(alignment: .topTrailing) {
@@ -2586,7 +2587,10 @@ struct DYMessagesScreen: View {
                             .offset(x: 4, y: -2)
                     }
                 }
-        .ddLiquidGlassCircle()
+        .ddMenuGlassCircle()
+        // 与视频页中心头像同描边/阴影
+        .overlay { Circle().stroke(.white.opacity(0.92), lineWidth: 1.5) }
+        .shadow(color: .black.opacity(0.28), radius: 6, y: 2)
         .onTapGesture { fanMainTap() }
         .scaleEffect(showCategoryFan ? 1.04 : 1)
         .animation(showCategoryFan ? Self.fanExpandMotion : Self.fanCollapseMotion, value: showCategoryFan)
@@ -2598,8 +2602,8 @@ struct DYMessagesScreen: View {
     }
 
     private func fanCategory(_ route: DYMsgRoute, title: String, icon: String,
-                             tint: Color, badge: Int, index: Int, angle: Double) -> some View {
-        fanItem(title: title, icon: icon, tint: tint, badge: badge,
+                             badge: Int, index: Int, angle: Double) -> some View {
+        fanItem(title: title, icon: icon, badge: badge,
                 selected: navigation.category == route, index: index, angle: angle,
                 id: "douyin.messages.\(route)",
                 label: route == .system ? "系统消息" : route.title,
@@ -2611,30 +2615,27 @@ struct DYMessagesScreen: View {
 
     /// 扇形展开的一项：50pt 独立清透玻璃小圆钮（图标+文字），绕内圈半径 130 排布，
     /// 相邻两项圆心距约 51pt > 直径 50pt，颗颗分开不融合（角标也不压邻钮）
-    private func fanItem(title: String, icon: String, tint: Color, badge: Int,
+    private func fanItem(title: String, icon: String, badge: Int,
                          selected: Bool, index: Int, angle: Double, id: String,
                          label: String? = nil, value: String = "",
                          action: @escaping () -> Void) -> some View {
         return Button(action: action) {
             VStack(spacing: 0) {
                 Image(systemName: icon)
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
-                    .foregroundStyle(tint)
+                    .font(.system(size: 19, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
                 Text(title)
                     .font(.system(size: 9, weight: .semibold))
                     .foregroundStyle(.white)
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
             .frame(width: 46, height: 46)
-            .background { Circle().fill(.black.opacity(0.42)) }
-            .ddLiquidGlassCircle()
+            .ddMenuGlassCircle()
             .contentShape(Circle())
             .overlay {
-                // 跟手滑选高亮：描边加粗；选中态描边保留
+                // 与视频页一致：只有跟手滑选高亮（accent 3pt），无选中态彩色描边
                 if fanHighlightIndex == index {
                     Circle().stroke(DDPalette.accent, lineWidth: 3)
-                } else if selected {
-                    Circle().stroke(tint, lineWidth: 2)
                 }
             }
             .overlay(alignment: .topTrailing) {
@@ -2657,7 +2658,7 @@ struct DYMessagesScreen: View {
                                     total: 4, highlighted: fanHighlightIndex == index,
                                     burstToken: fanBurstIndex == index ? fanBurstToken : 0,
                                     pullOffset: fanHighlightIndex == index ? fanPullTowardFinger(index) : .zero,
-                                    burstColor: tint, stagger: 0.012, highlightScale: 1.12,
+                                    stagger: 0.012, highlightScale: 1.12,
                                     expandAnimation: Self.fanExpandMotion,
                                     collapseAnimation: Self.fanCollapseMotion))
         .accessibilityLabel(label ?? title)
@@ -2670,7 +2671,7 @@ struct DYMessagesScreen: View {
     private var friendStrip: some View {
         if !friends.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: 16) {
+                LazyHStack(alignment: .top, spacing: 13) {
                     ForEach(friends) { p in
                         Button { openFriend(p) } label: {
                             VStack(spacing: 5) {
@@ -2679,21 +2680,21 @@ struct DYMessagesScreen: View {
                                 } placeholder: {
                                     Circle().fill(Color.primary.opacity(0.1))
                                 }
-                                .frame(width: 64, height: 64)
+                                .frame(width: 50, height: 50)
                                 .clipShape(Circle())
                                 .overlay(Circle().stroke(Color.primary.opacity(0.18), lineWidth: 1))
                                 Text(p.name)
-                                    .font(.system(size: 13))
+                                    .font(.system(size: 11))
                                     .foregroundStyle(DDPalette.textPrimary.opacity(0.85))
                                     .lineLimit(1)
-                                    .frame(width: 68)
+                                    .frame(width: 56)
                             }
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
             }
             // 横向 ScrollView 默认会铺进安全区（Duo 侧栏下面），裁回内容框
             .scrollClipDisabled(false)

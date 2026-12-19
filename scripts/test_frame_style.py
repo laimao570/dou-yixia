@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""画面样式二选一：小画面居中（大画面强制缩小）/ 全屏大画面（小画面强制拉大），
-不按横竖混排；底部进度条已删，进度改画右下悬浮菜单外圈彩虹环。"""
+"""画面统一：接近屏幕比例才铺满（裁切封顶约7%，文字不超幅），其余完整居中；
+设置里无画面样式选项；底部进度条已删，进度在右下悬浮菜单外圈彩虹环。"""
 import pathlib, sys
 root = pathlib.Path(__file__).resolve().parent.parent
 fit = (root / "dou-yixia/DYVideoFit.swift").read_text()
@@ -11,47 +11,48 @@ live = (root / "dou-yixia/DouyinLiveRoom.swift").read_text()
 checks = []
 def ck(name, cond): checks.append((name, cond))
 
-# 中央判定不看方向
-ck("presentation ignores orientation",
-   "fillWidth ? .aspectFill : .aspectFit" in fit
-   and "fillWidth && sameOrientation" not in fit)
-ck("frame style enum", "enum FrameStyle" in fit and '"小画面"' in fit and '"全屏"' in fit)
-ck("settings picker", 'title: "画面样式"' in settings
-   and "settings.frameStyle" in settings
-   and "DYVideoFit.preferenceKey" in settings)
+ck("auto large/small presentation",
+   "fillWidth && isLargeFrame(videoAspect: videoAspect, screenAspect: screenAspect) ? .aspectFill : .aspectFit" in fit
+   and "largeFrameMaxRatio: Double = 1.08" in fit)
+ck("no frame style enum/picker in settings",
+   "enum FrameStyle" not in fit and "settings.frameStyle" not in settings
+   and 'title: "画面样式"' not in settings and "DYVideoFit.preferenceKey" not in settings)
+ck("old forced-choice archive reset", '"douyin_autofit_v2"' in fit and '"douyin_autofit_v1"' not in fit)
 ck("no bottom progress bar", "progressBar(" not in player
    and "DYVideoFit.progressTrackY(" not in player
    and "DDMenuProgress.shared.update(" in player)
-ck("gallery follows style", "fillWidth ? .resizeAspectFill" in gallery
-   and "scaledToFill()" in gallery)
-ck("live cover follows style", "let fills = model.fillScreen" in live
-   and "room.portrait ==" not in live)
+ck("gallery follows size rule", "DYVideoFit.isLargeFrame(videoAspect: mediaAspect" in gallery
+   and "scaledToFill()" in gallery and "scaledToFit()" in gallery)
+ck("live cover follows size rule", "DYVideoFit.presentation(fillWidth: model.fillScreen, videoAspect: aspect" in live)
 
-# 数值镜像：402x874 竖屏，topReserve=115 bottomReserve=230
+# 数值镜像：402x874 竖屏
 W, H = 402.0, 874.0
-def content(aspect, fill):
-    if fill: return (W, H)
-    return (W, W / aspect) if aspect > W / H else (H * aspect, H)
-def offset(fitted_h):
-    slack = H - fitted_h
-    if slack <= 2: return 0.0
-    return min(max((115 - 230) / 2, -slack / 2), slack / 2)
-def frame_bottom(aspect, fill):
-    _, fh = content(aspect, fill)
-    return H / 2 + offset(fh) + fh / 2
+SA = W / H
+def is_large(aspect, screen=SA):
+    return max(aspect / screen, screen / aspect) <= 1.08
+def content(aspect, fill=True, w=W, h=H):
+    if fill and is_large(aspect, w / h): return (w, h)
+    sa = w / h
+    return (w, w / aspect) if aspect > sa else (h * aspect, h)
 
-# 横屏视频 16:9：小画面缩小居中（图一），全屏强制拉大铺满（裁两侧）
-ck("landscape small shrinks", content(16/9, False) == (W, W * 9 / 16))
-ck("landscape fullscreen fills", content(16/9, True) == (W, H))
-# 竖屏视频 9:16：小画面完整居中，全屏铺满
-ck("portrait small fits", abs(content(9/16, False)[1] - W * 16 / 9) < 0.01)
-ck("portrait fullscreen fills", content(9/16, True) == (W, H))
-# 进度条：小画面贴画幅下端 +7；全屏钳到 maxTrackY
-max_track = H - 30
-ck("frame bottom small",
-   min(frame_bottom(16/9, False) + 7, max_track) == frame_bottom(16/9, False) + 7)
-ck("frame bottom fullscreen",
-   min(frame_bottom(16/9, True) + 7, max_track) == max_track)
+# 接近屏幕比例（9:19.5）铺满，裁切封顶；9:16 旧判定裁约18%宽、字幕超幅，现完整居中
+ck("9:19.5 fills", content(9/19.5) == (W, H))
+ck("9:16 whole centered no crop", content(9/16) == (W, W * 16 / 9))
+ck("crop cap under 8pct", 1 - 1/1.08 < 0.08)
+ck("3:4 small centered", content(3/4) == (W, W * 4 / 3))
+ck("1:1 small centered", content(1.0) == (W, W))
+ck("16:9 small centered", content(16/9) == (W, W * 9 / 16))
+# 横屏窗口对称：19.5:9 铺满，16:9 完整居中不裁字
+ck("landscape window 19.5:9 fills", content(19.5/9, w=H, h=W) == (H, W))
+ck("landscape window 16:9 centered", content(16/9, w=H, h=W) == (W * 16 / 9, W))
+ck("landscape window 9:16 centered", content(9/16, w=H, h=W) == (W * 9 / 16, W))
+# 强制完整画面（评论小窗/捏合收拢）：大画面也完整显示
+ck("force fit keeps whole frame", abs(content(9/16, fill=False)[1] - W * 16 / 9) < 0.01)
+# 小画面真居中 + 介绍贴底
+ck("true vertical center offset zero", "static func mediaCenterOffset(" in fit and "\n        0\n    }" in fit)
+feed = (root / "dou-yixia/DouyinFeedView.swift").read_text()
+ck("info pinned to bottom", "DYVideoFit.infoBottomPadding(safeBottom: insets.bottom, bottomBar: bottomBar)" in feed
+   and "bottomBar > 0 ? bottomBar + 8 : max(safeBottom, 12) + 4" in fit)
 
 failed = [n for n, ok in checks if not ok]
 for n, ok in checks:

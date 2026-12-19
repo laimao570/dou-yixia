@@ -224,9 +224,17 @@ struct DDLiquidGlassModifier<S: Shape>: ViewModifier {
     /// 真采样预算（混合全场景卡顿修复，洋洋：不只滑动，所有情况都卡）：
     /// 混合档以前悬浮钮 clear + 带字面 regular 全是真采样，列表卡片/气泡/
     /// 面板每颗玻璃都压在播放中视频/滚动背景上逐帧重采样，静止也拖帧发热。
-    /// 现在只有 hero 面（底部胶囊、展开的扇形外圈）真采样，任一屏 ≤ 数颗；
+    /// 现在只有 hero 面（底部胶囊一颗）真采样；扇形外圈展开也静态，
     /// 其余面走静态分档底衬+折射边，观感口径不变、零逐帧采样。
     var hero: Bool = false
+    /// 压媒体面（视频/消息半包围菜单）：深色底衬+白字，深浅色同观感。
+    /// 普通玻璃浅色走白雾底衬、深色字；菜单压在视频/浅色列表上都要白字
+    /// 可读，白雾会把深色底衬冲淡成灰、白字发糊，故媒体面按档换深色雾面：
+    /// 透明最透、浅磨砂加浅雾、常规最实，混合悬浮钮走透明侧（role 决定）。
+    var onMedia: Bool = false
+    /// 轻量面：收起态扇形外圈（opacity 0 看不见）跳过折射边/加深描边，
+    /// 三页各 4 颗常驻层级不再每颗挂 3 层描边参与合成；展开切回完整配方。
+    var light: Bool = false
     func body(content: Content) -> some View {
         let style = DDGlassStyleStore.shared.style
         // 仿 Muse 混合：悬浮钮走透明液态，带字面走常规磨砂
@@ -244,11 +252,24 @@ struct DDLiquidGlassModifier<S: Shape>: ViewModifier {
         }
         return content
             .environment(\.dyOnSystemGlass, true)
-            .foregroundStyle(DDPalette.textPrimary)
+            .foregroundStyle(onMedia ? Color.white : DDPalette.textPrimary)
             .background {
                 // 静态面按形态分档底衬：透明较浅保通透、浅磨砂浅雾、
                 // 常规雾面更实；hero 真采样时浅磨砂/透明仍补底衬保可读性。
-                if !on {
+                if onMedia {
+                    // 菜单标准底衬（视频页）：四档深浅只差雾面实度，
+                    // 深浅色同配方，中心/外圈/两页完全一致
+                    switch effective {
+                    case .regular:
+                        shape.fill(Color.black.opacity(0.72))
+                        shape.fill(Color.white.opacity(0.08))
+                    case .frosted:
+                        shape.fill(Color.black.opacity(0.62))
+                        shape.fill(Color.white.opacity(0.05))
+                    default: // 透明 + 混合悬浮钮
+                        shape.fill(Color.black.opacity(0.55))
+                    }
+                } else if !on {
                     switch effective {
                     case .clear: shape.fill(DDPalette.glassClearFill)
                     case .regular: shape.fill(DDPalette.glassRegularFill)
@@ -267,13 +288,19 @@ struct DDLiquidGlassModifier<S: Shape>: ViewModifier {
             .glassEffect(glass, in: shape)
             // 悬浮阴影只投边缘描边且只给 hero 面：阴影是离屏渲染，
             // 一屏几十颗静态面各投一份是常驻拖帧源，静态面靠折射边立体感足够。
-            .overlay { DDGlassRefractionEdge(shape: shape)
-                .shadow(color: .black.opacity(hero ? 0.14 : 0), radius: hero ? 8 : 0, y: hero ? 3 : 0) }
+            .overlay {
+                if !light {
+                    // 滑动中 hero 停采样也停阴影：阴影离屏合成压在移动画面上是拖帧源
+                    DDGlassRefractionEdge(shape: shape)
+                        .shadow(color: .black.opacity(hero && !paging ? 0.14 : 0),
+                                radius: hero && !paging ? 8 : 0, y: hero && !paging ? 3 : 0)
+                }
+            }
             // 透明侧（含混合悬浮钮）专属加深一圈描边，单层 stroke 零采样；
             // 浅磨砂/常规不进此分支，观感像素不变。
             .overlay {
-                if effective == .clear {
-                    shape.stroke(DDPalette.glassClearStroke, lineWidth: 1)
+                if effective == .clear, !light {
+                    shape.stroke(onMedia ? Color.white.opacity(0.68) : DDPalette.glassClearStroke, lineWidth: 1)
                         .allowsHitTesting(false)
                 }
             }
@@ -289,6 +316,12 @@ extension View {
     func ddLiquidGlassCircle(interactive: Bool = true) -> some View {
         modifier(DDLiquidGlassModifier(shape: Circle(), interactive: interactive, role: .floating))
     }
+    /// 半包围菜单圆钮（视频页为标准，消息页共用同一入口）：
+    /// 透明/浅磨砂/常规/混合四档都走媒体深色底衬+白图标白字，
+    /// 描边/折射边/高亮与视频页同配方，深浅色可读；静态零采样。
+    func ddMenuGlassCircle(light: Bool = false) -> some View {
+        modifier(DDLiquidGlassModifier(shape: Circle(), interactive: true, role: .floating, onMedia: true, light: light))
+    }
     /// 底部胶囊本体（配方标准出处），其余入口与它同组件同参数。
     func ddLiquidGlassCapsule(interactive: Bool = true) -> some View {
         // 底部胶囊是配方标准兼 hero 面：真采样保留液态折射
@@ -297,9 +330,11 @@ extension View {
     func ddLiquidGlassCard(cornerRadius: CGFloat = 26, interactive: Bool = false) -> some View {
         ddLiquidGlass(in: .rect(cornerRadius: cornerRadius), interactive: interactive)
     }
-    /// 扇形外圈：同配方，收起停采样保流畅，展开与底部胶囊一致。
+    /// 扇形外圈：同配方静态底衬，展开也不真采样（玻璃只留
+    /// 控件层且数量受控）。真采样全 App 只剩底部胶囊一颗，展开扇形
+    /// 4-5 颗外圈压在视频/滚动背景上逐帧采样是展开瞬间掉帧源。
     func ddLiquidGlassFan(expanded: Bool) -> some View {
-        modifier(DDLiquidGlassModifier(shape: Circle(), sampling: expanded, role: .floating, hero: expanded))
+        modifier(DDLiquidGlassModifier(shape: Circle(), sampling: false, role: .floating, hero: false))
     }
 }
 

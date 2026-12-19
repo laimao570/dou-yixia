@@ -364,7 +364,6 @@ final class DYPagingDelegate: NSObject, UIScrollViewDelegate {
         link = next; next.add(to: .main, forMode: .common)
         // 不是抬手就起播（那样画面还在往上走就开播了）。
         if let id = targetID, id != currentID() {
-            DYSwipeProbe.lift(); DYSwipeProbe.mark("lift(\(id.suffix(4)))")
             // 抬手那一刻统一撤出声权：旧页立刻静音，目标页提交前也不许出声（预热照常，只是不出声）
             if let from = currentID() { DDAudioFloor.revoke(from: from, to: id) }
         } else {

@@ -874,8 +874,9 @@ struct DYClosedPortraitAlignment: ViewModifier {
     func body(content: Content) -> some View {
         let fitted = DYVideoFit.contentSize(container: viewport, videoAspect: videoAspect, fillWidth: fills)
         content.offset(x: DYDuoMetrics.closedPortraitVideoOffset(viewport: viewport, videoAspect: videoAspect,
-                                                                 fills: fills, isDuo: DYDuoMetrics.isDuoHardware, isClosed: hingeClosed),
-                       // 所有沉浸内容统一：画面中心落在顶部模式按钮与底部作者信息之间的可用区正中
+                                                                 fills: fitted.width >= viewport.width - 1 && fitted.height >= viewport.height - 1,
+                                                                 isDuo: DYDuoMetrics.isDuoHardware, isClosed: hingeClosed),
+                       // 所有沉浸内容统一：小画面真正垂直居中于屏幕正中
                        y: raisesFit ? DYVideoFit.mediaCenterOffset(
                            viewport: viewport, fitted: fitted,
                            topReserve: DYVideoFit.mediaTopReserve(safeTop: DYDuoMetrics.windowSafeTop),

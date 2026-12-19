@@ -6,37 +6,41 @@ struct DYStreakSettingsScreen: View {
     @StateObject private var keeper = DYStreakKeeper.shared
     @State private var busy = false
 
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
-        List {
-            Section {
-                DDSettingRow(icon: "flame.fill", tint: DDSettingTint.orange, title: "每日自动续火花",
+        ScrollView {
+          LazyVStack(spacing: DDSettingsMetrics.sectionSpacing) {
+            DDGlassSection(title: "自动续火花",
+                           footer: "选中的多个会话都生效。成功以「服务端回执 + 对方可见」为准，没确认就不算成功；失败按 30 秒 / 2 分钟 / 10 分钟退避重试。自动发消息属于平台不鼓励的行为，请自己把握频率。") {
+                DDSettingRow(icon: "flame.fill", tint: DDSettingTint.red, title: "每日自动续火花",
                              subtitle: "对准的会话每天一条，启动和回前台补做") {
                     Toggle("每日自动续火花", isOn: Binding(get: { keeper.enabled },
                                                        set: { keeper.setEnabled($0) }))
                         .labelsHidden().tint(Color(uiColor: .systemGreen))
                         .accessibilityIdentifier("settings.streak.enabled")
                 }
-                TextField("要发的内容", text: $keeper.text)
-                    .textFieldStyle(.plain)
-                    .accessibilityIdentifier("settings.streak.text")
-            } header: { Text("自动续火花") } footer: {
-                Text("选中的多个会话都生效。成功以「服务端回执 + 对方可见」为准，没确认就不算成功；"
-                     + "失败按 30 秒 / 2 分钟 / 10 分钟退避重试。自动发消息属于平台不鼓励的行为，请自己把握频率。")
+                HStack(spacing: DDSettingsMetrics.rowIconSpacing) {
+                    DDSettingIcon(icon: "text.bubble.fill", tint: DDSettingTint.red)
+                    TextField("要发的内容", text: $keeper.text)
+                        .textFieldStyle(.plain)
+                        .accessibilityIdentifier("settings.streak.text")
+                }
+                .frame(minHeight: DDSettingsMetrics.rowMinHeight)
             }
 
-            Section {
+            DDGlassSection(title: "目标") {
                 NavigationLink {
                     DYStreakTargetsScreen()
                 } label: {
-                    DDSettingRow(icon: "person.fill", tint: DDSettingTint.green, title: "目标会话",
-                                 subtitle: "已选 \(keeper.targets.count) 个") {
+                    DDSettingRow(icon: "person.fill", tint: DDSettingTint.red, title: "目标会话",
+                                 subtitle: "已选 \(keeper.targets.count) 个", showsChevron: true) {
                         EmptyView()
                     }
                 }
                 .accessibilityIdentifier("settings.streak.target")
-            } header: { Text("目标") }
+            }
 
-            Section {
+            DDGlassSection(title: nil, footer: keeper.lastResult) {
                 Button {
                     guard !busy else { return }
                     busy = true
@@ -45,18 +49,25 @@ struct DYStreakSettingsScreen: View {
                         busy = false
                     }
                 } label: {
-                    HStack {
-                        Text("立即续一次").foregroundStyle(DDPalette.textPrimary)
-                        Spacer()
-                        if busy { ProgressView() }
+                    HStack(spacing: DDSettingsMetrics.rowIconSpacing) {
+                        DDSettingIcon(icon: "paperplane.fill", tint: DDSettingTint.red)
+                        Text("立即续一次").font(.body).foregroundStyle(DDPalette.textPrimary)
+                        Spacer(minLength: 8)
+                        if busy { ProgressView().controlSize(.small) }
                     }
+                    .frame(minHeight: DDSettingsMetrics.rowMinHeight)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
                 .disabled(busy || keeper.targets.isEmpty)
                 .accessibilityIdentifier("settings.streak.run")
-            } footer: {
-                if let r = keeper.lastResult { Text(r) }
             }
+          }
+          .padding(.horizontal, DDSettingsMetrics.pagePadding)
+          .padding(.top, 6)
+          .padding(.bottom, 20)
         }
+        .ddSettingsGlassBackdrop(scheme: scheme)
         .navigationTitle("自动续火花")
         .navigationBarTitleDisplayMode(.inline)
     }

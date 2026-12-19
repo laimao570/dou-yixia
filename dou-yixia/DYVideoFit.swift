@@ -1,15 +1,17 @@
 import CoreGraphics
 import Foundation
 
-/// 画面样式二选一（洋洋定）：小画面居中（完整画面 Aspect Fit，大画面强制缩小到小画幅）
-/// 或全屏大画面（Aspect Fill 铺满，小画面强制拉大到全屏，超出部分裁掉）。
-/// 不再按横竖方向混排：选哪种，所有视频/直播/图文就统一哪种。设置页可切换，
-/// 播放页捏合/更多菜单开关与它共用同一偏好键，改一处处处生效。
+/// 画面统一规则（洋洋定）：大画面铺满（Aspect Fill，超出部分裁掉），
+/// 小画面完整居中（Aspect Fit，不拉大）。大的按大的算、小的按小的算，
+/// 不再强制统一成一种：视频/直播/图文全按这一条。设置里不再放选项；
+/// fillWidth 只剩内部含义：true = 按统一规则，false = 强制完整画面
+/// （评论上方小窗、合屏窗格、捏合收拢、直播间还原按钮走这条）。
 enum DYVideoFit {
-    static let preferenceKey = "douyin_autofit_v1"
-    static let title = "全屏大画面"
+    /// 换键重置旧的二选一存档：旧版选过「小画面」的也回到统一规则。
+    static let preferenceKey = "douyin_autofit_v2"
+    static let title = "大画面铺满"
     static let moreIdentifier = "douyin.quick.fit"
-    /// 默认全屏大画面（与原 @AppStorage 默认值一致）；设置里可改小画面。
+    /// 默认按统一规则（大铺满 / 小居中）。
     static let defaultFillWidth = true
     /// 松手后临时捏合缩放必须回到 1，模式只由 fillWidth 决定。
     static let releasedScale: CGFloat = 1
@@ -30,20 +32,6 @@ enum DYVideoFit {
     enum Presentation: Equatable {
         case aspectFill
         case aspectFit
-    }
-
-    /// 设置页「画面样式」两档，与 fillWidth 偏好一一对应（同一存储键，不另存一份）。
-    enum FrameStyle: String, CaseIterable, Identifiable {
-        case small
-        case fullscreen
-        var id: String { rawValue }
-        var title: String { self == .small ? "小画面" : "全屏" }
-        var subtitle: String {
-            self == .small ? "完整画面居中显示，大画面也缩小到小画幅"
-                           : "铺满整个屏幕，小画面也拉大到全屏"
-        }
-        var fillWidth: Bool { self == .fullscreen }
-        init(fillWidth: Bool) { self = fillWidth ? .fullscreen : .small }
     }
 
     static func showsLabeledControl(on surface: Surface) -> Bool {
@@ -69,7 +57,7 @@ enum DYVideoFit {
         defaults.set(fill, forKey: preferenceKey)
     }
 
-    /// 捏合收拢提交完整画面，捏开展开提交铺满。死区内返回 nil，不改偏好。
+    /// 捏合收拢提交完整画面，捏开展开回到统一规则。死区内返回 nil，不改偏好。
     static func pinchCommit(magnitude: CGFloat) -> Bool? {
         if magnitude < pinchFitBelow { return false }
         if magnitude > pinchFillAbove { return true }
@@ -86,9 +74,21 @@ enum DYVideoFit {
         (videoAspect < 1) == (screenAspect < 1)
     }
 
-    /// 统一判定，不看横竖方向：全屏档一律 Fill（小画面强制拉大），小画面档一律 Fit（大画面强制缩小）。
+    /// 大/小分界收紧（洋洋截图：拉大画幅后画面内文字超幅被裁）：
+    /// 比例相差在 1.08 倍内才算大画面铺满，裁切总量封顶约 7%（单边约 3.5%），
+    /// 贴边字幕基本不超幅。9:16 竖视频与竖屏手机相差约 1.22 倍——旧判定铺满要裁掉
+    /// 约 18% 宽度、字幕两头被切；现按完整画面居中显示，上下留边走模糊填充。
+    /// 3:4、1:1、16:9 同理完整居中。横屏窗口对称：接近窗口比例才铺满。
+    static let largeFrameMaxRatio: Double = 1.08
+
+    static func isLargeFrame(videoAspect: Double, screenAspect: Double) -> Bool {
+        guard videoAspect > 0, screenAspect > 0 else { return false }
+        return max(videoAspect / screenAspect, screenAspect / videoAspect) <= largeFrameMaxRatio
+    }
+
+    /// 统一判定：大画面 Fill 铺满，小画面 Fit 完整居中；fillWidth=false 时强制完整画面。
     static func presentation(fillWidth: Bool, videoAspect: Double, screenAspect: Double) -> Presentation {
-        fillWidth ? .aspectFill : .aspectFit
+        fillWidth && isLargeFrame(videoAspect: videoAspect, screenAspect: screenAspect) ? .aspectFill : .aspectFit
     }
 
     /// 全屏容器不变。Fit 时返回居中内容尺寸，短边留给环境光。
@@ -105,22 +105,25 @@ enum DYVideoFit {
         return CGSize(width: container.height * aspect, height: container.height)
     }
 
-    /// 所有沉浸内容（视频/图文/直播）统一垂直居中的上下预留：
-    /// 顶部模式按钮行、底部作者信息+进度点/底栏。画面中心落在预留之间的可用区正中。
+    /// 上下预留只剩给画幅下端等旧口径计算保留，不再用来挪画面。
     static func mediaTopReserve(safeTop: CGFloat) -> CGFloat { safeTop + 56 }
     static func mediaBottomReserve(safeBottom: CGFloat) -> CGFloat { max(safeBottom, 18) + 196 }
 
-    /// 画面从屏幕正中移到可用区正中需要的 y 偏移（向上为负）。
-    /// 铺满（无留边）、横屏窗口、Duo 合屏/半折窗格不偏移；偏移钳制在留边内，画面不被推出屏幕。
+    /// 小画面真正垂直居中（洋洋截图：小画幅偏上、未居中）：
+    /// 不再按顶部按钮/底部介绍的预留把画面中心挪到可用区正中，偏移恒为 0，
+    /// 画面中心就是屏幕正中。签名保留，各调用方不用改。
     static func mediaCenterOffset(viewport: CGSize, fitted: CGSize,
                                   topReserve: CGFloat, bottomReserve: CGFloat, isDuo: Bool) -> CGFloat {
-        guard !isDuo, viewport.height > viewport.width, fitted.width > 0, fitted.height > 0 else { return 0 }
-        let slack = viewport.height - fitted.height
-        guard slack > 2 else { return 0 }
-        return min(max((topReserve - bottomReserve) / 2, -slack / 2), slack / 2)
+        0
     }
 
-    /// 画幅下端在容器里的 y（画面居中 + 可用区偏移，与 DYClosedPortraitAlignment 同口径）。
+    /// 左下角介绍贴到底部（洋洋截图：介绍悬在半空、底部大片空）：
+    /// 有底栏时贴在底栏正上方 8pt；没底栏时贴安全区上方 4pt，不再叠加旧的进度条预留。
+    static func infoBottomPadding(safeBottom: CGFloat, bottomBar: CGFloat) -> CGFloat {
+        bottomBar > 0 ? bottomBar + 8 : max(safeBottom, 12) + 4
+    }
+
+    /// 画幅下端在容器里的 y（画面真居中，与 DYClosedPortraitAlignment 同口径）。
     /// 进度条贴这条线下方，不再固定贴屏幕底。
     static func frameBottomY(container: CGSize, videoAspect: Double, fillWidth: Bool,
                              topReserve: CGFloat, bottomReserve: CGFloat, isDuo: Bool) -> CGFloat {
@@ -138,7 +141,7 @@ enum DYVideoFit {
         return (scale, CGSize(width: target.midX - viewport.midX, height: centerY - viewport.midY))
     }
 
-    /// VLC 先按等比 fit 画，再只在需要铺满时放大。Fit 的倍数是 1。
+    /// VLC 先按等比 fit 画，再只在大画面需要铺满时放大；小画面倍数 1，完整居中。
     static func vlcScale(fillWidth: Bool, videoAspect: Double, screenAspect: Double) -> CGFloat {
         guard videoAspect > 0, screenAspect > 0 else { return 1 }
         guard presentation(fillWidth: fillWidth, videoAspect: videoAspect, screenAspect: screenAspect) == .aspectFill else { return 1 }

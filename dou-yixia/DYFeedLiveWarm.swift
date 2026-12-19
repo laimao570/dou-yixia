@@ -312,10 +312,11 @@ struct DYFeedLiveVideo: View {
                 else { VLCPlayerSurface(controller: controller, fillWidth: fillWidth, letterbox: .clear) }
             }
             .frame(width: fitted.width, height: fitted.height)
-            // 与视频/图文统一：画面中心落在顶部模式按钮与底部作者信息之间的可用区正中，不偏下
+            // 与视频/图文统一：画面真正垂直居中于屏幕正中
             .position(x: g.size.width / 2 + DYDuoMetrics.closedPortraitVideoOffset(
                           viewport: g.size, videoAspect: vs.width > 1 && vs.height > 1 ? vs.width / vs.height : 0,
-                          fills: fillWidth, isDuo: DYDuoMetrics.isDuoHardware, isClosed: hingeClosed),
+                          fills: fitted.width >= g.size.width - 1 && fitted.height >= g.size.height - 1,
+                          isDuo: DYDuoMetrics.isDuoHardware, isClosed: hingeClosed),
                       y: g.size.height / 2 + DYVideoFit.mediaCenterOffset(
                           viewport: g.size, fitted: fitted,
                           topReserve: DYVideoFit.mediaTopReserve(safeTop: DYDuoMetrics.windowSafeTop),

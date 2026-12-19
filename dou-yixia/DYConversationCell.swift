@@ -63,15 +63,15 @@ struct DYConversationCell: View, Equatable {
                 .frame(maxWidth: .infinity)
                 .overlay(alignment: .topTrailing) { badge }
             } else {
-                // Telegram 式三行排列：56pt 圆头像（第二十五轮整体等比缩小，排列不变）；
+                // 与之前/参考一致：56pt 圆头像；
                 // 第一行粗体群名+免打扰图标、右侧时间；
                 // 第二行发送者名（深色，群聊才有）；第三行内容灰色单行截断，
                 // 未读胶囊右下与第三行同高。单聊无发送者行，共两行。
-                HStack(alignment: .center, spacing: 12) {
+                HStack(alignment: .center, spacing: 10) {
                     avatar
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 5) {
-                            Text(row.name).font(.system(size: 17, weight: .semibold)).lineLimit(1)
+                            Text(row.name).font(.system(size: 15, weight: .semibold)).lineLimit(1)
                             if row.isPinned == true { pinnedIcon }
                             if row.muted == true { mutedIcon }
                             if let relation { DYRelationTag(label: relation) }
@@ -80,10 +80,10 @@ struct DYConversationCell: View, Equatable {
                             Text(row.time).font(.system(size: 13)).foregroundStyle(DDPalette.textSecondary).lineLimit(1)
                         }
                         if let senderLine {
-                            Text(senderLine).font(.system(size: 15)).foregroundStyle(DDPalette.textPrimary).lineLimit(1)
+                            Text(senderLine).font(.system(size: 14)).foregroundStyle(DDPalette.textPrimary).lineLimit(1)
                         }
                         HStack(alignment: .center, spacing: 8) {
-                            Text(contentLine).font(.system(size: 15)).foregroundStyle(DDPalette.textSecondary)
+                            Text(contentLine).font(.system(size: 14)).foregroundStyle(DDPalette.textSecondary)
                                 .lineLimit(1).truncationMode(.tail)
                             Spacer(minLength: 0)
                             badge
@@ -93,12 +93,12 @@ struct DYConversationCell: View, Equatable {
             }
         }
         .foregroundStyle(DDPalette.textPrimary)
-        .padding(.horizontal, compact ? 8 : 16)
+        .padding(.horizontal, compact ? 8 : 14)
         .padding(.vertical, compact ? 12 : 10)
-        .frame(maxWidth: .infinity, minHeight: compact ? 76 : 84)
+        .frame(maxWidth: .infinity, minHeight: compact ? 76 : 76)
         .overlay(alignment: .bottom) {
             Rectangle().fill(.separator).frame(height: 0.5)
-                .padding(.leading, compact ? 8 : 92).padding(.trailing, compact ? 8 : 16)
+                .padding(.leading, compact ? 8 : 80).padding(.trailing, compact ? 8 : 14)
         }
         .contentShape(.rect)
     }
@@ -112,7 +112,7 @@ struct DYConversationCell: View, Equatable {
             Image(systemName: "person.crop.circle.fill").resizable().scaledToFit()
                 .foregroundStyle(DDPalette.textSecondary)
         }
-        .frame(width: compact ? 48 : 64, height: compact ? 48 : 64).clipShape(.circle)
+        .frame(width: compact ? 48 : 56, height: compact ? 48 : 56).clipShape(.circle)
         .overlay(alignment: .bottomTrailing) {
             if followsMe { DYFollowingHeart().offset(x: 3, y: 3) }
         }

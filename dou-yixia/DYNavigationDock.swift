@@ -921,9 +921,12 @@ struct DYClassicBottomBar<More: View>: View {
                              selected: tab == .mine, index: 2) {
                             DYBottomBarReveal.shared.hide(); onSelect(.mine)
                         }
+                        // 布局按钮进胶囊、我的后面（四项，不单独放）
+                        DDLayoutModeButton(dock: true)
+                            .modifier(DYBottomBarItemReveal(index: 3, shown: barShown))
                     }
                     .padding(.horizontal, 4)
-                    .frame(maxWidth: 216)
+                    .frame(maxWidth: 288)
                     .frame(height: 62)
                     .ddLiquidGlassCapsule()
                     .modifier(DYBottomBarCapsuleReveal(shown: barShown))

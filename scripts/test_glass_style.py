@@ -17,7 +17,7 @@ ck("浅雾面数值", "glassFrost = dyn(rgb(1, 1, 1, 0.34), rgb(0, 0, 0, 0.34))"
 ck("常规玻璃配方", "Glass.regular.interactive(interactive)" in theme)
 ck("静态面分档底衬", "glassClearFill" in theme and "glassRegularFill" in theme and "else if effective == .frosted" in theme)
 ck("混合分工", "role == .floating ? .clear : .regular" in theme and "enum DDGlassRole" in theme)
-ck("圆钮扇形悬浮", theme.count("role: .floating")==3)
+ck("圆钮扇形悬浮", theme.count("role: .floating")==4)  # +菜单共用入口
 ck("带字面默认常规侧", "var role: DDGlassRole = .readability" in theme)
 ck("停采样保留底衬", "停采样时浅磨砂底衬保留" in theme and ".identity" in theme)
 ck("设置行在界面区", 'title: "玻璃效果"' in settings and "settings.glassStyle" in settings

@@ -39,7 +39,6 @@ final class DouYixiaAppDelegate: NSObject, UIApplicationDelegate {
         DDAudioSessionGuard.install()
         // 高刷保持：ProMotion 设备刷视频不降帧（省电帧率/低电量/发热时自动停，见 DDHighRefreshKeeper）
         DDHighRefreshKeeper.shared.start()
-        DDGPUProbe.startIfAsked()
         #if DEBUG
         enum DYVideoCacheProbe {
             static func anyLocal() -> URL? {
@@ -171,13 +170,10 @@ struct DouYixiaApp: App {
     @AppStorage(DDAppearance.key) private var appearance = DDAppearance.system.rawValue
     /// 进直播间 / 沉浸模式隐藏时间 / 信号：只能挂在根上才生效（页面嵌在分页容器里，它自己的 statusBarHidden 传不到窗口）
     @ObservedObject private var statusBar = DDStatusBarPolicy.shared
-    @AppStorage(DDHeatMonitor.key) private var heatHUD = false
 
     init() {
         // 1.2.6 全改名迁移最先跑，早于任何设置 / 账号读取
         DDDouYixiaMigration.apply()
-        // 发热浮窗只留给调试：设置里没有开关，存过的开启状态每次启动清掉，只认启动参数 -douyixia_heat_hud_v1 YES
-        UserDefaults.standard.removeObject(forKey: DDHeatMonitor.key)
         DDChromeMode.migrateRetiredModes()
         DDNewDefaults.apply()
         // 第十四轮追加：每次冷启动默认抖音模式，不记上次模式（本次运行内仍可切换）
@@ -253,10 +249,6 @@ struct DouYixiaApp: App {
             .onAppear { DDAppearance.applyToWindows(appearance) }
             .onChange(of: appearance) { _, value in DDAppearance.applyToWindows(value) }
             .statusBarHidden(statusBar.hidden)
-            // 发热监控浮窗：设置里开关，切回前台时按场景重挂
-            .onAppear { DDHeatHUD.sync() }
-            .onChange(of: heatHUD) { _, _ in DDHeatHUD.sync() }
-            .onChange(of: scenePhase) { _, phase in if phase == .active { DDHeatHUD.sync() } }
             #if DEBUG
             .overlay(alignment: .topLeading) { DDAppearanceStateProbe() }
             #endif
@@ -267,12 +259,6 @@ struct DouYixiaApp: App {
             .task(id: scenePhase) {
                 if scenePhase == .active { await DYOfflineDownloads.shared.refreshRetention() }
                 if scenePhase == .background { await DYCacheLimit.trimOnBackground() }
-            }
-            // 我的反馈：回到前台拉一次处理进度（有进行中的反馈才请求）
-            .task(id: scenePhase) {
-                guard scenePhase == .active else { return }
-                try? await Task.sleep(for: .seconds(8))
-                await FCFeedbackStore.shared.refresh()
             }
             // 冷启动补做续火花：SwiftUI 的 scenePhase 初值就是 .active 时不会触发 onChange，
             // 只挂 onChange 等于没有「启动补发」——2.2.0 真机就是不发的这个现象。bootstrap 内部只跑一次。

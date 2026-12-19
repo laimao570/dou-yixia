@@ -80,6 +80,9 @@ struct DYClassicExpandableTitle: View {
     let foreground: Color
     let secondary: Color
     var hashtagNames: [String] = []
+    /// 邻页不做截断测量（二分 + NSLayoutManager 反复排版是挂载那帧的大头），
+    /// 先按 lineLimit 显示，滑成当前页再算「展开」截断点
+    var active: Bool = true
     var onExpand: (() -> Void)? = nil
 
     @Environment(\.dySearchHashtag) private var searchHashtag
@@ -136,8 +139,15 @@ struct DYClassicExpandableTitle: View {
             })
             .onChange(of: previewLayout, initial: true) { old, layout in
                 if old.text != layout.text { expanded = false }
+                guard active else { return }
                 truncatedText = DYCaptionText.truncated(layout.text, hashtags: layout.hashtags,
                                                         width: layout.width, pointSize: layout.pointSize, maxLines: 2)
+            }
+            .onChange(of: active) { _, now in
+                // 滑成当前页才补算截断点（邻页期间一直没算）
+                guard now, truncatedText == nil else { return }
+                truncatedText = DYCaptionText.truncated(text, hashtags: hashtagNames,
+                                                        width: width, pointSize: pointSize, maxLines: 2)
             }
     }
 }
@@ -276,6 +286,8 @@ struct DYExpandableTitle: View {
     let foreground: Color
     let secondary: Color
     var hashtagNames: [String] = []
+    /// 邻页跳过隐藏全文测高（整段文字再排一遍），当前页才测「展开」要不要出现
+    var active: Bool = true
     @Environment(\.dySearchHashtag) private var searchHashtag
     @State private var expanded = false
     @State private var fullHeight: CGFloat = 0
@@ -304,10 +316,12 @@ struct DYExpandableTitle: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
                 .background(alignment: .topLeading) {
-                    Text(cap)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fullHeight = $0 }
-                        .hidden().accessibilityHidden(true)
+                    if active {
+                        Text(cap)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fullHeight = $0 }
+                            .hidden().accessibilityHidden(true)
+                    }
                 }
                 .accessibilityIdentifier("douyin.description")
                 .contentShape(Rectangle())

@@ -103,6 +103,11 @@ final class DYPreloader {
         Task { @MainActor [weak self] in
             for a in deferred {
                 try? await Task.sleep(for: .milliseconds(120))  // 错峰拉开：滑动动画期间不连建播放器抢帧
+                // 还在滑/收尾就继续等：建 AVPlayerItem 的 IO 与解码会话初始化不撞分页帧
+                while DDScrollGate.shared.paging {
+                    try? await Task.sleep(for: .milliseconds(150))
+                    guard !Task.isCancelled else { return }
+                }
                 guard let self, self.prepGeneration == generation,
                       self.window[a.id] != nil, self.players[a.id] == nil,
                       !self.handedOut.contains(a.id) else { continue }

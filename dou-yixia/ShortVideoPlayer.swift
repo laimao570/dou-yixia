@@ -388,7 +388,7 @@ struct PlayerPage: View {
     let onEnded: (() -> Void)?
     let onDoubleTap: (() -> Void)?
     let onSavePosition: (Double) -> Void
-    /// 画面样式：true 全屏大画面（强制拉大铺满），false 小画面居中（强制缩小完整显示）
+    /// 画面规则：true 大画面铺满 / 小画面居中，false 强制完整画面居中
     var fillWidth: Bool = true
     var onFillWidthChange: ((Bool) -> Void)? = nil
     var topInset: CGFloat = 0
@@ -825,7 +825,7 @@ struct PlayerPage: View {
             }
             if player == nil, vlc == nil {
                 // 动画帧里不建播放器：非当前页延迟到滑动结束后再建（抖音也是提前预渲染，不在滑动那一帧做）
-                if isActive { DYSwipeProbe.mark("setup-active(\(id.suffix(4)))"); setup() }
+                if isActive { setup() }
                 else if let pre = preparedPlayer?() {
                     // 预热池里已经有这条（数据已缓冲、首帧已解码）：立刻挂画面层，手指往上拖时下一条就是真画面。
                     // 以前这里一律延后 0.35s，结果拖动中看到的下一条永远是黑的、「刚加载上」。
@@ -836,7 +836,7 @@ struct PlayerPage: View {
                         // 把预热池里备好的播放器领进一个已经不在的页面，池子记成「已交出」不再重备，
                         // 这条就永远等不到「可播」，上滑被拦 3 次才放行（真机日志：刚启动时最常见）。
                         guard life.alive, life.generation == generation else { return }
-                        if player == nil, vlc == nil { DYSwipeProbe.mark("setup-deferred(\(id.suffix(4)))"); setup() }
+                        if player == nil, vlc == nil { setup() }
                     }
                 }
             }
@@ -1046,7 +1046,6 @@ struct PlayerPage: View {
                 return
             }
             if active {
-                DYSwipeProbe.active(id)
                 // 先开播：已缓冲够就跳过 AVPlayer 的「评估缓冲速率」等待，直接按目标速率走（抖音同款「零首帧」的关键）
                 DDAudioSessionGate.ensureActive()
                 isPlaying = true
@@ -1060,7 +1059,6 @@ struct PlayerPage: View {
                     p.playImmediately(atRate: playRate)
                 }
                 seamAudio.setActive(true, isPlaying: true, rate: playRate, muted: outMuted)
-                DYSwipeProbe.rate()
                 noteAudioGrant()
                 let shown = firstFrame
                 telemetry.begin(p, id: id, duration: knownDuration)
@@ -1168,7 +1166,6 @@ struct PlayerPage: View {
             return
         }
         guard let p = player else { return }
-        DYBoostProbe.begin(pressing ? "on" : "off", mode: "\(seamAudio.mode)", player: p)
         // 之后这一条留在引擎上，松手/再按都是 0ms 变速。所以这里统一走 seamAudio.setRate，不再直接调 AVPlayer.softRate。
         if pressing { rateBoost = true; seamAudio.setRate(2) }
         else if rateBoost {
@@ -1555,7 +1552,6 @@ struct PlayerPage: View {
             p.rate = playRate
         }
         if shouldPlay {
-            DYSwipeProbe.active(id)
             watchdog(p); telemetry.begin(p, id: id, duration: knownDuration)
             watchFirstFrame(p)
             noteAudioGrant()
@@ -2697,7 +2693,7 @@ func ddWrite(_ s: String) {
 struct VideoSurface: UIViewRepresentable {
     let player: AVPlayer
     var fillWidth: Bool = true
-    /// 画面层第一次有帧可显示时回调（先按画面样式定好铺满方式再回调，不会先小后跳）
+    /// 画面层第一次有帧可显示时回调（先按大小规则定好铺满方式再回调，不会先小后跳）
     var onReady: (() -> Void)? = nil
     var pictureInPicture: DYPictureInPicture? = nil
     var pictureInPictureEnabled = false
@@ -2707,7 +2703,7 @@ struct VideoSurface: UIViewRepresentable {
         let v = PlayerUIView(player: player)
         v.fillWidth = fillWidth
         v.onReady = onReady
-        // 初始用 fit；真正的样式由 applyGravity 按画面样式决定（surface 首帧前隐藏，看不到这中间态）
+        // 初始用 fit；真正的铺满方式由 applyGravity 按大小规则决定（surface 首帧前隐藏，看不到这中间态）
         v.playerLayer.videoGravity = .resizeAspect
         v.watchSize()
         configurePictureInPicture(v)
@@ -2771,7 +2767,7 @@ final class PlayerUIView: UIView {
     required init?(coder: NSCoder) { fatalError() }
     deinit { bgObs.forEach(NotificationCenter.default.removeObserver) }
 
-    /// 画面样式统一：全屏档一律铺满（小画面强制拉大裁边），小画面档一律完整居中（大画面强制缩小）。
+    /// 画面统一：大画面铺满裁边，小画面完整居中，不强制拉大也不强制缩小。
     /// presentationSize 要等 readyToPlay 才有值，所以 layoutSubviews + KVO 都刷一次。
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -2787,7 +2783,7 @@ final class PlayerUIView: UIView {
         guard let size = playerLayer.player?.currentItem?.presentationSize, size.width > 1, size.height > 1,
               bounds.width > 1, bounds.height > 1 else { return }
         let video = size.width / size.height, screen = bounds.width / bounds.height
-        // 不看横竖方向：选全屏就全铺满，选小画面就全完整居中。
+        // 按画面本身大小分：大的铺满，小的完整居中。
         let sameOrientation = DYVideoFit.sameOrientation(videoAspect: video, screenAspect: screen)
         let crop = 1 - min(video, screen) / max(video, screen)
         let g: AVLayerVideoGravity = DYVideoFit.presentation(fillWidth: fillWidth, videoAspect: video, screenAspect: screen) == .aspectFill ? .resizeAspectFill : .resizeAspect
@@ -2837,65 +2833,6 @@ extension AVPlayer {
 /// 用户自己按的暂停是明确意图，不能被生命周期回调覆盖。
 enum DYResumePolicy {
     static func shouldResumeAfterBackground(userPaused: Bool) -> Bool { !userPaused }
-}
-
-
-/// 诊断：长按加速/松手前后 1 秒的掉帧与播放器状态（DDBOOST）
-@MainActor enum DYBoostProbe {
-    private static var link: CADisplayLink?
-    private static var last: CFTimeInterval = 0
-    private static var start: CFTimeInterval = 0
-    private static var maxGap: CFTimeInterval = 0
-    private static var drops = 0
-    private static var label = ""
-    private static weak var player: AVPlayer?
-    private static var stallAt: [Int] = []
-    private static var lastT: Double = -1
-    private static var frozen = 0
-    private static var frozenEarly = 0
-    private static var maxJump: Double = 0
-    private static let target = Tick()
-
-    static func begin(_ what: String, mode: String, player p: AVPlayer?) {
-        link?.invalidate()
-        label = "\(what) mode=\(mode)"; player = p
-        start = CACurrentMediaTime(); last = 0; maxGap = 0; drops = 0; stallAt = []; lastT = -1; frozen = 0; frozenEarly = 0; maxJump = 0
-        let l = CADisplayLink(target: target, selector: #selector(Tick.tick(_:)))
-        l.preferredFrameRateRange = DDFrameRateCap.probe
-        l.add(to: .main, forMode: .common)
-        link = l
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { finish() }
-    }
-    fileprivate static func frame(_ ts: CFTimeInterval) {
-        if last > 0 {
-            let g = ts - last
-            maxGap = max(maxGap, g)
-            if g > 0.025 { drops += 1 }
-        }
-        last = ts
-        if let p = player, p.timeControlStatus != .playing { stallAt.append(Int((ts - start) * 1000)) }
-        if let p = player {
-            let t = p.currentTime().seconds
-            if lastT >= 0, last > 0 {
-                let dt = t - lastT
-                if dt <= 0.0001 {                         // 画面时间没走 = 视觉上卡住
-                    frozen += 1
-                    if ts - start < 0.3 { frozenEarly += 1 }
-                }
-                maxJump = max(maxJump, dt)
-            }
-            lastT = t
-        }
-    }
-    private static func finish() {
-        guard link != nil else { return }
-        link?.invalidate(); link = nil
-        let stall = stallAt.isEmpty ? "-" : "\(stallAt.first!)..\(stallAt.last!)ms(n=\(stallAt.count))"
-        DYLiveModel.log("DDBOOST \(label) maxGap=\(Int(maxGap * 1000))ms drops=\(drops) notPlaying=\(stall) frozenFrames=\(frozen) early300=\(frozenEarly) maxStep=\(Int(maxJump * 1000))ms rate=\(player?.rate ?? -1)")
-    }
-    private final class Tick: NSObject {
-        @objc func tick(_ l: CADisplayLink) { MainActor.assumeIsolated { DYBoostProbe.frame(l.timestamp) } }
-    }
 }
 
 

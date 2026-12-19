@@ -11,9 +11,9 @@ checks = []
 def chk(name, cond): checks.append((name, bool(cond)))
 for item in ["外观","界面模式","Wi-Fi 清晰度","蜂窝数据清晰度","黑边填充","省电帧率",
              "打开时默认静音","弹幕","弹幕密度","离开应用时自动画中画","双指手势","按关键词屏蔽视频",
-             "智能推荐","应用内私信通知","自动续火花","离线视频","储存空间","问题反馈","关于 dou一下"]:
+             "智能推荐","应用内私信通知","自动续火花","离线视频","储存空间","关于 dou一下"]:
     chk(f"设置项 {item}", item in settings)
-for grp in ["界面","清晰度","播放","手势","推荐","私信","存储","反馈与通知","关于"]:
+for grp in ["界面","清晰度","播放","手势","推荐","私信","存储","通知","关于"]:
     chk(f"分组 {grp}", f'DDGlassSection(title: "{grp}"' in settings)
 chk("界面模式开关语义保留", "layoutSwitchEnabled" in settings and "固定 Netflix" in settings)
 chk("无延迟分区", "deferredReady" not in settings)

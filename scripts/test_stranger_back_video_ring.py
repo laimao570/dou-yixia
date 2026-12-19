@@ -60,7 +60,7 @@ ck("右半圆空白不命中", hit((74, 0), angles, 74, 42, 42) is None)
 # 流畅度：状态在组件内、静态玻璃、松手立即触发、长按等待缩短、滑选节流
 ck("菜单状态不惊动整页", "@State private var expanded" in cluster
    and "fanExpanded" not in classic and "railExpanded" not in feed)
-ck("外圈静态玻璃零采样", ".ddLiquidGlassCircle()" in cluster and "ddLiquidGlassFan" not in cluster)
+ck("外圈静态玻璃零采样", ".ddMenuGlassCircle()" in cluster and "ddLiquidGlassFan" not in cluster)
 ck("松手立即触发无300ms延迟", "Task.sleep" not in cluster and "select(hit, burst: true)" in cluster)
 ck("长按等待0.22", "holdDuration: 0.22" in cluster and "holdDuration: TimeInterval = 0.35" in dock_src)
 ck("滑选回调2pt节流", "lastSentScrubOffset" in dock_src and ">= 2 else { return }" in dock_src)

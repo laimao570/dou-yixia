@@ -28,7 +28,7 @@ ck("滑动中弹幕不出新条", "DDScrollGate.shared.paging" in dm and "spawn(
 
 feed = read("DouyinFeedView.swift")
 ring = feed[feed.index("private struct DYVideoInteractionCluster"):feed.index("enum DYFormat")]
-ck("菜单深色底衬", ring.count("Circle().fill(.black.opacity(0.42))") == 1)
+ck("菜单深色底衬", ".ddMenuGlassCircle(light: !expanded)" in ring and "onMedia: true" in theme)
 ck("菜单白图标", "tint: .white" in ring and ".foregroundStyle(.white)" in ring)
 ck("菜单计数白字加粗", "weight: .semibold).monospacedDigit()" in ring
    and ".foregroundStyle(.white)" in ring)

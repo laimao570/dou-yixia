@@ -55,17 +55,26 @@ struct DYChatTextEditor: UIViewRepresentable {
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
         guard let width = proposal.width, width > 0 else { return nil }
+        // 同文本同宽同字号直接回缓存：键盘动画/父视图重算时反复 sizeThatFits 是输入卡顿源
+        let fontSize = uiView.font?.pointSize ?? 0
+        if let c = context.coordinator.sizeCache, c.text == text, c.width == width, c.fontSize == fontSize {
+            uiView.isScrollEnabled = c.scrollable
+            return c.size
+        }
         let fitted = uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
         // Let the HStack center a single line beside the 44 pt actions. Giving
         // UITextView a taller minimum leaves its glyphs pinned to the top.
         let height = max(ceil(uiView.font?.lineHeight ?? 20), min(112, fitted.height))
         uiView.isScrollEnabled = fitted.height > 112
-        return CGSize(width: width, height: height)
+        let size = CGSize(width: width, height: height)
+        context.coordinator.sizeCache = (text, width, fontSize, size, fitted.height > 112)
+        return size
     }
 
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: DYChatTextEditor
         var updating = false
+        var sizeCache: (text: String, width: CGFloat, fontSize: CGFloat, size: CGSize, scrollable: Bool)?
         init(_ parent: DYChatTextEditor) { self.parent = parent }
         func textViewDidBeginEditing(_ textView: UITextView) { parent.focused = true }
         func textViewDidEndEditing(_ textView: UITextView) {

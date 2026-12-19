@@ -120,7 +120,7 @@ enum DYLiveEnterClient {
 
 enum DDLogWriter {
     static let queue = DispatchQueue(label: "douyixia.log", qos: .utility)
-    /// 带月-日：问题反馈附带日志时能和提交时间对上（以前只有时分秒，跨天分不清）
+    /// 带月-日，跨天也能分清
     nonisolated(unsafe) static let formatter: DateFormatter = { let f = DateFormatter(); f.dateFormat = "MM-dd HH:mm:ss"; return f }()
     nonisolated(unsafe) private static var handle: FileHandle?
     /// 储存空间页「清理缓存」：删掉诊断日志 ddlog.txt，下次写日志时重建
@@ -1695,7 +1695,7 @@ struct DYLiveFeed: View {
             let shown = layout.shown
             let placement = layoutTogglePlacement(stable: layout.stable.decision, in: geo)
             // 整屏仍按竖屏铺满。只有桌面模式把横屏画面放到状态栏下面，并贴住上窗格底边。
-            // 铺满完全听按钮的：开着就铺满，方向不同（横屏放竖屏 / 竖屏放横屏）由 DYVideoFit.vlcScale 自己不铺
+            // 统一规则：大画面铺满、小画面完整居中；还原按钮关掉时强制完整画面
             let fillWidth = model.fillScreen
             let videoFrame = shown.layout == .layoutA
                 ? DYLiveLayoutAVideo.frame(
@@ -1725,8 +1725,9 @@ struct DYLiveFeed: View {
                                   viewport: videoFrame.size,
                                   videoAspect: model.playbackVideoSize.height > 1
                                       ? model.playbackVideoSize.width / model.playbackVideoSize.height : 0,
-                                  fills: fillWidth, isDuo: DYDuoMetrics.isDuoHardware, isClosed: hingeClosedRoot),
-                              // 整屏直播与视频/图文统一可用区居中；分屏布局（layoutA 等）窗格内正中不变
+                                  fills: hostSize.width >= videoFrame.width - 1 && hostSize.height >= videoFrame.height - 1,
+                                  isDuo: DYDuoMetrics.isDuoHardware, isClosed: hingeClosedRoot),
+                              // 整屏直播与视频/图文统一真居中；分屏布局（layoutA 等）窗格内正中不变
                               y: videoFrame.midY + (shown.layout == .existing ? DYVideoFit.mediaCenterOffset(
                                   viewport: videoFrame.size, fitted: hostSize,
                                   topReserve: DYVideoFit.mediaTopReserve(safeTop: DYDuoMetrics.windowSafeTop),
@@ -2711,10 +2712,11 @@ private struct DYLiveRoomPage: View {
                         Color.black
                         // 省电预加载截到的真实画面优先（划的过程中、现连出画前都垫着它），没有才用封面
                         let frame = model.previewFrame(for: room.id)
-                        let fills = model.fillScreen   // 画面样式统一：全屏档封面也铺满，不看横竖方向
                         let aspect = frame.map { $0.size.width / max($0.size.height, 1) } ?? (room.portrait ? 9.0 / 16 : 16.0 / 9)
-                        let box = fills ? geo.size
-                            : DYVideoFit.contentSize(container: geo.size, videoAspect: aspect, fillWidth: false)
+                        // 封面与正式画面同一条规则：大画面铺满，小画面完整居中
+                        let fills = DYVideoFit.presentation(fillWidth: model.fillScreen, videoAspect: aspect,
+                                                            screenAspect: geo.size.width / max(geo.size.height, 1)) == .aspectFill
+                        let box = DYVideoFit.contentSize(container: geo.size, videoAspect: aspect, fillWidth: model.fillScreen)
                         Group {
                             if let frame {
                                 Image(uiImage: frame).resizable().aspectRatio(contentMode: .fill)
@@ -2727,7 +2729,7 @@ private struct DYLiveRoomPage: View {
                         .position(x: geo.size.width / 2 + DYDuoMetrics.closedPortraitVideoOffset(
                                       viewport: geo.size, videoAspect: aspect, fills: fills,
                                       isDuo: DYDuoMetrics.isDuoHardware, isClosed: hingeClosed),
-                                  // 预览封面与正式画面同一可用区居中，出画切换不跳位
+                                  // 预览封面与正式画面同一真居中，出画切换不跳位
                                   y: geo.size.height / 2 + DYVideoFit.mediaCenterOffset(
                                       viewport: geo.size, fitted: box,
                                       topReserve: DYVideoFit.mediaTopReserve(safeTop: DYDuoMetrics.windowSafeTop),
@@ -3166,7 +3168,7 @@ private struct DYLiveRoomPage: View {
         DYLiveLandscapeButton(tint: theme.media.onMedia.color(for: scheme))
     }
 
-    /// 铺满 / 还原（预览和进房都一直显示）：画面和屏幕同方向时裁剪铺满（横对横、竖对竖）；方向不同点了画面不变
+    /// 铺满 / 还原（预览和进房都一直显示）：开着按统一规则（大铺满、小居中），关掉强制完整画面
     private var fillButton: some View {
         Button { withAnimation(.easeInOut(duration: 0.2)) { model.fillScreen.toggle() } } label: {
             Image(systemName: model.fillScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
@@ -3178,7 +3180,7 @@ private struct DYLiveRoomPage: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(model.fillScreen ? "还原画面" : "铺满全屏")
+        .accessibilityLabel(model.fillScreen ? "完整画面" : "大画面铺满")
         .accessibilityIdentifier("live.room.fill")
     }
 

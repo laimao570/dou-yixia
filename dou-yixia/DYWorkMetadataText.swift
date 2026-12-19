@@ -24,8 +24,9 @@ struct DYWorkMetadataText: View {
         }
         .task(id: Key(id: item.id, active: active,
                       city: item.publicationCityCode, country: item.publicationCountry)) {
-            // Lazy-mounted neighbouring pages prepare their metadata before becoming current.
-            guard place == nil else { return }
+            // 邻页只读缓存不发请求：滑动中三页同时查发布地跟起播抢网络/主线程，
+            // 滑成当前页（active 变 true，task id 随之变化）再补查
+            guard active, place == nil else { return }
             let result = await DYPublicationRegionClient.shared.lookup(item.id)
             guard !Task.isCancelled else { return }
             recovered = (item.id, result.city, result.country)

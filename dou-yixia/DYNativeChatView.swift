@@ -89,7 +89,7 @@ final class DYNativeChatModel: ObservableObject {
             let t0 = Date()
             let page = try await DYNativeIM.shared.messagePage(c, before: 0, limit: 30)
             guard conversationID == id else { return }
-            merge(page.messages)
+            let changed = merge(page.messages)
             for m in page.messages {
                 if case .unsupported(let awe) = m.body, Self.loggedTypes.insert("\(m.type)/\(awe)").inserted {
                     DYLiveModel.log("DDIMTYPE type=\(m.type) awe=\(awe) keys=\(m.json.keys.sorted().joined(separator: ","))")
@@ -98,7 +98,8 @@ final class DYNativeChatModel: ObservableObject {
             if oldestIndex == 0 { oldestIndex = page.messages.map(\.index).min() ?? 0; hasMore = page.hasMore }
             error = nil
             DYLiveModel.log("DDNATIVECHAT msgs conv=\(id.suffix(6)) n=\(page.messages.count) total=\(messages.count) ms=\(Int(Date().timeIntervalSince(t0) * 1000))")
-            await loadSenders()
+            // 轮询没新消息就不重扫发送者表（以前每 2/5 秒全表扫一遍）
+            if changed { await loadSenders() }
         } catch {
             guard conversationID == id else { return }
             if messages.isEmpty { self.error = "聊天记录加载失败，请稍后重试" }
@@ -115,7 +116,7 @@ final class DYNativeChatModel: ObservableObject {
         do {
             let page = try await DYNativeIM.shared.messagePage(c, before: oldestIndex, limit: 30)
             guard conversationID == id else { return }
-            merge(page.messages)
+            _ = merge(page.messages)
             let minIdx = page.messages.map(\.index).min() ?? 0
             hasMore = page.hasMore && minIdx > 0 && minIdx < oldestIndex
             if minIdx > 0 { oldestIndex = min(oldestIndex, minIdx) }
@@ -125,17 +126,27 @@ final class DYNativeChatModel: ObservableObject {
         }
     }
 
-    private func merge(_ incoming: [DYIMMessage]) {
-        guard !incoming.isEmpty else { return }
+    @discardableResult
+    private func merge(_ incoming: [DYIMMessage]) -> Bool {
+        guard !incoming.isEmpty else { return false }
+        // 轮询常态是「没有新消息」：先廉价核对，全部已在且无本地占位就直接返回，
+        // 不建字典、不排序、不深比较、不落盘（以前每轮都付全套）
+        let hasLocal = messages.contains { $0.serverID == 0 }
+        if !hasLocal {
+            let known = Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            let fresh = incoming.filter { $0.visible(to: selfUID) && $0.createdMS > clearedBeforeMS }
+            if fresh.allSatisfy({ known[$0.id] == $0 }) { return false }
+        }
         var byID = Dictionary(messages.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         // 本地「发送中」占位：服务端出现同一人、同正文、时间相近（±2 分钟）的消息就替换掉
         for (k, local) in byID where local.serverID == 0 {
+            let localText = local.text
             if !local.clientID.isEmpty, incoming.contains(where: { $0.serverID > 0 && $0.clientID == local.clientID }) {
                 byID[k] = nil
                 continue
             }
             if local.status == DYIMMessage.sendUnconfirmed { continue }
-            if incoming.contains(where: { $0.serverID > 0 && $0.sender == local.sender && $0.text == local.text
+            if incoming.contains(where: { $0.serverID > 0 && $0.sender == local.sender && $0.text == localText
                 && Int64($0.createdMS) - Int64(local.createdMS) > -120_000 && Int64($0.createdMS) - Int64(local.createdMS) < 120_000 }) {
                 byID[k] = nil
             }
@@ -146,7 +157,9 @@ final class DYNativeChatModel: ObservableObject {
             messages = next
             revision += 1
             DYNativeChatStore.save(conversationID, Array(next.suffix(60)))
+            return true
         }
+        return false
     }
 
     /// 发送后先放一条本地消息占位（发送中），回执到了由 merge 替换
@@ -200,7 +213,7 @@ final class DYNativeChatModel: ObservableObject {
 /// 每个会话最近 60 条消息落盘：再次打开立刻有内容
 @MainActor
 enum DYNativeChatStore {
-    private struct Item: Codable { let s: UInt64; let t: Int; let u: UInt64; let c: UInt64; let b: String; let sec: String; let i: UInt64; let cid: String }
+    private struct Item: Codable, Sendable { let s: UInt64; let t: Int; let u: UInt64; let c: UInt64; let b: String; let sec: String; let i: UInt64; let cid: String }
     private static func url(_ id: String) -> URL {
         let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("native-chat", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -216,9 +229,14 @@ enum DYNativeChatStore {
             return m
         }
     }
+    private nonisolated static let saveQueue = DispatchQueue(label: "douyixia.native-chat-store", qos: .utility)
     static func save(_ id: String, _ list: [DYIMMessage]) {
         let items = list.filter { $0.serverID > 0 }.map { Item(s: $0.serverID, t: $0.type, u: $0.sender, c: $0.createdMS, b: $0.content, sec: $0.secSender, i: $0.index, cid: $0.clientID) }
-        if let d = try? JSONEncoder().encode(items) { try? d.write(to: url(id), options: .atomic) }
+        let target = url(id)
+        // 编码+落盘在后台串行队列：以前在主线程同步写，轮询来新消息就卡一帧；串行保序不乱覆盖
+        Self.saveQueue.async {
+            if let d = try? JSONEncoder().encode(items) { try? d.write(to: target, options: .atomic) }
+        }
     }
 }
 
@@ -242,6 +260,9 @@ struct DYNativeChatView: View {
     var locateTick: Int = 0
 
     var body: some View {
+        // 自己头像只查一次传给每行（以前每条自己的气泡重画都遍历账号表）
+        let myAvatarURL = DYAccountStore.shared.accounts.first(where: { $0.id == DYAccountStore.shared.currentID })?.avatar.flatMap(URL.init(string:))
+        let emojiGeneration = emojiStore.generation
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 14) {
@@ -251,14 +272,20 @@ struct DYNativeChatView: View {
                             .onAppear { Task { await model.loadOlder() } }
                     }
                     ForEach(Array(model.messages.enumerated()), id: \.element.rowKey) { i, m in
-                        if showsTime(at: i) {
-                            Text(DYNativeChatView.timeLabel(m.createdMS))
-                                .font(.caption2).foregroundStyle(.white)
-                                .padding(.horizontal, 8).padding(.vertical, 3)
-                                .background(Color.black.opacity(0.18), in: .capsule)
-                                .padding(.top, 6)
-                        }
-                        bubbleRow(m).id(m.rowKey)
+                        let user = model.users[String(m.sender)]
+                        // 独立 Equatable 行：轮询/键盘/输入引起的整页重算，未变的行直接跳过重画
+                        DYChatBubbleRow(message: m,
+                                        mine: m.sender == model.selfUID && model.selfUID > 0,
+                                        showTime: showsTime(at: i),
+                                        highlighted: highlightKey == m.rowKey,
+                                        avatarURL: (user?.avatar ?? row.avatar).flatMap(URL.init(string:)),
+                                        avatarName: user?.name ?? row.name,
+                                        myAvatarURL: myAvatarURL,
+                                        emojiGeneration: emojiGeneration,
+                                        onVideo: onVideo, onPhoto: onPhoto, onPhotoData: onPhotoData,
+                                        onProfile: onProfile, onDelete: onDelete)
+                            .equatable()
+                            .id(m.rowKey)
                     }
                     Color.clear.frame(height: 1).id("bottom")
                 }
@@ -290,7 +317,6 @@ struct DYNativeChatView: View {
                 try? await Task.sleep(for: .milliseconds(120))
                 proxy.scrollTo("bottom", anchor: .bottom)
             }
-            .onChange(of: bottomInset) { _, _ in proxy.scrollTo("bottom", anchor: .bottom) }
             .onChange(of: locateTick) { _, _ in
                 guard let highlightKey else { return }
                 withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo(highlightKey, anchor: .center) }
@@ -311,9 +337,67 @@ struct DYNativeChatView: View {
         return model.messages[i].createdMS > model.messages[i - 1].createdMS + 5 * 60 * 1000
     }
 
+    static func fit(w: Int, h: Int, maxSide: CGFloat) -> CGSize {
+        let ratio = (w > 0 && h > 0) ? CGFloat(w) / CGFloat(h) : 1
+        let r = min(max(ratio, 0.45), 2.2)
+        return r >= 1 ? CGSize(width: maxSide, height: maxSide / r) : CGSize(width: maxSide * r, height: maxSide)
+    }
+
+    static func timeLabel(_ ms: UInt64) -> String {
+        let d = Date(timeIntervalSince1970: Double(ms) / 1000), cal = Calendar.current
+        // DateFormatter 初始化一次约 0.3ms（含区历/语言表建立），聊天页每次时间分隔都现建一个纯属浪费
+        if cal.isDateInToday(d) { return DYTimeLabel.hhmm.string(from: d) }
+        if cal.isDateInYesterday(d) { return DYTimeLabel.yesterday.string(from: d) }
+        if cal.component(.year, from: d) == cal.component(.year, from: Date()) { return DYTimeLabel.sameYear.string(from: d) }
+        return DYTimeLabel.otherYear.string(from: d)
+    }
+}
+
+
+
+/// 单条气泡行（布局与原来逐像素一致）：抽成 Equatable 独立组件，
+/// 轮询合并、键盘升降、输入打字引起的整页 body 重算，未变的行不重画——
+/// 以前每行都要重解析消息 JSON、重拼表情 Text、重查头像，是滚动/输入卡顿主因。
+struct DYChatBubbleRow: View, Equatable {
+    let message: DYIMMessage
+    let mine: Bool
+    let showTime: Bool
+    let highlighted: Bool
+    let avatarURL: URL?
+    let avatarName: String
+    let myAvatarURL: URL?
+    let emojiGeneration: Int
+    var onVideo: (String) -> Void
+    var onPhoto: ([URL], Int) -> Void
+    var onPhotoData: (UIImage) -> Void
+    var onProfile: ((DYIMMessage) -> Void)?
+    var onDelete: ((DYIMMessage) -> Void)?
+
+    static func == (a: DYChatBubbleRow, b: DYChatBubbleRow) -> Bool {
+        a.message == b.message && a.mine == b.mine && a.showTime == b.showTime
+            && a.highlighted == b.highlighted && a.avatarURL == b.avatarURL
+            && a.avatarName == b.avatarName && a.myAvatarURL == b.myAvatarURL
+            && a.emojiGeneration == b.emojiGeneration
+            && (a.onProfile == nil) == (b.onProfile == nil)
+            && (a.onDelete == nil) == (b.onDelete == nil)
+    }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            if showTime {
+                Text(DYNativeChatView.timeLabel(message.createdMS))
+                    .font(.caption2).foregroundStyle(.white)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(Color.black.opacity(0.18), in: .capsule)
+                    .padding(.top, 6)
+            }
+            bubble
+        }
+    }
+
     @ViewBuilder
-    private func bubbleRow(_ m: DYIMMessage) -> some View {
-        let mine = m.sender == model.selfUID && model.selfUID > 0
+    private var bubble: some View {
+        let m = message
         // 一条消息只解析一次内容：以前这里解一次判 isSystem，content() 里再解一次——
         // 滚动时每条消息每次 body 求值都要多付一次 JSONSerialization，一屏 20 条就是 20 次白解析。
         let body = m.body
@@ -321,7 +405,7 @@ struct DYNativeChatView: View {
             if !t.isEmpty {
                 Text(t).font(.caption).foregroundStyle(.white)
                     .padding(.horizontal, 10).padding(.vertical, 4)
-                    .background(highlightKey == m.rowKey ? Color.yellow.opacity(0.55) : Color.black.opacity(0.18),
+                    .background(highlighted ? Color.yellow.opacity(0.55) : Color.black.opacity(0.18),
                                 in: .capsule)
                     .frame(maxWidth: .infinity)
             }
@@ -330,10 +414,10 @@ struct DYNativeChatView: View {
                 if mine {
                     Spacer(minLength: 48)
                     if m.serverID == 0 { DYSendStateBadge(status: m.status) }
-                } else { avatar(for: m) }
+                } else { avatarView }
                 content(m, mine: mine, body: body)
                     .overlay {
-                        if highlightKey == m.rowKey {
+                        if highlighted {
                             RoundedRectangle(cornerRadius: 16)
                                 .stroke(Color.yellow, lineWidth: 2.5)
                                 .padding(-3)
@@ -350,11 +434,10 @@ struct DYNativeChatView: View {
         }
     }
 
-    private func avatar(for m: DYIMMessage) -> some View {
-        let user = model.users[String(m.sender)]
-        let url = (user?.avatar ?? row.avatar).flatMap(URL.init(string:))
-        let name = user?.name ?? row.name
-        let image = CachedAsyncImage(url: url, thumbnailMaxPixel: 144) { $0.resizable().scaledToFill() } placeholder: {
+    private var avatarView: some View {
+        let m = message
+        let name = avatarName
+        let image = CachedAsyncImage(url: avatarURL, thumbnailMaxPixel: 144) { $0.resizable().scaledToFill() } placeholder: {
             Image(systemName: "person.crop.circle.fill").resizable().scaledToFit().foregroundStyle(DDPalette.textSecondary)
         }
         .frame(width: 40, height: 40).clipShape(.rect(cornerRadius: 6))
@@ -371,7 +454,7 @@ struct DYNativeChatView: View {
     }
 
     private var avatarMine: some View {
-        CachedAsyncImage(url: DYAccountStore.shared.accounts.first(where: { $0.id == DYAccountStore.shared.currentID })?.avatar.flatMap(URL.init(string:)), thumbnailMaxPixel: 144) { $0.resizable().scaledToFill() } placeholder: {
+        CachedAsyncImage(url: myAvatarURL, thumbnailMaxPixel: 144) { $0.resizable().scaledToFill() } placeholder: {
             Image(systemName: "person.crop.circle.fill").resizable().scaledToFit().foregroundStyle(DDPalette.textSecondary)
         }
         .frame(width: 40, height: 40).clipShape(.rect(cornerRadius: 6))
@@ -382,7 +465,7 @@ struct DYNativeChatView: View {
     private func content(_ m: DYIMMessage, mine: Bool, body: DYIMMessage.Body) -> some View {
         switch body {
         case .text(let t):
-            emojiStore.rich(t)
+            DYEmojiStore.shared.rich(t)
                 .font(.system(size: 16))
                 .foregroundStyle(Color.black)
                 .textSelection(.enabled)
@@ -398,10 +481,10 @@ struct DYNativeChatView: View {
                 media(url, w: w, h: h, maxSide: 150, corner: 12)
                     .onTapGesture { if let url { onPhoto([url], 0) } }
             } else {
-                DYEncryptedImage(url: url, skey: skey, size: Self.fit(w: w, h: h, maxSide: 150), onOpen: onPhotoData)
+                DYEncryptedImage(url: url, skey: skey, size: DYNativeChatView.fit(w: w, h: h, maxSide: 150), onOpen: onPhotoData)
             }
         case .video(let id, let cover, let title, let author, let w, let h):
-            let size = Self.fit(w: w > 0 ? w : 9, h: h > 0 ? h : 16, maxSide: 154)
+            let size = DYNativeChatView.fit(w: w > 0 ? w : 9, h: h > 0 ? h : 16, maxSide: 154)
             Button { if !id.isEmpty { onVideo(id) } } label: {
                 media(cover, w: w > 0 ? w : 9, h: h > 0 ? h : 16, maxSide: 154, corner: 12)
                     .overlay(alignment: .bottom) {
@@ -437,15 +520,8 @@ struct DYNativeChatView: View {
                             in: DYWeChatBubbleShape(mine: mine))
         }
     }
-
-    static func fit(w: Int, h: Int, maxSide: CGFloat) -> CGSize {
-        let ratio = (w > 0 && h > 0) ? CGFloat(w) / CGFloat(h) : 1
-        let r = min(max(ratio, 0.45), 2.2)
-        return r >= 1 ? CGSize(width: maxSide, height: maxSide / r) : CGSize(width: maxSide * r, height: maxSide)
-    }
-
     private func media(_ url: URL?, w: Int, h: Int, maxSide: CGFloat, corner: CGFloat) -> some View {
-        let size = Self.fit(w: w, h: h, maxSide: maxSide)
+        let size = DYNativeChatView.fit(w: w, h: h, maxSide: maxSide)
         return CachedAsyncImage(url: url, thumbnailMaxPixel: 720) { $0.resizable().scaledToFill() } placeholder: {
             Rectangle().fill(DDPalette.card)
         }
@@ -453,16 +529,7 @@ struct DYNativeChatView: View {
         .clipShape(.rect(cornerRadius: corner))
     }
 
-    static func timeLabel(_ ms: UInt64) -> String {
-        let d = Date(timeIntervalSince1970: Double(ms) / 1000), cal = Calendar.current
-        // DateFormatter 初始化一次约 0.3ms（含区历/语言表建立），聊天页每次时间分隔都现建一个纯属浪费
-        if cal.isDateInToday(d) { return DYTimeLabel.hhmm.string(from: d) }
-        if cal.isDateInYesterday(d) { return DYTimeLabel.yesterday.string(from: d) }
-        if cal.component(.year, from: d) == cal.component(.year, from: Date()) { return DYTimeLabel.sameYear.string(from: d) }
-        return DYTimeLabel.otherYear.string(from: d)
-    }
 }
-
 
 /// 私信加密图片：下载 → AES-256-GCM 解密（文件前 12 字节是 nonce，其余是密文+16 字节 tag；skey 是十六进制 32 字节密钥），
 /// 与官方私信页 imageDecryptor 一致。解密结果按 URL 缓存在内存与磁盘。
@@ -495,11 +562,18 @@ struct DYEncryptedImage: View {
 
     private func load() async {
         guard let url else { failed = true; return }
-        if let hit = DYEncryptedImageCache.get(url) { image = hit; return }
+        // 磁盘读+解码、解密都在后台：以前在主线程同步做，滚到图片气泡就掉帧
+        if let hit = await DYEncryptedImageCache.getAsync(url) { image = hit; return }
         do {
             let (data, resp) = try await URLSession.shared.data(from: url)
             guard (resp as? HTTPURLResponse)?.statusCode == 200 else { failed = true; return }
-            guard let plain = DYEncryptedImageCache.decrypt(data, hexKey: skey), let img = UIImage(data: plain) else {
+            let key = skey
+            let decoded = await Task.detached(priority: .userInitiated) { () -> (Data, UIImage)? in
+                guard let plain = DYEncryptedImageCache.decrypt(data, hexKey: key),
+                      let img = UIImage(data: plain)?.preparingForDisplay() else { return nil }
+                return (plain, img)
+            }.value
+            guard let (plain, img) = decoded else {
                 DYLiveModel.log("DDNATIVECHAT img decrypt fail bytes=\(data.count)")
                 failed = true; return
             }
@@ -529,9 +603,21 @@ enum DYEncryptedImageCache {
         mem.setObject(img, forKey: url as NSURL)
         return img
     }
+    /// 后台读盘+预解码（preparingForDisplay 把解码成本付在后台，滚动时直接贴图）
+    static func getAsync(_ url: URL) async -> UIImage? {
+        if let m = mem.object(forKey: url as NSURL) { return m }
+        let target = file(url)
+        let img = await Task.detached(priority: .userInitiated) { () -> UIImage? in
+            guard let d = try? Data(contentsOf: target) else { return nil }
+            return UIImage(data: d)?.preparingForDisplay()
+        }.value
+        if let img { mem.setObject(img, forKey: url as NSURL) }
+        return img
+    }
     static func put(_ url: URL, _ data: Data, _ img: UIImage) {
         mem.setObject(img, forKey: url as NSURL)
-        try? data.write(to: file(url), options: .atomic)
+        let target = file(url)
+        Task.detached(priority: .utility) { try? data.write(to: target, options: .atomic) }
     }
     static func decrypt(_ data: Data, hexKey: String) -> Data? {
         var key = Data()

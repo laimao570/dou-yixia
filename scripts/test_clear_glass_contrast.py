@@ -15,7 +15,7 @@ def ck(n, c):
 ck("透明底衬0.26", "glassClearFill = dyn(rgb(1, 1, 1, 0.26), rgb(0, 0, 0, 0.26))" in theme)
 ck("透明专属描边色", "glassClearStroke = dyn(rgb(0, 0, 0, 0.40), rgb(1, 1, 1, 0.68))" in theme)
 ck("描边只叠透明侧", "if effective == .clear" in theme
-   and "shape.stroke(DDPalette.glassClearStroke, lineWidth: 1)" in theme)
+   and "onMedia ? Color.white.opacity(0.68) : DDPalette.glassClearStroke" in theme)
 ck("hero透明补底衬", "else if effective == .clear" in theme
    and theme.count("shape.fill(DDPalette.glassClearFill)") == 2)  # 静态 + hero
 ck("混合悬浮仍走透明侧", "role == .floating ? .clear : .regular" in theme)
