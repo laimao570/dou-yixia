@@ -181,7 +181,7 @@ struct DYRelationsScreen: View {
                 // 有总数时显示「已加载 / 总数」，否则显示已加载条数
                 Text(model.total > model.items.count ? "\(kind.title)（\(model.items.count)/\(model.total)）"
                                                      : "\(kind.title)（\(model.items.count)）")
-                    .font(.headline).foregroundStyle(DDPalette.textPrimary).shadow(radius: 3)
+                    .font(.headline).foregroundStyle(DDPalette.textPrimary)
                 Spacer()
             }
             .padding(.leading, 22).padding(.top, 10)

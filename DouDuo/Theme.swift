@@ -31,7 +31,7 @@ enum DDPalette {
     /// 占位/填充块
     static let placeholder = dyn(rgb(0.894, 0.894, 0.918), rgb(0.137, 0.165, 0.302))
     static let textPrimary = dyn(rgb(0.063, 0.071, 0.086), rgb(1, 1, 1))
-    static let textSecondary = dyn(rgb(0.300, 0.300, 0.345), rgb(0.820, 0.831, 0.902))
+    static let textSecondary = dyn(rgb(0.240, 0.240, 0.290), rgb(0.880, 0.890, 0.940))
     static let separator = dyn(rgb(0, 0, 0, 0.12), rgb(1, 1, 1, 0.12))
     /// 强调红（全 App 唯一强调色）
     static let accent = Color(red: 1.0, green: 0.17, blue: 0.33)
@@ -46,15 +46,20 @@ enum DDPalette {
     /// 所有玻璃上的字都走这两色（选中/点赞等功能色除外），不许白字压白玻璃。
     static let glassTint = dyn(rgb(1, 1, 1, 0.06), rgb(0.106, 0.133, 0.278, 0.10))
     /// 玻璃底衬：外圈圆钮同款清透底（透得见背景、压深色画面不透灰）
-    static let glassBacking = dyn(rgb(1, 1, 1, 0.16), rgb(0.071, 0.090, 0.188, 0.20))
+    static let glassBacking = dyn(rgb(1, 1, 1, 0.68), rgb(0.071, 0.090, 0.188, 0.68))
+    /// 大面板底衬（评论/分享/选项）：文字密集，底衬更实不透灰，玻璃只做边缘
+    static let glassPanelBacking = dyn(rgb(1, 1, 1, 0.88), rgb(0.071, 0.090, 0.188, 0.88))
     /// 选中内胶囊（底栏选中块：浅灰 / 深色提亮）
     static let glassSelected = dyn(rgb(0, 0, 0, 0.08), rgb(1, 1, 1, 0.18))
     /// 玻璃细描边（截图外圈那种浅灰细边 / 深色白细边）
-    static let glassStroke = dyn(rgb(0, 0, 0, 0.14), rgb(1, 1, 1, 0.38))
+    static let glassStroke = dyn(rgb(0, 0, 0, 0.22), rgb(1, 1, 1, 0.50))
     /// 玻璃顶部高光
     static let glassHighlight = dyn(rgb(1, 1, 1, 0.92), rgb(1, 1, 1, 0.58))
-    /// 通透玻璃前景光晕：压深/浅背景字图标都看得清
-    static let glassHalo = dyn(rgb(1, 1, 1, 0.65), rgb(0, 0, 0, 0.65))
+    /// 第二十四轮折射边缘：明暗自适应。浅色靠白边+淡黑内影，深色靠更亮白边+深蓝内影；
+    /// 只画在形状周界，中心不叠色，文字保持锐利。
+    static let glassEdgeLight = dyn(rgb(1, 1, 1, 0.96), rgb(1, 1, 1, 0.78))
+    static let glassEdgeShade = dyn(rgb(0, 0, 0, 0.20), rgb(0.008, 0.016, 0.055, 0.46))
+    static let glassRefraction = dyn(rgb(1, 1, 1, 0.52), rgb(0.62, 0.76, 1, 0.42))
     /// 压在视频/封面/红底上的字与图标
     static let onMedia = Color.white
     static let onAccent = Color.white
@@ -91,11 +96,66 @@ enum DDLiquidGlass {
     }
 }
 
+/// 公开 API 近似 Liquid Glass 折射（第二十四轮追加，学 B 站折射原理后落地）：
+/// 真折射是背景采样后按形状 SDF 方向在边缘位移、中心近乎不变。公开 API 不给
+/// 自定义采样位移，这里分工近似：`Glass.clear` 负责真实背景采样/边缘弯折；
+/// 本层只补独立的边缘光学——顶部高光环、底部内阴影、周界折射亮带。
+/// 边缘层只占周界、中心零叠加，内容层零 shadow/blur，所以字不糊；
+/// 不用 blur 免离屏渲染。静态玻璃（盖视频零采样）也共用本层，
+/// 只有描边绘制成本，不新增背景采样，不拖滚动。
+struct DDGlassRefractionEdge<S: Shape>: View {
+    let shape: S
+    var body: some View {
+        ZStack {
+            // 折射亮带：沿周界明暗交替的两层描边，模拟背景在边缘被弯折后的
+            // 亮度跳变；不用 blur（避免离屏渲染拖滚动），靠低透明叠层柔化，
+            // 且只占周界 6pt，中心完全不受影响。
+            shape.stroke(AngularGradient(colors: [DDPalette.glassRefraction,
+                                                 DDPalette.glassEdgeShade,
+                                                 DDPalette.glassRefraction,
+                                                 DDPalette.glassEdgeShade,
+                                                 DDPalette.glassRefraction],
+                                         center: .center),
+                         lineWidth: 6)
+                .opacity(0.20)
+            shape.stroke(AngularGradient(colors: [DDPalette.glassEdgeLight,
+                                                 DDPalette.glassEdgeShade,
+                                                 DDPalette.glassEdgeLight,
+                                                 DDPalette.glassEdgeShade,
+                                                 DDPalette.glassEdgeLight],
+                                         center: .center),
+                         lineWidth: 2.6)
+                .opacity(0.34)
+            // 顶部内高光：描边下移后裁进形状内，只在上缘留亮线（两层柔化）。
+            shape.stroke(DDPalette.glassEdgeLight, lineWidth: 3.2)
+                .opacity(0.30).offset(y: 2.0)
+                .mask { shape.fill(Color.white) }
+            shape.stroke(DDPalette.glassEdgeLight, lineWidth: 1.4)
+                .opacity(0.72).offset(y: 1.2)
+                .mask { shape.fill(Color.white) }
+            // 底部内阴影：描边上移后裁进形状内，只在下缘压暗线，
+            // 与顶部高光成对，做出玻璃厚度感。
+            shape.stroke(DDPalette.glassEdgeShade, lineWidth: 3.6)
+                .opacity(0.34).offset(y: -2.2)
+                .mask { shape.fill(Color.white) }
+            shape.stroke(DDPalette.glassEdgeShade, lineWidth: 1.5)
+                .opacity(0.62).offset(y: -1.3)
+                .mask { shape.fill(Color.white) }
+            // 最外细描边：上亮下暗渐变，定住轮廓。
+            shape.stroke(LinearGradient(colors: [DDPalette.glassHighlight, DDPalette.glassStroke],
+                                        startPoint: .top, endPoint: .bottom),
+                         lineWidth: 1.0)
+        }
+        .allowsHitTesting(false)
+    }
+}
+
 extension View {
     /// 统一液态玻璃：interactive 给可点控件（按压形变），纯容器传 false。
     /// tint 传 nil 表示不带色（跟随系统玻璃本色）；降级时静态 elevated 底兜底不透明。
     func ddLiquidGlass<S: Shape>(in shape: S, interactive: Bool = true,
                                  tint: Color? = DDPalette.glassTint,
+                                 backing: Color = DDPalette.glassBacking,
                                  floatingShadow: Bool = false) -> some View {
         let on = DDLiquidGlass.enabled
         let glass: Glass = {
@@ -108,16 +168,15 @@ extension View {
             // 第二十二轮：常垫清透底衬，玻璃只做边缘折射/高光，
             // 内容不再透出底下视频的灰（评论面板灰蒙看不清字的根因）。
             // 静态填充零采样，保流畅；降级时同一底衬不闪。
-            .background { shape.fill(DDPalette.glassBacking) }
-            .glassEffect(glass, in: shape)
-            .overlay {
-                shape.stroke(LinearGradient(colors: [DDPalette.glassHighlight, DDPalette.glassStroke],
-                                            startPoint: .top, endPoint: .bottom),
-                             lineWidth: 0.8)
+            // 第二十四轮：阴影只投在底衬形状上，绝不加在整块内容上——
+            // 旧光晕 shadow(radius:1.5) 糊住每个字边缘（洋洋截图字体高糊）。
+            .background {
+                shape.fill(backing)
+                    .shadow(color: .black.opacity(floatingShadow ? 0.16 : 0),
+                            radius: floatingShadow ? 14 : 0, y: floatingShadow ? 5 : 0)
             }
-            .shadow(color: DDPalette.glassHalo, radius: 1.5)
-            .shadow(color: .black.opacity(floatingShadow ? 0.10 : 0),
-                    radius: floatingShadow ? 14 : 0, y: floatingShadow ? 5 : 0)
+            .glassEffect(glass, in: shape)
+            .overlay { DDGlassRefractionEdge(shape: shape) }
     }
 
     /// 圆钮玻璃（模式按钮/搜索圆钮/顶栏返回钮）。
@@ -142,16 +201,13 @@ extension View {
         let on = expanded && DDLiquidGlass.enabled
         return self
             // 扇形同口径：清透底衬常在，展开/收起都不透灰、图标数字看得清
-            .background { Circle().fill(DDPalette.glassBacking) }
+            .background {
+                Circle().fill(DDPalette.glassBacking)
+                    .shadow(color: .black.opacity(0.16), radius: 12, y: 4)
+            }
             .glassEffect(on ? .clear.tint(DDPalette.glassTint).interactive() : .identity,
                          in: .circle)
-            .overlay {
-                Circle().stroke(LinearGradient(colors: [DDPalette.glassHighlight, DDPalette.glassStroke],
-                                               startPoint: .top, endPoint: .bottom),
-                                lineWidth: 0.8)
-            }
-            .shadow(color: DDPalette.glassHalo, radius: 1.5)
-            .shadow(color: .black.opacity(0.10), radius: 12, y: 4)
+            .overlay { DDGlassRefractionEdge(shape: Circle()) }
     }
 }
 
@@ -245,7 +301,7 @@ extension ShapeStyle where Self == Color {
 enum DDCapsule {
     static let fillOpacity: Double = 0.80
     static let strokeOpacity: Double = 0.14
-    static let strokeWidth: CGFloat = 0.8
+    static let strokeWidth: CGFloat = 1.0
     /// 胶囊本体宽（右侧操作列）；列宽含两侧留白，图标中线对齐
     static let width: CGFloat = 44
     static let columnWidth: CGFloat = 54
@@ -287,13 +343,10 @@ extension View {
                     if let tintOverlay {
                         shape.fill(tintOverlay.opacity(0.22))
                     }
-                    shape.stroke(LinearGradient(colors: [DDPalette.glassHighlight, DDPalette.glassStroke],
-                                                startPoint: .top, endPoint: .bottom),
-                                 lineWidth: DDCapsule.strokeWidth)
+                    DDGlassRefractionEdge(shape: shape)
                 }
+                .shadow(color: .black.opacity(0.16), radius: 12, y: 4)
             }
-            .shadow(color: DDPalette.glassHalo, radius: 1.5)
-            .shadow(color: .black.opacity(0.10), radius: 12, y: 4)
     }
 
     /// 圆底：清透白玻璃；传入 tint 表示选中态（点赞红 / 收藏黄），叠一层 22% 的 tint。

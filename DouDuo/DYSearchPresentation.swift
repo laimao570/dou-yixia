@@ -295,19 +295,23 @@ enum DYSearchGate {
         }
         let t = Task { @MainActor () throws -> Data in
             var last = Data()
-            for (attempt, backoff) in [0.0].enumerated() {
+            // verify_check 按注释等 3/6 秒重试（旧代码只剩 [0.0] 一次，注释与实现对不上）；
+            // 连接层失败（status<0：XHR error/超时）同样退避重试，不一次失败就报「搜索连接失败」
+            for (attempt, backoff) in [0.0, 3.0, 6.0].enumerated() {
                 let slot = max(Date(), nextSlot).addingTimeInterval(backoff)
                 nextSlot = slot.addingTimeInterval(spacing)
                 let wait = slot.timeIntervalSinceNow
                 if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
                 last = try await op()
-                if !isThrottled(last) {
-                    if attempt > 0 { DYLiveModel.log("DDSEARCH throttle-recovered attempt=\(attempt)") }
+                let status = (try? JSONSerialization.jsonObject(with: last) as? [String: Any])?["status"] as? Int
+                if !isThrottled(last), (status ?? 200) >= 0 {
+                    if attempt > 0 { DYLiveModel.log("DDSEARCH recovered attempt=\(attempt) key=\(key.prefix(24))") }
                     return last
                 }
-                DYLiveModel.log("DDSEARCH throttled attempt=\(attempt) key=\(key.prefix(24))")
+                DYLiveModel.log("DDSEARCH retry attempt=\(attempt) status=\(status ?? -99) throttled=\(isThrottled(last) ? 1 : 0) key=\(key.prefix(24))")
             }
-            throw DYError.bad("抖音要求验证后才给这页结果，稍后再试")
+            if isThrottled(last) { throw DYError.bad("抖音要求验证后才给这页结果，稍后再试") }
+            return last
         }
         inflight[key] = t
         defer { inflight[key] = nil }
@@ -318,6 +322,7 @@ enum DYSearchGate {
 extension DouyinBridge {
     /// 搜索类接口抖音额外校验浏览器页面环境，这几段脚本只在隐藏网页里跑（DYNativeJS.isPageOnly）
     private static let searchUserMap = #"""
+    if (typeof sdkReady === 'function') await sdkReady(6000);
     const uumap = u => u ? ({ name: u.nickname || '', avatar: first(u.avatar_thumb) || first(u.avatar_medium) || first(u.avatar_larger),
       secUid: u.sec_uid || '', uid: u.uid ? String(u.uid) : '', uniqueId: u.unique_id || u.short_id || '',
       followers: u.follower_count || 0, followersText: u.follower_count_str || '', signature: u.signature || '',
@@ -369,18 +374,28 @@ extension DouyinBridge {
 
     private static func searchError(status: Int, code: Int?, msg: String?) -> Error? {
         if code == 8 || code == 2483 || (msg ?? "").contains("未登录") { return DYError.bad(DYSearchGate.loginRequiredMessage) }
-        if status < 0 { return DYError.bad("搜索连接失败，请稍后重试") }
+        if status < 0 { return DYError.bad(status == -2 || status == -3 ? "搜索请求超时，请稍后重试" : "搜索连接失败，请稍后重试") }
         if status != 200 { return DYError.blocked("HTTP \(status)") }
         if let code, code != 0 { return DYError.bad(msg.flatMap { $0.isEmpty ? nil : $0 } ?? "搜索暂不可用（\(code)）") }
         return nil
     }
 
-    func searchGeneral(_ kw: String, offset: String) async throws -> (items: [DYAweme], users: [DYSearchUser], guide: [String], cursor: String, hasMore: Bool) {
+    func searchGeneral(_ kw: String, offset: String, allowFallback: Bool = true) async throws -> (items: [DYAweme], users: [DYSearchUser], guide: [String], cursor: String, hasMore: Bool) {
         let t0 = Date()
         let d = try await DYSearchGate.fetch(key: "general|\(kw)|\(offset)") { [self] in try await self.call(Self.searchGeneralJS, args: ["kw": kw, "cursor": offset]) }
         let p = try JSONDecoder().decode(DYSearchGeneralPage.self, from: d)
         DYLiveModel.log("DDSEARCH tab=general off=\(offset.split(separator: "|").first ?? "") http=\(p.status) code=\(p.code.map(String.init) ?? "-") n=\(p.items.count) users=\(p.users.count) guide=\(p.guide.count) ms=\(Int(Date().timeIntervalSince(t0) * 1000)) \(p.diag?.text ?? "")")
-        if let e = Self.searchError(status: p.status, code: p.code, msg: p.msg) { throw e }
+        if let e = Self.searchError(status: p.status, code: p.code, msg: p.msg) {
+            // 综合接口连接层失败时用官方视频搜索接口兜底出结果（用户卡/细分词这次没有，不编造）；
+            // 未登录/验证类错误不兜底，照实报
+            let loginOrVerify = p.code == 8 || p.code == 2483 || (p.msg ?? "").contains("未登录")
+            if allowFallback, !loginOrVerify, p.status < 0 || p.status != 200,
+               let v = try? await search(kw, offset: offset) {
+                DYLiveModel.log("DDSEARCH general-fallback-video n=\(v.items.count)")
+                return (v.items, [], [], v.cursor, v.hasMore)
+            }
+            throw e
+        }
         return (p.items, p.users, p.guide, p.cursor, p.hasMore)
     }
 
@@ -388,7 +403,16 @@ extension DouyinBridge {
         let d = try await DYSearchGate.fetch(key: "user|\(kw)|\(offset)") { [self] in try await self.call(Self.searchUserJS, args: ["kw": kw, "cursor": offset]) }
         let p = try JSONDecoder().decode(DYSearchUserPage.self, from: d)
         DYLiveModel.log("DDSEARCH tab=user off=\(offset.split(separator: "|").first ?? "") http=\(p.status) code=\(p.code.map(String.init) ?? "-") n=\(p.items.count) \(p.diag?.text ?? "")")
-        if let e = Self.searchError(status: p.status, code: p.code, msg: p.msg) { throw e }
+        if let e = Self.searchError(status: p.status, code: p.code, msg: p.msg) {
+            // 用户接口连接层失败时用综合搜索官方返回的用户卡兜底（第一页，hasMore=false 不假装能翻页）
+            let loginOrVerify = p.code == 8 || p.code == 2483 || (p.msg ?? "").contains("未登录")
+            if !loginOrVerify, offset == "0", p.status < 0 || p.status != 200,
+               let g = try? await searchGeneral(kw, offset: "0", allowFallback: false), !g.users.isEmpty {
+                DYLiveModel.log("DDSEARCH user-fallback-general n=\(g.users.count)")
+                return (g.users, "0", false)
+            }
+            throw e
+        }
         return (p.items, p.cursor, p.hasMore)
     }
 

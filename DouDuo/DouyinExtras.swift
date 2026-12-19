@@ -267,9 +267,20 @@ extension DouyinBridge {
 
     /// 视频分类搜索：在隐藏网页里跑（DYNativeJS.isPageOnly），按 cursor 翻页
     func search(_ kw: String, offset: String) async throws -> (items: [DYAweme], cursor: String, hasMore: Bool) {
-        let r = try await list(Self.searchJS, ["kw": kw, "cursor": offset])
-        DYLiveModel.log("DDSEARCH tab=video off=\(offset.split(separator: "|").first ?? "") sid=\(offset.contains("|") ? 1 : 0) n=\(r.items.count) more=\(r.hasMore)")
-        return r
+        do {
+            let r = try await list(Self.searchJS, ["kw": kw, "cursor": offset])
+            DYLiveModel.log("DDSEARCH tab=video off=\(offset.split(separator: "|").first ?? "") sid=\(offset.contains("|") ? 1 : 0) n=\(r.items.count) more=\(r.hasMore)")
+            return r
+        } catch {
+            // 视频接口连接层失败时用官方综合搜索兜底（allowFallback=false 防两边互相兜底打转）；
+            // 未登录提示不兜底，照实报
+            if error.localizedDescription.contains("未登录") { throw error }
+            if let g = try? await searchGeneral(kw, offset: offset, allowFallback: false), !g.items.isEmpty {
+                DYLiveModel.log("DDSEARCH video-fallback-general n=\(g.items.count)")
+                return (g.items, g.cursor, g.hasMore)
+            }
+            throw error
+        }
     }
 
     /// 抖音热搜
@@ -862,6 +873,7 @@ extension DouyinBridge {
     """#
 
     static let searchJS = listTail + #"""
+    if (typeof sdkReady === 'function') await sdkReady(6000);
     // 游标「offset|search_id」：第二页起带第一页的 search_id（同网页版翻页），否则抖音回 verify_check
     const [off, sid] = String(cursor || '0').split('|');
     const r = await req('GET', '/aweme/v1/web/search/item/?' + q(Object.assign({ search_channel: 'aweme_video_web', keyword: kw, search_source: 'normal_search',

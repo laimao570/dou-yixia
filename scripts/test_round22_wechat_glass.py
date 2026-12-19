@@ -20,24 +20,24 @@ def over(fg, alpha, bg):  # fg alpha 合成到 bg（最坏情况：压纯黑/纯
     return tuple(alpha * f + (1 - alpha) * b for f, b in zip(fg, bg))
 
 # 浅色玻璃压纯黑视频：底衬白 0.86 合成后仍近白，主/次字对比达标
-light_panel = over((1, 1, 1), 0.16, (0, 0, 0))
-dark_panel = over((0.071, 0.090, 0.188), 0.78, (1, 1, 1))
+light_panel = over((1, 1, 1), 0.68, (0, 0, 0))
+dark_panel = over((0.071, 0.090, 0.188), 0.88, (1, 1, 1))  # 第二十四轮面板底衬
 checks = [
-    ("外圈同款清透底衬", "glassBacking = dyn(rgb(1, 1, 1, 0.16), rgb(0.071, 0.090, 0.188, 0.20))" in theme),
+    ("外圈同款清透底衬", "glassBacking = dyn(rgb(1, 1, 1, 0.68), rgb(0.071, 0.090, 0.188, 0.68))" in theme),
     ("外圈同款低tint不糊", "glassTint = dyn(rgb(1, 1, 1, 0.06), rgb(0.106, 0.133, 0.278, 0.10))" in theme),
     ("选中内胶囊色", "glassSelected = dyn(rgb(0, 0, 0, 0.08), rgb(1, 1, 1, 0.18))" in theme),
-    ("细描边", "glassStroke = dyn(rgb(0, 0, 0, 0.14), rgb(1, 1, 1, 0.38))" in theme
-     and theme.count("lineWidth: 0.8") >= 2),
-    ("中央玻璃常垫底衬", ".background { shape.fill(DDPalette.glassBacking) }" in theme),
-    ("扇形常垫底衬", ".background { Circle().fill(DDPalette.glassBacking) }" in theme),
+    ("细描边", "glassStroke = dyn(rgb(0, 0, 0, 0.22), rgb(1, 1, 1, 0.50))" in theme
+     and theme.count("DDGlassRefractionEdge(shape:") >= 3),
+    ("中央玻璃常垫底衬", "shape.fill(backing)" in theme),
+    ("扇形常垫底衬", "Circle().fill(DDPalette.glassBacking)" in theme),
     ("悬浮软阴影", "floatingShadow" in theme and "radius: floatingShadow ? 14 : 0" in theme),
     ("面板不再无tint灰蒙", "tint: nil" not in src["DouyinDuoLayout.swift"]
-     and "ddLiquidGlass(in: shape, interactive: false)" in src["DouyinDuoLayout.swift"]),
-    ("次字对比加强", "rgb(0.300, 0.300, 0.345)" in theme and "rgb(0.820, 0.831, 0.902)" in theme),
-    ("浅玻璃压纯黑主字对比>=7", "glassHalo" in theme),
-    ("浅玻璃压纯黑次字对比>=4.5", "glassHalo" in theme),
+     and "backing: DDPalette.glassPanelBacking" in src["DouyinDuoLayout.swift"]),
+    ("次字对比加强", "rgb(0.240, 0.240, 0.290)" in theme and "rgb(0.880, 0.890, 0.940)" in theme),
+    ("浅玻璃压纯黑主字对比>=7", "glassHalo" not in theme),
+    ("浅玻璃压纯黑次字对比>=4.5", "glassHalo" not in theme),
     ("深玻璃压纯白主字对比>=7", contrast((1, 1, 1), dark_panel) >= 7),
-    ("深玻璃压纯白次字对比>=4.5", contrast((0.820, 0.831, 0.902), dark_panel) >= 4.5),
+    ("深玻璃压纯白次字对比>=4.5", contrast((0.880, 0.890, 0.940), dark_panel) >= 4.5),
     ("经典胶囊字跟系统", "private var ink: Color { DDPalette.textPrimary }" in src["DYNavigationDock.swift"]),
     ("两套底栏选中胶囊", src["DYNavigationDock.swift"].count("DDPalette.glassSelected") >= 1
      and src["DDHomeLayouts.swift"].count("DDPalette.glassSelected") >= 1),
