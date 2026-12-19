@@ -537,6 +537,20 @@ struct DDAboutScreen: View {
                 }
                 .frame(maxWidth: .infinity).padding(.vertical, 12)
             }
+            DDGlassSection(title: "核心亮点") {
+                DDSettingRow(icon: "rectangle.grid.2x2.fill", tint: DDSettingTint.blue, title: "三种布局",
+                             subtitle: "Netflix / Bilibili / YouTube") { EmptyView() }
+                DDSettingRow(icon: "circle.lefthalf.filled", tint: DDSettingTint.blue, title: "透明玻璃",
+                             subtitle: "全局液态玻璃，通透、字清") { EmptyView() }
+                DDSettingRow(icon: "bolt.fill", tint: DDSettingTint.blue, title: "流畅优先",
+                             subtitle: "高刷、预加载，滑动跟手") { EmptyView() }
+                DDSettingRow(icon: "checkmark.seal.fill", tint: DDSettingTint.blue, title: "真实数据",
+                             subtitle: "官方接口，不造假") { EmptyView() }
+                DDSettingRow(icon: "message.fill", tint: DDSettingTint.blue, title: "消息群聊",
+                             subtitle: "私信、群聊、免打扰齐全") { EmptyView() }
+                DDSettingRow(icon: "play.rectangle.fill", tint: DDSettingTint.blue, title: "评论直播",
+                             subtitle: "评论、弹幕、直播、搜索") { EmptyView() }
+            }
             DDGlassSection(title: "维护者") {
                 DDSettingRow(icon: "person.crop.circle.fill", tint: DDSettingTint.blue, title: "laimao570",
                              subtitle: "项目维护与产品方向") { EmptyView() }
