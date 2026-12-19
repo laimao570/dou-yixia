@@ -13,7 +13,7 @@
       "type": "1",
       "version": "1.2.4",
       "versionDate": "2026-12-19T00:00:00+00:00",
-      "versionDescription": "dou一下 1.2.4（第二十七轮，含1.2.3全部）\n修复：扇形展开回收联动修复、Netflix 选中联动；退出视频立刻停声，非视频页面无声音。\n优化：bundle ID 改为 com.douyixia.app（新身份需重签重登录）；透明玻璃去掉白色外罩；去掉「设为特别关注」菜单项；消息界面整体缩小。\n未签名 IPA，需要自行签名安装。非抖音官方，仅供个人学习交流。",
+      "versionDescription": "dou一下 1.2.4（第二十七轮）\n修复：扇形展开回收联动修复、Netflix 选中联动；退出视频立刻停声，非视频页面无声音。\n优化：bundle ID 改为 com.douyixia.app（新身份需重签重登录）；透明玻璃去掉白色外罩；去掉「设为特别关注」菜单项；消息界面整体缩小。\n未签名 IPA，需要自行签名安装。非抖音官方，仅供个人学习交流。",
       "subtitle": "多种方式刷抖音 · Netflix / Bilibili / YouTube 三布局",
       "localizedDescription": "dou一下：多种方式刷抖音。Netflix、Bilibili、YouTube 三种首页布局，液态玻璃界面，真实官方数据。安装包为未签名 IPA，需要用自己的证书签名后安装。非抖音官方，仅供个人学习交流。",
       "lock": "0",
