@@ -49,7 +49,7 @@ struct DYSettingsScreen: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-              LazyVStack(spacing: 22) {
+              LazyVStack(spacing: 14) {
                 DDGlassSection(title: "界面") {
                     DDSettingRow(icon: "circle.lefthalf.filled", tint: DDSettingTint.gray, title: "外观") {
                         Picker("外观", selection: $appearance) {
@@ -186,9 +186,9 @@ struct DYSettingsScreen: View {
 
                 deferredSections // 第十八轮：全部分区立即出现（LazyVStack 本就懒建），不再延迟 650ms 让人以为设置丢了
               }
-              .padding(.horizontal, 16)
-              .padding(.top, 8)
-              .padding(.bottom, 28)
+              .padding(.horizontal, 12)
+              .padding(.top, 6)
+              .padding(.bottom, 20)
             }
             .ddSettingsGlassBackdrop(scheme: scheme)
             // 苹果设置同款：菜单当前值灰色，开关绿色
@@ -374,19 +374,19 @@ struct DDGlassSection<Content: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
             if let title {
                 Text(title).font(.footnote).foregroundStyle(DDPalette.textSecondary)
-                    .padding(.leading, 18)
+                    .padding(.leading, 16)
             }
             VStack(spacing: 0) { content() }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 6)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 4)
                 .ddLiquidGlassCard(cornerRadius: 26)
                 // 第十二轮：不再叠 shadow——玻璃卡本身已有边缘高光，阴影在弹出/滚动时逐帧离屏合成
             if let footer {
                 Text(footer).font(.footnote).foregroundStyle(DDPalette.textSecondary)
-                    .padding(.horizontal, 18)
+                    .padding(.horizontal, 16)
             }
         }
     }
@@ -433,13 +433,13 @@ struct DDSettingRow<Trailing: View>: View {
     @ViewBuilder var trailing: () -> Trailing
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             Image(systemName: icon)
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(DDPalette.onMedia)
-                .frame(width: 29, height: 29)
+                .frame(width: 27, height: 27)
                 .background(tint.gradient, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.body).foregroundStyle(DDPalette.textPrimary).layoutPriority(1)
                 if let subtitle { Text(subtitle).font(.footnote).foregroundStyle(DDPalette.textSecondary) }
             }
@@ -450,7 +450,7 @@ struct DDSettingRow<Trailing: View>: View {
                     .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
             }
         }
-        .padding(.vertical, 7)
+        .padding(.vertical, 5)
         .contentShape(Rectangle())
     }
 }
@@ -523,19 +523,19 @@ struct DDAboutScreen: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         ScrollView {
-          LazyVStack(spacing: 22) {
+          LazyVStack(spacing: 14) {
             DDGlassSection(title: nil) {
                 VStack(spacing: 10) {
                     Image(systemName: "music.note")
                         .font(.system(size: 42, weight: .bold)).foregroundStyle(DDPalette.onMedia)
-                        .frame(width: 84, height: 84)
+                        .frame(width: 72, height: 72)
                         .background(Color(red: 0.10, green: 0.43, blue: 0.88),
                                     in: .rect(cornerRadius: 19, style: .continuous))
                     Text("dou一下").font(.title2.weight(.bold))
                     Text("刷抖音，滑得顺一点").font(.subheadline).foregroundStyle(DDPalette.textSecondary)
                     Text("版本 \(DDUpdateChecker.currentVersion)").font(.footnote.monospacedDigit()).foregroundStyle(.tertiary)
                 }
-                .frame(maxWidth: .infinity).padding(.vertical, 12)
+                .frame(maxWidth: .infinity).padding(.vertical, 8)
             }
             DDGlassSection(title: "核心亮点") {
                 DDSettingRow(icon: "rectangle.grid.2x2.fill", tint: DDSettingTint.blue, title: "三种布局",
@@ -586,9 +586,9 @@ struct DDAboutScreen: View {
                 .accessibilityIdentifier("about.github.repo")
             }
           }
-          .padding(.horizontal, 16)
-          .padding(.top, 8)
-          .padding(.bottom, 28)
+          .padding(.horizontal, 12)
+          .padding(.top, 6)
+          .padding(.bottom, 20)
         }
         .ddSettingsGlassBackdrop(scheme: scheme)
         .navigationTitle("关于 dou一下")
