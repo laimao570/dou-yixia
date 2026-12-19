@@ -981,7 +981,7 @@ struct DYMessagesScreen: View {
                     .background {
                         GeometryReader { _ in
                             if sidebarVisible {
-                                Rectangle().fill(DDPalette.glassBacking).overlay(theme.messages.sidebarTint)
+                                theme.messages.sidebarTint
                                     .frame(width: sidebarWidth)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .ignoresSafeArea(.all, edges: [.top, .bottom])

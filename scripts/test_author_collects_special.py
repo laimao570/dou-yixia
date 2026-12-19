@@ -22,11 +22,11 @@ assert 'collects/list' in extras and 'myFolderIDs' in extras
 assert '收藏列表不可见' in extras
 assert 'isSelf ? try await bridge.myList(.collect' in extras
 
-# 右上角菜单：去掉网页版，只剩特别关注 + 拉黑
+# 右上角菜单：去掉网页版与特别关注，只剩拉黑（第二十六轮）
 author = extras[extras.index('struct DYAuthorScreen'):]
 assert 'Button("网页版"' not in author
-assert '设为特别关注' in author and '取消特别关注' in author
-assert 'douyin.author.special' in author and 'douyin.author.block' in author
+assert '设为特别关注' not in author and '取消特别关注' not in author
+assert 'douyin.author.special' not in author and 'douyin.author.block' in author
 assert 'confirmBlock = true' in author  # 拉黑二次确认保留
 
 # 特别关注状态读取 + 写入回执校验

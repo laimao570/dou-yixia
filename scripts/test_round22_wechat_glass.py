@@ -23,12 +23,12 @@ def over(fg, alpha, bg):  # fg alpha 合成到 bg（最坏情况：压纯黑/纯
 light_panel = over((1, 1, 1), 0.55, (0, 0, 0))
 dark_panel = over((0.071, 0.090, 0.188), 0.88, (1, 1, 1))  # 第二十四轮面板底衬
 checks = [
-    ("外圈同款清透底衬", "glassBacking = dyn(rgb(1, 1, 1, 0.55), rgb(0.100, 0.130, 0.260, 0.55))" in theme),
-    ("外圈同款低tint不糊", "glassTint = dyn(rgb(1, 1, 1, 0.06), rgb(0.106, 0.133, 0.278, 0.10))" in theme),
+    ("第二十六轮无白色底衬", "glassBacking" not in theme),
+    ("第二十六轮无tint白雾", "glassTint" not in theme and "Glass.clear.interactive" in theme),
     ("选中内胶囊色", "glassSelected = dyn(rgb(0, 0, 0, 0.08), rgb(1, 1, 1, 0.18))" in theme),
     ("细描边", "glassStroke = dyn(rgb(0, 0, 0, 0.22), rgb(1, 1, 1, 0.50))" in theme
      and theme.count("DDGlassRefractionEdge(shape:") == 1),
-    ("中央玻璃常垫底衬", "shape.fill(DDPalette.glassBacking)" in theme),
+    ("中央玻璃纯透明", "shape.fill(DDPalette.glassBacking)" not in theme),
     ("扇形常垫底衬", "DDLiquidGlassModifier" in theme),
     ("悬浮软阴影", "radius: 14, y: 5" in theme),
     ("面板不再无tint灰蒙", "tint: nil" not in src["DouyinDuoLayout.swift"]
@@ -51,7 +51,7 @@ checks = [
     ("无玻璃tint直铺", ".background(DDPalette.glassTint" not in all_src
      and "fill(DDPalette.glassTint)" not in all_src),
     ("静态玻璃同配方零采样", "func ddSystemGlassStatic" in theme
-     and "shape.fill(DDPalette.glassBacking)" in theme
+     and "shape.fill(DDPalette.glassBacking)" not in theme
      and ".environment(\\.dyOnSystemGlass, true)" in theme
      and "fillOpacity: Double = 0.80" in theme),
     ("媒体圆钮胶囊走静态白玻璃", "ddSystemGlassStatic(in: .circle, tintOverlay: tint)" in theme

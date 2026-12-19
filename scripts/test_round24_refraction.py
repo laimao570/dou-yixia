@@ -2,7 +2,7 @@ import pathlib,sys
 t=pathlib.Path('DouDuo/Theme.swift').read_text()
 edge=t[t.index('struct DDGlassRefractionEdge'):t.index('extension View {',t.index('struct DDGlassRefractionEdge'))]
 checks=[
- ("真玻璃clear采样","Glass.clear" in t and ".clear.tint(DDPalette.glassTint)" in t),
+ ("真玻璃clear采样","Glass.clear" in t and "Glass.clear.interactive" in t),
  ("折射边缘组件","DDGlassRefractionEdge<S: Shape>" in t),
  ("三处共用",t.count("DDGlassRefractionEdge(shape:")==1),
  ("周界角向折射带","AngularGradient" in edge and "lineWidth: 5" in edge),
@@ -14,7 +14,7 @@ checks=[
  ("无blur糊字无离屏",".blur(" not in edge and "glassHalo" not in t),
  ("内容层无新增shadow",t.count(".shadow(")==1),
  ("无私有API",all(x not in t for x in ["_Glass","CAFilter","backdrop","NSClassFromString"])),
- ("中心零叠加口径","中心零叠加" in t and "shape.fill(DDPalette.glassBacking)" in t),
+ ("中心零叠加口径","中心完全透明" in t and "glassBacking" not in t),
 ]
 for n,ok in checks: print(('PASS' if ok else 'FAIL'),n)
 print(f"{sum(ok for _,ok in checks)}/{len(checks)}")

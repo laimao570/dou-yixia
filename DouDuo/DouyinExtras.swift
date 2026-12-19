@@ -3385,8 +3385,6 @@ struct DYAuthorScreen: View {
     @State private var collectLoading = false
     @State private var collectErr: String?
     @State private var collectsStarted = false
-    @State private var specialFollowed = false
-    @State private var specialBusy = false
     @State private var followed = false
     @State private var followUID: String?
     @State private var followBusy = false
@@ -3517,13 +3515,9 @@ struct DYAuthorScreen: View {
             Spacer(minLength: 0)
             Text(displayName).font(.headline).lineLimit(1)
             Spacer(minLength: 0)
-            // 右上角菜单（官方同款两项）：设为特别关注 / 拉黑。自己主页不显示。
+            // 右上角菜单：拉黑。自己主页不显示。（第二十六轮菜单精简）
             if canBlock {
             Menu {
-                Button(specialFollowed ? "取消特别关注" : "设为特别关注",
-                       systemImage: specialFollowed ? "star.fill" : "star") { Task { await toggleSpecial() } }
-                    .disabled(specialBusy || blocked)
-                    .accessibilityIdentifier("douyin.author.special")
                 Button(blocked ? "解除拉黑" : "拉黑", systemImage: blocked ? "hand.raised.slash" : "hand.raised") { confirmBlock = true }
                     .disabled(blockBusy)
                     .accessibilityIdentifier("douyin.author.block")
@@ -3737,7 +3731,6 @@ struct DYAuthorScreen: View {
         if let s = try? await bridge.followState(sec: sec) {
             followed = s.followed
             blocked = s.blocked
-            specialFollowed = s.special
             bridge.rememberFollow(author, followed: s.followed)
             if let uid = s.uid, !uid.isEmpty { followUID = uid }
         }
@@ -3833,42 +3826,6 @@ struct DYAuthorScreen: View {
             collectErr = collects.isEmpty ? "收藏列表不可见" : nil
             collectHasMore = false
             return []
-        }
-    }
-
-    /// 设为特别关注 / 取消：特别关注以已关注为前提，没关注先关注再设。
-    private func toggleSpecial() async {
-        guard !specialBusy else { return }
-        guard let uid = followUID ?? author.uid, !uid.isEmpty, let sec = author.secUid, !sec.isEmpty else {
-            followMsg = "还没拿到对方的账号信息，稍后再试"
-            return
-        }
-        specialBusy = true
-        defer { specialBusy = false }
-        let want = !specialFollowed
-        if want, !followed {
-            switch try? await bridge.followUser(uid, follow: true) {
-            case .ok:
-                followed = true
-                bridge.rememberFollow(author, followed: true)
-            default:
-                followMsg = "关注失败，特别关注没设上，请稍后再试"
-                return
-            }
-        }
-        do {
-            switch try await bridge.specialFollowUser(uid: uid, secUid: sec, on: want) {
-            case .ok:
-                specialFollowed = want
-                followMsg = want ? "已设为特别关注" : "已取消特别关注"
-            case .notLoggedIn:
-                followMsg = "抖音未登录"
-            case .failed(let why):
-                followMsg = (want ? "没设上：" : "没取消：") + friendly(why, fallback: "请稍后再试")
-            }
-        } catch {
-            DYLiveModel.log("DDAUTHOR special err \(error.localizedDescription)")
-            followMsg = (want ? "没设上" : "没取消") + "，请稍后再试"
         }
     }
 

@@ -10,10 +10,10 @@ def ck(n,c):
  if not c: fails.append(n)
 ck("单一组件", theme.count("struct DDLiquidGlassModifier")==1)
 ck("glassEffect只一处", allswift.count(".glassEffect(")==1 and ".glassEffect(glass, in: shape)" in theme)
-ck("Glass.clear只一处", allswift.count("Glass.clear.tint")==1)
-ck("底衬只一处配方", theme.count("shape.fill(DDPalette.glassBacking)")==1)
+ck("Glass.clear只一处", allswift.count("Glass.clear.interactive")==1)
+ck("第二十六轮无底衬", "glassBacking" not in allswift)
 ck("无面板第二底衬", "glassPanelBacking" not in allswift)
-ck("无手写胶囊玻璃", "Capsule().fill(DDPalette.glassBacking)" not in allswift)
+ck("无手写胶囊玻璃", "glassBacking" not in allswift)
 ck("阴影统一", theme.count(".shadow(color: .black.opacity(0.16), radius: 14, y: 5)")==1)
 ck("边缘层统一", theme.count("DDGlassRefractionEdge(shape: shape)")==1)
 for name in ["ddLiquidGlassCapsule","ddLiquidGlassCircle","ddLiquidGlassCard","ddLiquidGlassFan","ddSystemGlassStatic","ddGlassButton"]:

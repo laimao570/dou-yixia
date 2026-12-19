@@ -34,6 +34,13 @@ struct ODNotice: Codable, Identifiable, Equatable {
 /// 新条目 id 没读过 → 通知入口亮红点；popup=false 不弹窗打扰。
 enum DDUpdateNotices {
     static let all: [ODNotice] = [
+        ODNotice(id: "update-1.2.3", title: "dou一下 1.2.3 更新",
+                 body: """
+本次更新：
+· 透明玻璃去掉白色外罩，背景透得见
+· 去掉「设为特别关注」菜单项
+· 含 1.2.2 全部更新：消息缩小、扇形联动丝滑、退出视频停声
+""", date: "2026-12-19", popup: false),
         ODNotice(id: "update-1.2.2", title: "dou一下 1.2.2 更新",
                  body: """
 本次更新：
