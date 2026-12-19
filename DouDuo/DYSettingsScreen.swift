@@ -549,15 +549,15 @@ struct DDAboutScreen: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("about.github.profile")
             }
-            DDGlassSection(title: "致谢", footer: "名单内全部只是参考，不存在移植。") {
+            DDGlassSection(title: "致谢", footer: "名单内全部为参考。") {
                 DDSettingRow(icon: "heart.fill", tint: DDSettingTint.gray, title: "DouDuo",
-                             subtitle: "界面与功能思路参考 · 只是参考，不存在移植") { EmptyView() }
+                             subtitle: "界面与功能思路参考 · 参考") { EmptyView() }
                 DDSettingRow(icon: "heart.fill", tint: DDSettingTint.gray, title: "Amor5207/douyin-tv",
-                             subtitle: "原生登录与签名思路参考 · 只是参考，不存在移植") { EmptyView() }
+                             subtitle: "原生登录与签名思路参考 · 参考") { EmptyView() }
                 DDSettingRow(icon: "heart.fill", tint: DDSettingTint.gray, title: "xianyulolo8/douyin-spark",
-                             subtitle: "原生私信思路参考 · 只是参考，不存在移植") { EmptyView() }
+                             subtitle: "原生私信思路参考 · 参考") { EmptyView() }
                 DDSettingRow(icon: "heart.fill", tint: DDSettingTint.gray, title: "jiajia2222/Moumusic",
-                             subtitle: "流畅度优化思路参考 · 只是参考，不存在移植") { EmptyView() }
+                             subtitle: "流畅度优化思路参考 · 参考") { EmptyView() }
             }
             DDGlassSection(title: "GitHub", footer: "开源免费 · 非官方。问题与建议可在设置 → 问题反馈里告诉开发者。") {
                 DDSettingRow(icon: "play.rectangle.fill", tint: DDSettingTint.gray, title: "dou-yixia",
