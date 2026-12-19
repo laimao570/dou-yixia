@@ -7,17 +7,17 @@ import AVFoundation
 /// （DYListPlayer / 沉浸页），功能不丢。
 enum DDHomeLayout: String, CaseIterable, Identifiable {
     case douyin, bilibili, youtube
-    static let key = "douduo_home_layout_v1"
+    static let key = "douyixia_home_layout_v1"
     /// 第十四轮追加：设置 → 界面模式开关。打开（默认）= 允许模式切换，各界面左上角
     /// 显示模式切换按钮；关闭 = 左上角不显示，并固定抖音模式（设置里关时切回抖音，
     /// 避免停在哔哩哔哩/YouTube 又没有返回入口）。设置页本身不再能直接切换模式。
-    static let switchEnabledKey = "douduo_layout_switch_enabled_v1"
+    static let switchEnabledKey = "douyixia_layout_switch_enabled_v1"
     /// 点直播卡跳沉浸页直播频道时发的通知（userInfo["channel"] = follow/live/recommend）
-    static let channelNotification = Notification.Name("douduo.homeLayout.channel")
+    static let channelNotification = Notification.Name("douyixia.homeLayout.channel")
     /// 第二十一轮追加：沉浸页盖住/揭开一级主页时通知主页，静音预览随之停/恢复，
     /// 不在沉浸页底下白白解码（主页常驻底层，onAppear/onDisappear 不触发）。
-    static let homeCoveredNotification = Notification.Name("douduo.homeLayout.covered")
-    static let homeRevealedNotification = Notification.Name("douduo.homeLayout.revealed")
+    static let homeCoveredNotification = Notification.Name("douyixia.homeLayout.covered")
+    static let homeRevealedNotification = Notification.Name("douyixia.homeLayout.revealed")
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -52,8 +52,8 @@ enum DDHomeLayout: String, CaseIterable, Identifiable {
     /// 旧版“一次性切到 YouTube”的迁移标记与待提示状态一并清掉，避免再弹旧提示。
     static func resetForLaunch(_ d: UserDefaults = .standard) {
         d.set(douyin.rawValue, forKey: key)
-        d.removeObject(forKey: "douduo_home_layout_youtube_applied")
-        d.removeObject(forKey: "douduo_home_layout_notice")
+        d.removeObject(forKey: "douyixia_home_layout_youtube_applied")
+        d.removeObject(forKey: "douyixia_home_layout_notice")
     }
     static func openChannel(_ channel: String, itemID: String? = nil) {
         var info: [String: Any] = ["channel": channel]

@@ -7,7 +7,7 @@ import SwiftUI
 
 enum DDReleaseNotes {
     /// 上次已经展示过「本次更新内容」的版本
-    static let seenKey = "douduo_whatsnew_seen_v1"
+    static let seenKey = "douyixia_whatsnew_seen_v1"
 
     static func sources(_ tag: String) -> [URL] {
         ["https://raw.githubusercontent.com/\(DDUpdateChecker.repo)/main/docs/releases/\(tag).md"].compactMap(URL.init(string:))
@@ -37,8 +37,8 @@ enum DDReleaseNotes {
         let cur = DDUpdateChecker.currentVersion
         let d = UserDefaults.standard
         #if DEBUG
-        // 调试：DOUDUO_WHATSNEW_FROM=1.6.0 假装刚从这个版本升级上来
-        if let from = ProcessInfo.processInfo.environment["DOUDUO_WHATSNEW_FROM"], !from.isEmpty { d.set(from, forKey: seenKey) }
+        // 调试：DOUYIXIA_WHATSNEW_FROM=1.6.0 假装刚从这个版本升级上来
+        if let from = ProcessInfo.processInfo.environment["DOUYIXIA_WHATSNEW_FROM"], !from.isEmpty { d.set(from, forKey: seenKey) }
         #endif
         guard let seen = d.string(forKey: seenKey) else {
             d.set(cur, forKey: seenKey)

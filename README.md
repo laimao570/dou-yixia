@@ -27,15 +27,19 @@ iPhone / iPad 原生第三方抖音客户端 · iOS 26+ · 开源免费 · 非�
 
 ## 🆕 最新版本更新
 
-### `v1.2.5`
+### `v1.2.6`
+
+**修复**
+
+- 播放页排版变概念竖排，自动切回底部横胶囊。
 
 **优化**
 
-- 工程改名为 dou-yixia，软件功能界面不变；图标恢复正常比例，说明简洁整齐。
+- 旧界面模式全下线，只剩我们的排版；内部标识全改名，设置与账号自动迁移不丢；软件源改名，旧订阅需重新添加新源。
 
 **新增**
 
-- 致谢名单，名单内全部为参考。
+- 设置里玻璃四档：透明 / 浅磨砂 / 常规 / 混合。
 
 ---
 
@@ -143,7 +147,7 @@ iPhone / iPad 原生第三方抖音客户端 · iOS 26+ · 开源免费 · 非�
 复制下方软件源地址，在 AltStore / SideStore 的「Sources → `+`」中添加，之后有新版本会直接提示：
 
 ```
-https://raw.githubusercontent.com/laimao570/dou-yixia/main/docs/source/douduo.json
+https://raw.githubusercontent.com/laimao570/dou-yixia/main/docs/source/douyixia.json
 ```
 
 ### 方式二（手动下载 IPA 侧载）
@@ -196,12 +200,12 @@ open dou-yixia.xcodeproj
 
 ## 四、迭代版本历史
 
-只保留最新版本，完整说明见 [CHANGES-KAI.md](CHANGES-KAI.md) 与 [`docs/releases/v1.2.5.md`](docs/releases/v1.2.5.md)。
+只保留最新版本，完整说明见 [CHANGES-KAI.md](CHANGES-KAI.md) 与 [`docs/releases/v1.2.6.md`](docs/releases/v1.2.6.md)。
 
 <table width="100%">
 <colgroup><col width="14%"><col width="86%"></colgroup>
 <tr><th align="left" nowrap>版本</th><th align="left" nowrap>内容</th></tr>
-<tr><td valign="top" nowrap>v1.2.5</td><td valign="top" nowrap><b>优化</b>：工程改名 dou-yixia，功能界面不变；<b>新增</b>：致谢名单</td></tr>
+<tr><td valign="top" nowrap>v1.2.6</td><td valign="top" nowrap><b>修复</b>：播放页排版自动切回；<b>优化</b>：旧界面模式下线、内部标识全改名带迁移；<b>新增</b>：玻璃四档</td></tr>
 </table>
 
 ---

@@ -2,7 +2,7 @@ import Foundation
 import Darwin
 import UIKit
 
-/// 程序内性能采样：启动环境变量 DOUDUO_GPUPROBE=1 时每秒写一行 DDGPU 到 ddlog。
+/// 程序内性能采样：启动环境变量 DOUYIXIA_GPUPROBE=1 时每秒写一行 DDGPU 到 ddlog。
 /// dev = 整机 GPU 占用（IOAccelerator 的 Device Utilization %，同 Instruments 图形仪表那一项，包含系统合成）
 /// task = 本进程自己提交的 GPU 时间（毫秒 / 秒），cpu = 本进程 CPU（% 单核）
 /// 不依赖连线和外部采样器；没设变量时不启动。
@@ -20,8 +20,8 @@ enum DDGPUProbe {
     private static var lastCPU: Double = 0
     private static var lastWall: Double = 0
     private static var startWall: Double = 0
-    /// DOUDUO_SNAP=<秒>：启动后这么多秒把整窗截一张 Documents/ddsnap.png（视频层截不进去，环境光等 UIKit 层能截到）
-    private static var snapAt = Double(ProcessInfo.processInfo.environment["DOUDUO_SNAP"] ?? "") ?? 0
+    /// DOUYIXIA_SNAP=<秒>：启动后这么多秒把整窗截一张 Documents/ddsnap.png（视频层截不进去，环境光等 UIKit 层能截到）
+    private static var snapAt = Double(ProcessInfo.processInfo.environment["DOUYIXIA_SNAP"] ?? "") ?? 0
 
     private static func snapshot() {
         DispatchQueue.main.async {
@@ -37,8 +37,8 @@ enum DDGPUProbe {
     }
 
     static func startIfAsked() {
-        guard ProcessInfo.processInfo.environment["DOUDUO_GPUPROBE"] == "1" || snapAt > 0, timer == nil else { return }
-        let t = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "douduo.gpuprobe", qos: .utility))
+        guard ProcessInfo.processInfo.environment["DOUYIXIA_GPUPROBE"] == "1" || snapAt > 0, timer == nil else { return }
+        let t = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "douyixia.gpuprobe", qos: .utility))
         t.schedule(deadline: .now() + 1, repeating: 1)
         t.setEventHandler { sample() }
         timer = t

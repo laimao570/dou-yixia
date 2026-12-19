@@ -5,7 +5,7 @@ import WebKit
 struct DDAppearanceStateProbe: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        if ProcessInfo.processInfo.environment["DOUDUO_APPEARANCE_TEST"] == "1" {
+        if ProcessInfo.processInfo.environment["DOUYIXIA_APPEARANCE_TEST"] == "1" {
             Text(scheme == .dark ? "dark" : "light")
                 .font(.caption2).opacity(0.01).allowsHitTesting(false)
                 .accessibilityIdentifier("appearance.resolved")
@@ -24,7 +24,7 @@ struct DDAppearanceWebProbe: View {
             Picker("外观", selection: $appearance) {
                 ForEach(DDAppearance.allCases) { Text($0.title).tag($0.rawValue) }
             }.pickerStyle(.segmented).padding(.horizontal)
-            DouyinWebContainer(model: model, zoom: 1, start: ProcessInfo.processInfo.environment["DOUDUO_APPEARANCE_WEB_LIVE"] == "1" ? DouyinWeb.home : URL(string: "https://www.douyin.com/appearance-test")!)
+            DouyinWebContainer(model: model, zoom: 1, start: ProcessInfo.processInfo.environment["DOUYIXIA_APPEARANCE_WEB_LIVE"] == "1" ? DouyinWeb.home : URL(string: "https://www.douyin.com/appearance-test")!)
             Text(report).font(.caption2).lineLimit(1).frame(height: 14).accessibilityIdentifier("appearance.web.report")
         }
         .background(Color.ddBackground)
@@ -33,7 +33,7 @@ struct DDAppearanceWebProbe: View {
                 if let web = model.web,
                    let json = try? await web.evaluateJavaScript(Self.snapshot) as? String {
                     report = json
-                    if ProcessInfo.processInfo.environment["DOUDUO_WEB_DIAGNOSTICS"] == "1",
+                    if ProcessInfo.processInfo.environment["DOUYIXIA_WEB_DIAGNOSTICS"] == "1",
                        let diagnostic = try? await web.evaluateJavaScript(Self.diagnostics) as? String {
                         let path = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
                             .appendingPathComponent("appearance-web-diagnostics.json")

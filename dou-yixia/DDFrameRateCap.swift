@@ -4,7 +4,7 @@ import Foundation
 /// 「省电帧率」：开了以后，dou一下自己驱动的逐帧动画（划视频松手后的收尾滑动、自动连播上滑）最多 60 帧。
 /// 手指按住拖动时的帧率由系统决定，这里管不到；视频本身大多 30 帧，60 帧播放不受影响。
 enum DDFrameRateCap {
-    static let key = "douduo_cap60_v1"
+    static let key = "douyixia_cap60_v1"
     static var on: Bool { UserDefaults.standard.bool(forKey: key) }
 
     /// 动画用：开了省电帧率就限 60，没开不设（跟屏幕走，ProMotion 上 120）

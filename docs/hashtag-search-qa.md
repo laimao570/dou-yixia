@@ -40,7 +40,7 @@ ffmpeg -f lavfi -i 'color=c=0x287588:s=640x360:r=30:d=60' \
   -vf 'drawbox=x=40:y=80:w=120:h=120:color=yellow:t=fill' \
   -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac -shortest \
   build/search-playback-fixture.mp4
-DUO_APP_DATA=$(xcrun simctl get_app_container <DUO_UDID> me.rrmm.douduo data)
+DUO_APP_DATA=$(xcrun simctl get_app_container <DUO_UDID> com.douyixia.app data)
 cp build/search-playback-fixture.mp4 "$DUO_APP_DATA/Documents/"
 ```
 
@@ -53,12 +53,12 @@ cp build/search-playback-fixture.mp4 "$DUO_APP_DATA/Documents/"
 使用显式 Duo UDID 运行，避免 Xcode 活动目的地漂移到其他设备：
 
 ```sh
-TEST_RUNNER_DOUDUO_TEST_DISPLAY=inner xcodebuild \
-  -project DouDuo.xcodeproj -scheme dou一下 -configuration Debug \
+TEST_RUNNER_DOUYIXIA_TEST_DISPLAY=inner xcodebuild \
+  -project dou-yixia.xcodeproj -scheme dou一下 -configuration Debug \
   -destination 'platform=iOS Simulator,id=<DUO_UDID>' \
   -derivedDataPath build/HashtagDerivedData -parallel-testing-enabled NO \
-  -only-testing:DouDuoUITests/DouDuoUITests/testSearchClassicLayout \
-  -only-testing:DouDuoUITests/DouDuoUITests/testSearchDefaultLayout \
+  -only-testing:dou-yixiaUITests/dou-yixiaUITests/testSearchClassicLayout \
+  -only-testing:dou-yixiaUITests/dou-yixiaUITests/testSearchDefaultLayout \
   test CODE_SIGNING_ALLOWED=NO \
   > build/duo-search.log 2>&1
 ```

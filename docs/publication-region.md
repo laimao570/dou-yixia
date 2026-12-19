@@ -36,4 +36,4 @@ python3 scripts/test_video_metadata.py
 
 编译真实 Swift 解析 / 客户端代码，以 URLProtocol 模拟响应，验证 ID 匹配、输入边界、大小上限、请求合并、并发上限、缓存、同步首帧快照、两条预查与重试；同时执行实际 JS 映射和旧会话解码。测试不访问真实账号。
 
-DEBUG 真机样本：沿用现有 `DOUDUO_HASHTAG_FIXTURE=1` 与 `DOUDUO_PLAYBACK_FIXTURE=1`（Documents/search-playback-fixture.mp4），加 `DOUDUO_REGION_FIXTURE=1`。包含已有国内字段、需要真实匿名补查的公开作品 ID、海外字段三种情形；Release 不含这些样本入口。不应把本地样本当作真实推荐流验收。
+DEBUG 真机样本：沿用现有 `DOUYIXIA_HASHTAG_FIXTURE=1` 与 `DOUYIXIA_PLAYBACK_FIXTURE=1`（Documents/search-playback-fixture.mp4），加 `DOUYIXIA_REGION_FIXTURE=1`。包含已有国内字段、需要真实匿名补查的公开作品 ID、海外字段三种情形；Release 不含这些样本入口。不应把本地样本当作真实推荐流验收。

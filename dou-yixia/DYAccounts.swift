@@ -23,9 +23,9 @@ final class DYAccountStore: ObservableObject {
     /// 当前登录的账号 uid（只是记录，真实登录态以 cookie 为准）
     @Published private(set) var currentID: String?
 
-    private static let listKey = "douduo_accounts_v1"
-    private static let currentKey = "douduo_account_current_v1"
-    private static let service = "me.rrmm.douduo.accounts"
+    private static let listKey = "douyixia_accounts_v1"
+    private static let currentKey = "douyixia_account_current_v1"
+    private static let service = "com.douyixia.accounts"
     /// 自动恢复的冷却时间。抖音真的把凭据作废时别反复灌旧 cookie，越试越像机器人。
     private static let autoRestoreCooldown: TimeInterval = 60 * 60
     private static var lastAutoRestore = Date.distantPast
@@ -39,9 +39,9 @@ final class DYAccountStore: ObservableObject {
 
     #if DEBUG
     private var seeded = false
-    /// UI 测试：DOUDUO_FAKE_ACCOUNTS=1 放两个假账号（假 cookie，只验证切换/退出/移除流程）
+    /// UI 测试：DOUYIXIA_FAKE_ACCOUNTS=1 放两个假账号（假 cookie，只验证切换/退出/移除流程）
     func seedFakeAccountsIfNeeded() {
-        guard ProcessInfo.processInfo.environment["DOUDUO_FAKE_ACCOUNTS"] == "1", !seeded else { return }
+        guard ProcessInfo.processInfo.environment["DOUYIXIA_FAKE_ACCOUNTS"] == "1", !seeded else { return }
         seeded = true
         accounts.removeAll { $0.id == "1001" || $0.id == "1002" }   // 每次启动都放回两个干净的假账号
         for (uid, name) in [("1001", "测试账号甲"), ("1002", "测试账号乙")] {
@@ -354,7 +354,7 @@ final class DYAccountStore: ObservableObject {
 
 extension Notification.Name {
     /// 信息页右侧栏「账号」→ 让嵌在里面的「我的」弹账号页
-    static let dyOpenAccounts = Notification.Name("douduo.openAccounts")
+    static let dyOpenAccounts = Notification.Name("douyixia.openAccounts")
 }
 
 /// 「我的」→ 账号：列出存着的账号，切换 / 添加 / 退出 / 移除

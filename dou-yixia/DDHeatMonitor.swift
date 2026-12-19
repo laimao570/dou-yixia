@@ -11,7 +11,7 @@ import UIKit
 @MainActor
 final class DDHeatMonitor: ObservableObject {
     static let shared = DDHeatMonitor()
-    static let key = "douduo_heat_hud_v1"
+    static let key = "douyixia_heat_hud_v1"
 
     struct Sample: Equatable {
         var cpu: Double = 0          // 本 App 占用（单核 100%，多核可超过 100%）

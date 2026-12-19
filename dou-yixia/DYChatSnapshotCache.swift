@@ -31,7 +31,7 @@ final class DYChatSnapshotCache {
         try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
         return d
     }()
-    private let io = DispatchQueue(label: "douduo.chat-snapshot.io", qos: .utility)
+    private let io = DispatchQueue(label: "douyixia.chat-snapshot.io", qos: .utility)
 
     private init() {
         memory.countLimit = 12

@@ -21,7 +21,7 @@ struct DYAppLoginScreen: View {
     /// 默认手机号：默认扫码的话一打开就清会话开始轮询二维码
     @State private var mode: Mode = .code
     #if DEBUG
-    static var autoCapture: Bool { ProcessInfo.processInfo.environment["DOUDUO_LOGIN_AUTOCAP"] == "1" }
+    static var autoCapture: Bool { ProcessInfo.processInfo.environment["DOUYIXIA_LOGIN_AUTOCAP"] == "1" }
     #else
     static let autoCapture = false
     #endif
@@ -68,7 +68,7 @@ struct DYAppLoginScreen: View {
             nativeLogin.reset()
             #if DEBUG
             // 抓包：只在 DRYRUN 下自动点，避免真发短信
-            if Self.autoCapture, ProcessInfo.processInfo.environment["DOUDUO_LOGIN_DRYRUN"] == "1" {
+            if Self.autoCapture, ProcessInfo.processInfo.environment["DOUYIXIA_LOGIN_DRYRUN"] == "1" {
                 let fake = "13800138000"
                 DispatchQueue.main.asyncAfter(deadline: .now() + 6) { page.sendCode(phone: fake) }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 12) { page.login(phone: fake, code: "123456") }
@@ -331,8 +331,8 @@ final class DYLoginPage: NSObject, ObservableObject, WKNavigationDelegate {
           };
         })();
         """#, injectionTime: .atDocumentStart, forMainFrameOnly: false))
-        // 测试用：拦下发码 / 登录请求不真发（DOUDUO_LOGIN_DRYRUN=1），只记录网页确实发起了它
-        if ProcessInfo.processInfo.environment["DOUDUO_LOGIN_DRYRUN"] == "1" {
+        // 测试用：拦下发码 / 登录请求不真发（DOUYIXIA_LOGIN_DRYRUN=1），只记录网页确实发起了它
+        if ProcessInfo.processInfo.environment["DOUYIXIA_LOGIN_DRYRUN"] == "1" {
             web.configuration.userContentController.addUserScript(WKUserScript(source: #"""
             (() => {
               const block = u => /passport\/web\/(send_code|sms_login|user\/login)/.test(String(u));
@@ -372,7 +372,7 @@ final class DYLoginPage: NSObject, ObservableObject, WKNavigationDelegate {
         Task { @MainActor in
             #if DEBUG
             // 测试：造一个过期的旧 sessionid
-            if ProcessInfo.processInfo.environment["DOUDUO_STALE_SESSION"] == "1", await DYLoginState.sessionValue() == nil,
+            if ProcessInfo.processInfo.environment["DOUYIXIA_STALE_SESSION"] == "1", await DYLoginState.sessionValue() == nil,
                let c = HTTPCookie(properties: [.domain: ".douyin.com", .path: "/", .name: "sessionid", .value: "stale0000",
                                                .expires: Date().addingTimeInterval(86400)]) {
                 await WKWebsiteDataStore.default().httpCookieStore.setCookie(c)
@@ -612,7 +612,7 @@ final class DYLoginPage: NSObject, ObservableObject, WKNavigationDelegate {
 }
 
 #if DEBUG
-/// DOUDUO_LOGIN_DRYRUN 抓包：网页登录组件发出的 send_code / sms_login 请求原样写 Documents/ddlogincap.txt
+/// DOUYIXIA_LOGIN_DRYRUN 抓包：网页登录组件发出的 send_code / sms_login 请求原样写 Documents/ddlogincap.txt
 /// （只在本机、只在 DEBUG；手机号按掩码写，验证码字段本来就是网页 XOR 过的，再按长度截短）
 final class DYLoginCapture: NSObject, WKScriptMessageHandler {
     func userContentController(_ c: WKUserContentController, didReceive m: WKScriptMessage) {

@@ -1,16 +1,19 @@
 # dou一下 改动说明（Kai 版）
 
-只保留最新版本 **1.2.5**。命名标准：Release 标题「dou一下 版本号」不带改版次数，包名 `dou-yixia-版本号-unsigned.ipa` 不带 build 号。更新说明按「修复 / 优化 / 新增」分类。
+只保留最新版本 **1.2.6**。命名标准：Release 标题「dou一下 版本号」不带改版次数，包名 `dou-yixia-版本号-unsigned.ipa` 不带 build 号。更新说明按「修复 / 优化 / 新增」分类。
 
-## 1.2.5
+## 1.2.6
+
+### 修复
+
+- **播放页排版**：删上游强制迁移，默认写死底部横胶囊；已被切到概念竖排的安装启动自动切回。
 
 ### 优化
 
-- **工程改名 dou-yixia**：`DouDuo.xcodeproj`→`dou-yixia.xcodeproj`、源码目录 `DouDuo/`→`dou-yixia/`、target/scheme `DouDuo`→`dou-yixia`（测试 target 同步 `dou-yixiaUITests` / `dou-yixiaVideoFitTests`），`project.yml`（1.2.5 / build 26）、workflow、README、软件源图标路径、脚本与 docs 路径引用全部同步；入口文件 `DouDuoApp.swift`→`DouYixiaApp.swift`。软件功能界面不变。致谢名单里的 DouDuo（参考）保留；存储键、反馈 project 标识不变。
-- **图标与说明**：图标恢复正常比例；核心亮点简洁整齐，表格拉宽、上下压缩、可左右横滑；删界面画廊与版本号后轮次；仓库、空间、软件源与软件内只保留最新版本。
+- **旧界面模式全下线**：只剩底部横胶囊，删概念模式文件与设置项，净删两千多行；搜索胶囊群保留。
+- **内部标识全改名带数据迁移**：存储键、钥匙串 service、坐标空间、资源名、环境变量、反馈 project 标识全部改名；启动时一次性迁移旧设置与账号凭据，不丢数据。致谢名单 DouDuo（参考）保留。
+- **软件源改名**：`douduo.json`→`douyixia.json`（identifier 同步），旧订阅需重新添加新源。
 
 ### 新增
 
-- **致谢名单**：DouDuo 加入致谢名单，名单内全部只备注「参考」。
-
-新增 `scripts/test_project_rename.py` 15/15；本地无 Swift 工具链未编译。
+- **玻璃四档**：设置里可换透明 / 浅磨砂（默认）/ 常规 / 混合，混合为图标透明、带字磨砂。

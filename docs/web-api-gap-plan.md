@@ -10,9 +10,9 @@
 
 现有 `probe/web-api-validation` 分支的 `DYWebApiProbe.swift` / `DYWebApiProbe2.swift` 参数是猜的，其中 `related/recommend` 试了 `aweme_id` / `item_id` / `group_id`，而网页实际用 `related_aweme_id` + `related_rt`，结论不可用。
 
-做法：本分支的 `dou-yixia/DYWebApiProbe.swift` 按网页 bundle 里的真实参数重写了一遍，开关沿用 `DOUDUO_WEBAPI=1`，只打日志不改界面，结果在 `Documents/ddlog.txt` 里找 `DDGAP` 开头的行。只发读请求；每条记录 HTTP 状态、`status_code`、返回的顶层 key、列表长度和第一项的字段名，**不记录正文、cookie、token**（与 `publishJS` 的 diagnostic 同一规矩）。参数里要用的作品、音乐、合集、话题 ID 从推荐流和热榜现取。
+做法：本分支的 `dou-yixia/DYWebApiProbe.swift` 按网页 bundle 里的真实参数重写了一遍，开关沿用 `DOUYIXIA_WEBAPI=1`，只打日志不改界面，结果在 `Documents/ddlog.txt` 里找 `DDGAP` 开头的行。只发读请求；每条记录 HTTP 状态、`status_code`、返回的顶层 key、列表长度和第一项的字段名，**不记录正文、cookie、token**（与 `publishJS` 的 diagnostic 同一规矩）。参数里要用的作品、音乐、合集、话题 ID 从推荐流和热榜现取。
 
-另有 `DOUDUO_IMGUP=1`：取评论图片凭证并往 ImageX 传一张 64×64 的纯色小图，用来单独验证上传链路，不发评论。
+另有 `DOUYIXIA_IMGUP=1`：取评论图片凭证并往 ImageX 传一张 64×64 的纯色小图，用来单独验证上传链路，不发评论。
 
 通过标准：读接口返回 200 + `status_code == 0` + 列表非空；写接口先在自己的测试号上各做一次并能撤销。
 
@@ -40,7 +40,7 @@
 
 | 接口 | 结果 |
 | --- | --- |
-| `comment/upload/auth` + ImageX 传图（`DOUDUO_IMGUP=1`） | 通。64×64 的 JPEG 走完申请、传图、提交三步，拿到 `Uri`、宽高、格式。原生请求不经过签名页也行 |
+| `comment/upload/auth` + ImageX 传图（`DOUYIXIA_IMGUP=1`） | 通。64×64 的 JPEG 走完申请、传图、提交三步，拿到 `Uri`、宽高、格式。原生请求不经过签名页也行 |
 | `aweme/related`、`related/recommend` | 通，各 10 条，`has_more` 为 1 |
 | `challenge/detail`、`challenge/aweme` | 通，作品 8 条（未登录时超时，登录后正常） |
 | `mix/list`、`mix/detail` | 通，合集 12 个 |
@@ -76,7 +76,7 @@
 
 以上协议细节（region、service、上传地址、提交方式）都是照评论输入框实际用的那版上传器源码写的，签名算法另用 AWS 官方测试向量和一份独立的 Python 实现对过账（`scripts/test_imagex_upload.py`）。
 
-**已实测（2026-11-17，真机，已登录）**：`DOUDUO_IMGUP=1` 上传自检通过；随后从评论输入栏真发了一条带图评论，`comment/publish` 返回 `status_code` 0，回执的 `comment.image_list` 里带着那张图。原生请求直接打 ImageX 网关可行，不需要退回到签名页里传。
+**已实测（2026-11-17，真机，已登录）**：`DOUYIXIA_IMGUP=1` 上传自检通过；随后从评论输入栏真发了一条带图评论，`comment/publish` 返回 `status_code` 0，回执的 `comment.image_list` 里带着那张图。原生请求直接打 ImageX 网关可行，不需要退回到签名页里传。
 
 ### 1.2 实现
 

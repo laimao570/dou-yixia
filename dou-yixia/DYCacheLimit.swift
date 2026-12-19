@@ -5,7 +5,7 @@ import WebKit
 /// 缓存上限：视频缓存 + 图片 / 消息预览 + 网页数据（即「清理缓存」会清掉的那部分）合计不超过设定值。
 /// 不含离线视频（用户主动保存的）和诊断日志。超出时依次回收：看过 / 最早的视频缓存 → 其余可再生的图片和网页缓存。
 enum DYCacheLimit {
-    static let key = "douduo_cache_limit_mb_v1"
+    static let key = "douyixia_cache_limit_mb_v1"
     /// 单位 MB，0 = 不限制。512 MB 档给空间紧的手机：超大的长视频边下边播会被提前回收，重看时要重下
     static let options = [512, 1024, 2048, 5120, 10240, 0]
     static let defaultMB = 1024
@@ -105,7 +105,7 @@ enum DYCacheLimit {
     static func trimOnBackground() async {
         try? await Task.sleep(for: .seconds(1.2))
         guard !Task.isCancelled else { return }
-        let lastKey = "douduo_webcache_trim_at_v1"
+        let lastKey = "douyixia_webcache_trim_at_v1"
         let last = UserDefaults.standard.double(forKey: lastKey)
         if Date().timeIntervalSince1970 - last > 3600 {
             UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: lastKey)
