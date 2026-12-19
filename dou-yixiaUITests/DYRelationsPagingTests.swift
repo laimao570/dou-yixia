@@ -11,7 +11,7 @@ final class DYRelationsPagingTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         addTeardownBlock { app.terminate() }
-        app.launchEnvironment = ["DOUDUO_RELATIONS_PROBE": kind]
+        app.launchEnvironment = ["DOUYIXIA_RELATIONS_PROBE": kind]
         app.launchArguments = ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO"]
         app.launch()
 

@@ -8,15 +8,15 @@ final class DDFeedbackTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment = [
-            "DOUDUO_CHROME_MODE": "duoClassic",
-            "DOUDUO_HASHTAG_FIXTURE": "1",
-            "DOUDUO_APPEARANCE": "system",
+            "DOUYIXIA_CHROME_MODE": "duoClassic",
+            "DOUYIXIA_HASHTAG_FIXTURE": "1",
+            "DOUYIXIA_APPEARANCE": "system",
             "FC_FEEDBACK_VIDEO": "/tmp/hg-fb-h264.mov",
             "FC_FEEDBACK_IMAGE": "/tmp/hg-fb-shot.png",
             "FC_FEEDBACK_TEXT": "【测试，请忽略】推荐页上下滑到第三条视频时画面卡住，声音还在继续播放。",
         ]
         app.launchArguments = ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO",
-                               "-douduo_dismissed_update_v1", "9.9.9", "-duoduomain_tab_v1", "首页"]
+                               "-douyixia_dismissed_update_v1", "9.9.9", "-duoduomain_tab_v1", "首页"]
         addTeardownBlock { app.terminate() }
         app.launch()
 

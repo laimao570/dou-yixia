@@ -164,7 +164,7 @@ final class DDPlayback {
         }
     }
 
-    private static let sessionQueue = DispatchQueue(label: "douduo.session-deactivate", qos: .utility)
+    private static let sessionQueue = DispatchQueue(label: "douyixia.session-deactivate", qos: .utility)
     private var sessionEpoch = 0
 
     /// 后台队列关会话。排队期间如果又有播放器起播（epoch 变了）就不关，避免掐掉刚起的声音。
@@ -289,52 +289,6 @@ final class PageLife {
     /// 播完要做的事：每次渲染都更新。播放结束回调在建播放器时就挂好了，
     /// 直接读结构体里的 onEnded 会一直是挂回调那一刻的值，中途开关自动连播不生效。
     var onEnded: (() -> Void)?
-}
-
-/// 极简模式：长按圆形模块入口时，让当前视频页把左下角的作者和标题临时显示出来（松手消失）。
-/// 直接复用页面里原来的信息区，所以样式、位置和平时完全一样。
-@MainActor final class DDPeekInfo: ObservableObject {
-    static let shared = DDPeekInfo()
-    @Published var on = false
-    /// 松手 / 菜单收起后作者区多留一会儿：菜单开着时点作者，第一下只会关掉菜单，
-    /// 原来作者区随即消失，要「双击」碰运气才进得去作者页。
-    static let lingerSeconds: Double = 3
-    private var hideTask: Task<Void, Never>?
-
-    func show() {
-        hideTask?.cancel(); hideTask = nil
-        on = true
-    }
-
-    func hide(after delay: Double = DDPeekInfo.lingerSeconds) {
-        hideTask?.cancel()
-        hideTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
-            guard !Task.isCancelled, let self else { return }
-            withAnimation(.easeOut(duration: 0.15)) { self.on = false }
-        }
-    }
-
-    func hideNow() {
-        hideTask?.cancel(); hideTask = nil
-        on = false
-    }
-}
-
-/// 极简模式：播放进度画在圆形模块入口的外圈。播放器页把当前进度写进来，屏幕层读。
-/// 只有「当前页」会写（isActive），所以不会被相邻预加载页的进度干扰。
-@MainActor final class DDRailProgress: ObservableObject {
-    static let shared = DDRailProgress()
-    @Published var fraction: Double = 0
-    @Published var seeking = false
-    var ownerID = ""
-    func update(id: String, fraction: Double, seeking: Bool) {
-        ownerID = id
-        let f = fraction.isFinite ? max(0, min(1, fraction)) : 0
-        // 0.5% 以内的变化不发布，避免每 0.25s 都重绘整个屏幕层
-        if abs(f - self.fraction) > 0.005 || f == 0 || f == 1 { self.fraction = f }
-        if self.seeking != seeking { self.seeking = seeking }
-    }
 }
 
 /// 右侧按钮/作者区也要能长按加速：这些控件盖在手势层上面，触摸到不了手势层，
@@ -483,11 +437,6 @@ struct PlayerPage: View {
     var boost: DYBoostControl? = nil
     var onHorizontalDrag: ((CGFloat, CGFloat) -> Void)? = nil
     var onHorizontalDragEnd: ((CGFloat, CGFloat, CGFloat, Bool) -> Void)? = nil
-    /// 简洁 / 极简 / 概念简洁：隐藏底部进度条，进度改画在模块入口（概念简洁是导航胶囊）外圈
-    @AppStorage("douyin_chrome_mode_v1") private var chromeModeRaw = "classic"
-    private var progressOnRail: Bool {
-        offlineContext?.inLibrary != true && (chromeModeRaw == "minimal" || chromeModeRaw == "rail" || chromeModeRaw == "conceptRail")
-    }
     /// 上一次刷新「正在播放」信息的位置（约每秒一次）
     @State private var lastNowPlaying = -10.0
     /// 静音（右下角按钮，全局记住）
@@ -499,7 +448,7 @@ struct PlayerPage: View {
 
     private var dmStress: Bool {
         #if DEBUG
-        ProcessInfo.processInfo.environment["DOUDUO_DM_STRESS"] == "1"
+        ProcessInfo.processInfo.environment["DOUYIXIA_DM_STRESS"] == "1"
         #else
         false
         #endif
@@ -829,7 +778,7 @@ struct PlayerPage: View {
         }
         .overlay(alignment: .bottom) {
             // 沉浸模式平时不画进度条；横滑快进期间临时显示一条只读进度，松手即收
-            if isActive && (!cleanScreen && !progressOnRail || cleanScreen && seeking) {
+            if isActive && (!cleanScreen || cleanScreen && seeking) {
                 DDClockReader(clock: clock) { cur in
                 progressBar(cur)
                     .allowsHitTesting(!cleanScreen)
@@ -985,7 +934,7 @@ struct PlayerPage: View {
         // ⚠️ 不能在 current 的 setter 里直接推：setter 常在播放器时间回调里调，那个闭包捕获的是旧的 PlayerPage 副本，
         // 里面的 isActive 是挂回调时的值（预热时 = false）→ 极简模式进度环永远不动。
         // onReceive 每次都用当前这一版视图跑，且不会让 PlayerPage 整页重算。
-        .onReceive(clock.$current) { _ in pushRailProgress(); if touchpadEngaged { syncTouchpad() } } // 未接触控板时别每 0.25s clear 一次
+        .onReceive(clock.$current) { _ in if touchpadEngaged { syncTouchpad() } } // 未接触控板时别每 0.25s clear 一次
         .onChange(of: touchpadEngaged) { _, _ in syncTouchpad() }
         .onChange(of: isPlaying) { _, _ in syncTouchpad(); syncScreenAwake() }
         .onChange(of: userPaused) { _, paused in
@@ -996,8 +945,6 @@ struct PlayerPage: View {
             DYPlaybackVisibility.shared.report(playbackID, active: active, userPaused: userPaused)
             syncScreenAwake()
         }
-        .onChange(of: seeking) { _, _ in pushRailProgress() }
-        .onChange(of: seekPreview) { _, _ in if seeking { pushRailProgress() } }
         .onChange(of: isActive) { _, active in if !active, rateBoost { handleLongPress(false) } }
         .onChange(of: muted) { _, m in
             guard isActive else { return }
@@ -1165,12 +1112,6 @@ struct PlayerPage: View {
             }
             // 不再铺首帧图/封面临时顶替：出帧前就是纯黑，出帧即真画面
         }
-    }
-
-    private func pushRailProgress() {
-        guard isActive, progressOnRail || DYImmersiveState.shared.on else { return }
-        let pos = seeking ? seekPreview : current
-        DDRailProgress.shared.update(id: id, fraction: duration > 0 ? pos / duration : 0, seeking: seeking)
     }
 
     /// 播放中改速度：起播一律原生声音；播放中交给 seamAudio.setRate，原生时就地交接给独立引擎（不断声），
@@ -1588,7 +1529,7 @@ struct PlayerPage: View {
             return
         }
         #if DEBUG
-        if ProcessInfo.processInfo.environment["DOUDUO_FORCE_VLC"] == "1" {
+        if ProcessInfo.processInfo.environment["DOUYIXIA_FORCE_VLC"] == "1" {
             if knownDuration > 0 { duration = knownDuration }
             startVLC(); return
         }
@@ -1655,10 +1596,10 @@ struct PlayerPage: View {
                 }
             }
             probe(0)
-            // 快进复现：DOUDUO_AUTOSEEK=秒1,秒2,…（起播后每隔 DOUDUO_AUTOSEEK_GAP 秒走一次与手指松手相同的 finishSeek）
-            if let list = ProcessInfo.processInfo.environment["DOUDUO_AUTOSEEK"] {
+            // 快进复现：DOUYIXIA_AUTOSEEK=秒1,秒2,…（起播后每隔 DOUYIXIA_AUTOSEEK_GAP 秒走一次与手指松手相同的 finishSeek）
+            if let list = ProcessInfo.processInfo.environment["DOUYIXIA_AUTOSEEK"] {
                 let targets = list.split(separator: ",").compactMap { Double($0) }
-                let gap = Double(ProcessInfo.processInfo.environment["DOUDUO_AUTOSEEK_GAP"] ?? "") ?? 12
+                let gap = Double(ProcessInfo.processInfo.environment["DOUYIXIA_AUTOSEEK_GAP"] ?? "") ?? 12
                 for (i, t) in targets.enumerated() {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 6 + Double(i) * gap) {
                         guard player === p, playbackIsActive else { return }
@@ -3000,7 +2941,7 @@ struct DDClockReader<Content: View>: View {
 }
 
 /// 视频层的裁剪遮罩只在放大画面时才需要：平时画面层自己已按比例铺好，多套一层遮罩会让每帧走离屏合成，
-/// 系统没法把视频直接交给屏幕显示（多耗 GPU / 屏幕）。DOUDUO_PERF_TRY=MASK 可强制恢复旧做法做对照
+/// 系统没法把视频直接交给屏幕显示（多耗 GPU / 屏幕）。DOUYIXIA_PERF_TRY=MASK 可强制恢复旧做法做对照
 struct DDOptionalMask<M: View>: ViewModifier {
     static func needed(zoom: CGFloat, moved: Bool) -> Bool { moved || abs(zoom - 1) > 0.001 || DDPerfExperiment.on("MASK") }
     let on: Bool

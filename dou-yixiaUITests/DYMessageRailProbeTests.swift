@@ -6,7 +6,7 @@ final class DYMessageRailProbeTests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         addTeardownBlock { app.terminate() }
-        app.launchEnvironment = ["DOUDUO_MESSAGE_LAYOUT": "1", "DOUDUO_MESSAGE_FIXTURE": "1"]
+        app.launchEnvironment = ["DOUYIXIA_MESSAGE_LAYOUT": "1", "DOUYIXIA_MESSAGE_FIXTURE": "1"]
         app.launchArguments = ["-douyin_chrome_mode_v1", "rail", "-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO"]
         app.launch()
 

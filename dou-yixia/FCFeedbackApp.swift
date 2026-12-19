@@ -4,7 +4,7 @@ import SwiftUI
 enum FCFeedbackApp {
     static let name = "dou一下"
     /// 官网反馈接口的项目名
-    static let project = "DouDuo"
+    static let project = "dou-yixia"
 
     // 跟随亮 / 暗外观：系统语义色 + App 主色
     static var background: Color { .ddBackground }

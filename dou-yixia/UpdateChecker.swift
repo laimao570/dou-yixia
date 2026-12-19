@@ -1,7 +1,7 @@
 // 启动时检查有没有新版本。
 // 读发行版页 releases/latest 的跳转，最终 URL 就是 .../releases/tag/vX.Y.Z，从中取版本号（不走 API，免限流）。
 // GitHub 仓库 laimao570/dou-yixia（公开）。
-// 版本号先读本仓库的软件源 JSON（docs/source/douduo.json），读不到再看 GitHub 的 releases/latest 跳转；
+// 版本号先读本仓库的软件源 JSON（docs/source/douyixia.json），读不到再看 GitHub 的 releases/latest 跳转；
 // 更新方式：「去下载更新」打开本仓库 Releases 页，下载未签名 IPA 后自行签名安装。
 import Foundation
 import UIKit
@@ -15,9 +15,9 @@ struct DDUpdate: Equatable {
 enum DDUpdateChecker {
     static let repo = "laimao570/dou-yixia"
     /// 用户点过「关闭 / 去更新」的版本，记下来就不再提示这个版本
-    static let dismissedKey = "douduo_dismissed_update_v1"
+    static let dismissedKey = "douyixia_dismissed_update_v1"
     /// 本仓库分发：软件源 JSON 与更新页（Releases）
-    static let sourceURL = URL(string: "https://raw.githubusercontent.com/laimao570/dou-yixia/main/docs/source/douduo.json")!
+    static let sourceURL = URL(string: "https://raw.githubusercontent.com/laimao570/dou-yixia/main/docs/source/douyixia.json")!
     static let updatePage = URL(string: "https://github.com/laimao570/dou-yixia/releases/latest")!
     /// 「关于」跳转的开源仓库（GitHub，公开）
     static var repoURL: URL { URL(string: "https://github.com/\(repo)")! }
@@ -34,8 +34,8 @@ enum DDUpdateChecker {
     /// 有更新返回新版信息，没有/查不到返回 nil
     static func latest() async -> DDUpdate? {
         #if DEBUG
-        // 调试：DOUDUO_FAKEUPDATE=1 假装远端有 9.9.9，用来看弹窗长什么样
-        if ProcessInfo.processInfo.environment["DOUDUO_FAKEUPDATE"] == "1" {
+        // 调试：DOUYIXIA_FAKEUPDATE=1 假装远端有 9.9.9，用来看弹窗长什么样
+        if ProcessInfo.processInfo.environment["DOUYIXIA_FAKEUPDATE"] == "1" {
             return DDUpdate(version: "9.9.9", tag: "v9.9.9")
         }
         #endif

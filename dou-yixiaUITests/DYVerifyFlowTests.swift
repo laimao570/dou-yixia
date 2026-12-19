@@ -4,8 +4,8 @@ import XCTest
 final class DYVerifyFlowTests: XCTestCase {
     private func launch(_ decision: String) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO", "-douduo_whatsnew_seen_v1", "1.6.1", "-douduo_dismissed_update_v1", "9.9.9"]
-        app.launchEnvironment["DOUDUO_VERIFY_DEMO"] = decision
+        app.launchArguments = ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO", "-douyixia_whatsnew_seen_v1", "1.6.1", "-douyixia_dismissed_update_v1", "9.9.9"]
+        app.launchEnvironment["DOUYIXIA_VERIFY_DEMO"] = decision
         app.launch()
         return app
     }
@@ -41,12 +41,12 @@ final class DYVerifyFlowTests: XCTestCase {
     func testCommentsCloseAfterVerify() throws {
         for mode in ["classic", "duoClassic", "minimal", "rail"] {
             let app = XCUIApplication()
-            app.launchArguments = ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO", "-douduo_whatsnew_seen_v1", "1.6.1",
-                                   "-douduo_dismissed_update_v1", "9.9.9", "-duoduomain_tab_v1", "首页"]
-            app.launchEnvironment["DOUDUO_CHROME_MODE"] = mode
-            app.launchEnvironment["DOUDUO_HASHTAG_FIXTURE"] = "1"
-            app.launchEnvironment["DOUDUO_VERIFY_DEMO"] = #"{"verify_from":"verify_center","decision":"bogus"}"#
-            app.launchEnvironment["DOUDUO_VERIFY_DEMO_DELAY"] = "12"
+            app.launchArguments = ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO", "-douyixia_whatsnew_seen_v1", "1.6.1",
+                                   "-douyixia_dismissed_update_v1", "9.9.9", "-duoduomain_tab_v1", "首页"]
+            app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = mode
+            app.launchEnvironment["DOUYIXIA_HASHTAG_FIXTURE"] = "1"
+            app.launchEnvironment["DOUYIXIA_VERIFY_DEMO"] = #"{"verify_from":"verify_center","decision":"bogus"}"#
+            app.launchEnvironment["DOUYIXIA_VERIFY_DEMO_DELAY"] = "12"
             app.launch()
             let whatsNew = app.buttons["whatsnew.close"]
             if whatsNew.waitForExistence(timeout: 6) { whatsNew.tap() }

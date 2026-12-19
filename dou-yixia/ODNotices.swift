@@ -17,9 +17,9 @@ struct ODNotice: Codable, Identifiable, Equatable {
     var action: String?
     /// 打开 App 弹一次（默认是）；false 只进列表、亮红点
     var popup: Bool?
-    /// 只发给哪些 App（douduo / guoduo / oneduo / yinduo）；空 = 全部
+    /// 只发给哪些 App（douyixia / guoduo / oneduo / yinduo）；空 = 全部
     var apps: [String]?
-    /// 按 App 限版本，如 {"douduo": "<2.3.0"}；没写 = 全部版本
+    /// 按 App 限版本，如 {"douyixia": "<2.3.0"}；没写 = 全部版本
     var versions: [String: String]?
 
     var link: URL? { url.flatMap { URL(string: $0.trimmingCharacters(in: .whitespaces)) } }
@@ -33,14 +33,17 @@ struct ODNotice: Codable, Identifiable, Equatable {
 /// 新条目 id 没读过 → 通知入口亮红点；popup=false 不弹窗打扰。
 enum DDUpdateNotices {
     static let all: [ODNotice] = [
-        ODNotice(id: "update-1.2.5", title: "dou一下 1.2.5 更新",
+        ODNotice(id: "update-1.2.6", title: "dou一下 1.2.6 更新",
                  body: """
 本次更新：
+【修复】
+· 播放页排版变概念竖排，自动切回底部横胶囊
 【优化】
-· 工程改名为 dou-yixia，软件功能界面不变
-· 图标恢复正常比例，说明简洁整齐
+· 旧界面模式全下线，只剩我们的排版
+· 内部标识全改名，设置与账号自动迁移不丢
+· 软件源改名，旧订阅需重新添加新源
 【新增】
-· 致谢名单，名单内全部为参考
+· 设置里玻璃四档：透明 / 浅磨砂 / 常规 / 混合
 """, date: "2026-12-19", popup: false)
     ]
 }

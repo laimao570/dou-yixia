@@ -36,8 +36,9 @@ enum DDPalette {
     /// 强调红（全 App 唯一强调色）
     static let accent = Color(red: 1.0, green: 0.17, blue: 0.33)
     static let accentSoft = accent.opacity(0.12)
-    /// 第二十六轮（洋洋：透明玻璃，去掉白色外罩）：无底衬、无 tint 白雾，
-    /// 纯 Glass.clear 采样折射 + 边缘高光/内阴影；中心完全透明透背景。
+    /// 浅磨砂底衬（洋洋：纯透明压在花封面上字看不清）：只叠一层很浅的
+    /// 雾面，浅色白雾、深色黑雾，玻璃仍透背景，字先看清。
+    static let glassFrost = dyn(rgb(1, 1, 1, 0.34), rgb(0, 0, 0, 0.34))
     /// 选中内胶囊（底栏选中块：浅灰 / 深色提亮）
     static let glassSelected = dyn(rgb(0, 0, 0, 0.08), rgb(1, 1, 1, 0.18))
     /// 玻璃细描边（截图外圈那种浅灰细边 / 深色白细边）
@@ -75,7 +76,9 @@ enum DDPalette {
 ///   半透明材质（第五轮实测：真玻璃盖视频每帧重采样，下滑切条拖帧），展开态才转真玻璃。
 /// - 发热（serious/critical）或低电量模式时自动降级静态材质（elevated 实色底），
 ///   下一次界面重绘即生效；不监听通知、不加常驻开销。
-/// - 第二十六轮：无 tint、无白色底衬，纯透明折射；浅全浅、深全深跟随系统。
+/// - 玻璃效果设置 → 界面里调换（DDGlassStyle）：透明液态/浅磨砂（默认）/
+///   常规磨砂三种全局形态，另有仿 Muse 混合（悬浮钮透明、影响观感处常规）；
+///   浅全浅、深全深跟随系统。
 enum DDLiquidGlass {
     /// 当前是否允许真玻璃采样。读两个系统状态，纯计算无副作用。
     static var enabled: Bool {
@@ -120,12 +123,45 @@ struct DDGlassRefractionEdge<S: Shape>: View {
     }
 }
 
+/// 玻璃效果（设置 → 界面 → 玻璃效果，洋洋：做两版）：
+/// A 版三种形态全局调换：透明液态（Glass.clear 纯透明折射）/
+/// 浅磨砂（默认，clear + 一层浅雾面底衬）/ 常规磨砂（Glass.regular 最清楚）。
+/// B 版仿 Muse 混合：顶部等悬浮图标钮透明液态，影响观感处
+/// （时长徽标/刷新提示/面板/底部胶囊等带字面）常规磨砂。
+/// 全 App 玻璃只认这一个开关，改完一起换，不用重启。
+enum DDGlassStyle: String, CaseIterable, Identifiable {
+    case clear, frosted, regular, muse
+    static let key = "douyin_glass_style_v1"
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .clear: "透明"
+        case .frosted: "浅磨砂"
+        case .regular: "常规"
+        case .muse: "混合"
+        }
+    }
+    var subtitle: String {
+        switch self {
+        case .clear: "透明液态玻璃，最通透，花画面上字可能看不清"
+        case .frosted: "透明玻璃加一层浅雾面，还透背景，字看得清"
+        case .regular: "常规磨砂玻璃，雾面更实、最清楚"
+        case .muse: "仿 Muse：悬浮钮透明液态，带字处常规磨砂"
+        }
+    }
+}
+
+/// 玻璃面角色，只在仿 Muse 混合时分工，其余形态全局统一不看角色：
+/// floating = 顶部/侧边悬浮图标钮（圆钮、扇形），readability = 带字面
+/// （时长徽标、刷新提示、面板、底部胶囊、设置卡）。
+enum DDGlassRole { case floating, readability }
+
 /// 第二十五轮追加（洋洋：玻璃效果不一致，全改成底部胶囊液态玻璃效果，统一代码）：
-/// 全 App 只有这一套玻璃配方，以底部胶囊（ddLiquidGlassCapsule）为唯一标准——
-/// 第二十六轮去掉白色外罩：无底衬、无 tint，纯 Glass.clear 采样折射 +
-/// DDGlassRefractionEdge 边缘高光/内阴影，中心完全透明。播放钮/搜索钮/扇形/
-/// 面板/按钮只换形状。唯一例外是状态而非配方：扇形收起切 identity 停采样、
-/// 发热/低电量降级停采样，边缘不变不闪。
+/// 全 App 只有这一套玻璃组件，以底部胶囊（ddLiquidGlassCapsule）为唯一标准——
+/// 配方按设置里的玻璃效果（透明/浅磨砂/常规/仿 Muse 混合），边缘折射层共用。
+/// 播放钮/搜索钮/扇形/面板/按钮只换形状。唯一例外是状态而非配方：
+/// 扇形收起切 identity 停采样、发热/低电量降级停采样，边缘不变不闪；
+/// 停采样时浅磨砂底衬保留，静态态字一样看得清。
 struct DDLiquidGlassModifier<S: Shape>: ViewModifier {
     let shape: S
     var interactive: Bool = true
@@ -133,14 +169,27 @@ struct DDLiquidGlassModifier<S: Shape>: ViewModifier {
     var sampling: Bool = true
     /// 选中态功能色（点赞红/收藏黄/选项选中），只叠色不改配方
     var tintOverlay: Color? = nil
+    var role: DDGlassRole = .readability
+    @AppStorage(DDGlassStyle.key) private var styleRaw = DDGlassStyle.frosted.rawValue
     func body(content: Content) -> some View {
+        let style = DDGlassStyle(rawValue: styleRaw) ?? .frosted
+        // 仿 Muse 混合：悬浮钮走透明液态，带字面走常规磨砂
+        let effective: DDGlassStyle = style == .muse
+            ? (role == .floating ? .clear : .regular) : style
         let on = sampling && DDLiquidGlass.enabled
-        let glass: Glass = on ? Glass.clear.interactive(interactive) : .identity
+        let glass: Glass = if !on {
+            .identity
+        } else if effective == .regular {
+            Glass.regular.interactive(interactive)
+        } else {
+            Glass.clear.interactive(interactive)
+        }
         return content
             .environment(\.dyOnSystemGlass, true)
             .foregroundStyle(DDPalette.textPrimary)
             .background {
-                // 第二十六轮：去掉白色底衬外罩，中心纯透明；只有选中态功能色叠色。
+                // 浅磨砂：一层很浅的雾面底衬；透明/常规/混合不叠底衬。
+                if effective == .frosted { shape.fill(DDPalette.glassFrost) }
                 if let tintOverlay { shape.fill(tintOverlay.opacity(0.22)) }
             }
             .glassEffect(glass, in: shape)
@@ -155,8 +204,9 @@ extension View {
     func ddLiquidGlass<S: Shape>(in shape: S, interactive: Bool = true) -> some View {
         modifier(DDLiquidGlassModifier(shape: shape, interactive: interactive))
     }
+    /// 悬浮图标圆钮：混合形态下透明液态（仿 Muse 顶部钮）。
     func ddLiquidGlassCircle(interactive: Bool = true) -> some View {
-        ddLiquidGlass(in: .circle, interactive: interactive)
+        modifier(DDLiquidGlassModifier(shape: Circle(), interactive: interactive, role: .floating))
     }
     /// 底部胶囊本体（配方标准出处），其余入口与它同组件同参数。
     func ddLiquidGlassCapsule(interactive: Bool = true) -> some View {
@@ -167,7 +217,7 @@ extension View {
     }
     /// 扇形外圈：同配方，收起停采样保流畅，展开与底部胶囊一致。
     func ddLiquidGlassFan(expanded: Bool) -> some View {
-        modifier(DDLiquidGlassModifier(shape: Circle(), sampling: expanded))
+        modifier(DDLiquidGlassModifier(shape: Circle(), sampling: expanded, role: .floating))
     }
 }
 
@@ -187,14 +237,10 @@ struct DDTheme {
         // rail x=1223, 54pt capsule spans 73px. 8 * 54 / 73 ≈ 6pt leading.
         // This is not the system column width; runtime geometry still determines that.
         let expandedRailOpticalInset: CGFloat = 6
-        // 右侧栏统一线框图标；进度环参照系统电量环的实白圆头线条。
+        // 右侧栏统一线框图标。
         let actionGlyphStroke: CGFloat = 1.8
         let actionGlyphSize: CGFloat = 27
-        let moduleGlyphSize: CGFloat = 20
         let moreGlyphSize: CGFloat = 23
-        let inputInactiveRailOpacity: Double = 0.25
-        let progressRingWidth: CGFloat = 3.2
-        let progressRingTrackOpacity: Double = 0.22
         let actionItemSpacing: CGFloat = 9     // 原 12，整体缩 1/4
         let actionGroupSpacing: CGFloat = 12   // 原 16，整体缩 1/4
     }
@@ -295,7 +341,7 @@ extension View {
         modifier(DDLiquidGlassModifier(shape: shape, tintOverlay: tintOverlay))
     }
     func ddGlassCircle(_ tint: Color? = nil) -> some View {
-        ddSystemGlassStatic(in: .circle, tintOverlay: tint)
+        modifier(DDLiquidGlassModifier(shape: Circle(), tintOverlay: tint, role: .floating))
     }
     func ddGlassCapsule() -> some View {
         ddSystemGlassStatic(in: .capsule)
@@ -344,9 +390,7 @@ enum WuWeiDesign {
     }
 }
 
-// Only feed pages publish actions to the shared safe-area rail.
 extension EnvironmentValues {
-    @Entry var dyRootRailTab: DYTab? = nil
     /// 评论面板右侧已经让开系统竖栏（外层按遮挡区缩窄了宽度），面板内不必再给关闭键额外留 88pt。
     @Entry var dyCommentTrailingCleared: Bool = false
     /// 系统铰链为 closed（合屏）。由根视图 DYHingeStateRoot 统一下发。

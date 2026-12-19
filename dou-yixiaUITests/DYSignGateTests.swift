@@ -5,11 +5,11 @@ final class DYSignGateTests: XCTestCase {
     func testSendBlockedUntilSigningCompletes() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "rail"
-        app.launchEnvironment["DOUDUO_HASHTAG_FIXTURE"] = "1"
-        app.launchEnvironment["DOUDUO_SIGN_DELAY"] = "25"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "rail"
+        app.launchEnvironment["DOUYIXIA_HASHTAG_FIXTURE"] = "1"
+        app.launchEnvironment["DOUYIXIA_SIGN_DELAY"] = "25"
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO",
-                                "-douduo_dismissed_update_v1", "9.9.9", "-duoduomain_tab_v1", "首页"]
+                                "-douyixia_dismissed_update_v1", "9.9.9", "-duoduomain_tab_v1", "首页"]
         app.launch()
         let cur = app.staticTexts["douyin.currentID"].firstMatch
         XCTAssertTrue(cur.waitForExistence(timeout: 20))
@@ -58,11 +58,11 @@ final class DYSignGateTests: XCTestCase {
     func testModuleMenuMessagesEntry() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "rail"
-        app.launchEnvironment["DOUDUO_HASHTAG_FIXTURE"] = "1"
-        app.launchEnvironment["DOUDUO_MESSAGE_FIXTURE"] = "1"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "rail"
+        app.launchEnvironment["DOUYIXIA_HASHTAG_FIXTURE"] = "1"
+        app.launchEnvironment["DOUYIXIA_MESSAGE_FIXTURE"] = "1"
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO",
-                                "-douduo_dismissed_update_v1", "9.9.9", "-duoduomain_tab_v1", "首页"]
+                                "-douyixia_dismissed_update_v1", "9.9.9", "-duoduomain_tab_v1", "首页"]
         app.launch()
         let menu = app.buttons["douyin.module.menu"].firstMatch
         XCTAssertTrue(menu.waitForExistence(timeout: 30)); menu.tap()

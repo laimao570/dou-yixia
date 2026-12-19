@@ -68,7 +68,7 @@ struct ODAboutContent: Codable, Equatable {
         ]),
         Section(id: "family", title: "我们的其他 App", footer: nil, only: nil, hide: nil, items: [
             Item(id: "yinduo", kind: "app", title: "音多 YinDuo", subtitle: "音乐本无门户，多平台聚合（iPhone）", icon: "yinduo.png", url: "https://github.com/81199000/YinDuo"),
-            Item(id: "douduo", kind: "app", title: "dou一下", subtitle: "第三方抖音客户端", icon: "douduo.png", url: "https://github.com/laimao570/dou-yixia"),
+            Item(id: "douyixia", kind: "app", title: "dou一下", subtitle: "第三方抖音客户端", icon: "douyixia.png", url: "https://github.com/laimao570/dou-yixia"),
             Item(id: "guoduo", kind: "app", title: "果多 GuoDuo", subtitle: "红果短剧客户端", icon: "guoduo.png", url: "https://github.com/81199000/GuoDuo"),
             Item(id: "guoduo-tv", kind: "app", title: "果多 TV", subtitle: "安卓电视版", icon: "guoduo.png", url: "https://github.com/81199000/GuoDuo-TV"),
             Item(id: "oneduo", kind: "app", title: "一键签 OneDuo", subtitle: "电脑一键签名装机", icon: "oneduo.png", url: "https://github.com/81199000/OneDuo"),
@@ -159,7 +159,7 @@ enum ODDouyinAccount {
 }
 
 /// 关于页里从官网来的那几组（每组一个 Section），直接放进 List / Form。
-/// app：当前 App 的 id（douduo / guoduo），用来去掉自己、按 only / hide 过滤。
+/// app：当前 App 的 id（douyixia / guoduo），用来去掉自己、按 only / hide 过滤。
 struct ODAboutSections: View {
     let app: String
     var titleColor: Color = .primary
@@ -275,7 +275,7 @@ struct ODLinkRow: View {
     private var bundled: String? {
         switch item.icon {
         case "yinduo.png": "FamilyYinDuo"
-        case "douduo.png": "FamilyDouDuo"
+        case "douyixia.png": "FamilyDouYixia"
         case "guoduo.png": "FamilyGuoDuo"
         case "oneduo.png": "FamilyOneDuo"
         default: nil
