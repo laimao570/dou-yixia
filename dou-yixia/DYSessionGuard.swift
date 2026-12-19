@@ -118,7 +118,7 @@ final class DYSessionWatch: NSObject, WKHTTPCookieStoreObserver {
 
 extension Notification.Name {
     /// 本机抖音登录被清掉（不是 App 自己退出 / 切换）
-    static let dySessionLost = Notification.Name("douduo.sessionLost")
+    static let dySessionLost = Notification.Name("douyixia.sessionLost")
 }
 
 /// 根界面挂一次：登录丢了弹提示，可直接去登录

@@ -56,12 +56,12 @@ final class DYClipboardLinkWatcher: ObservableObject {
     func check() {
         #if DEBUG
         // 模拟器的 SpringBoard 弹不出「允许粘贴」（系统读剪贴板必被拒），测试直接把文字交进来
-        if let text = ProcessInfo.processInfo.environment["DOUDUO_SHARE_TEXT"], handledText == nil { handle(text); return }
+        if let text = ProcessInfo.processInfo.environment["DOUYIXIA_SHARE_TEXT"], handledText == nil { handle(text); return }
         #endif
         // 只在前台活跃时读：启动过程中（inactive）读剪贴板会被系统直接拒绝，也不弹「允许粘贴」
         guard UIApplication.shared.applicationState == .active else { return }
         // 自动翻页做性能对照时不读剪贴板：调试工具会往剪贴板塞东西，弹出的「允许粘贴」会把翻页卡住
-        guard ProcessInfo.processInfo.environment["DOUDUO_AUTOSWIPE"] == nil else { return }
+        guard ProcessInfo.processInfo.environment["DOUYIXIA_AUTOSWIPE"] == nil else { return }
         let board = UIPasteboard.general
         guard board.changeCount != lastChangeCount else { return }
         lastChangeCount = board.changeCount

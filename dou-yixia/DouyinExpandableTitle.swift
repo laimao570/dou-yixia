@@ -8,8 +8,8 @@ extension EnvironmentValues {
 
 private enum DYCaptionText {
     static let basePointSize = 15.0
-    static let expandURL = URL(string: "douduo://expand-caption")!
-    static let actionURL = URL(string: "douduo://expand-caption?action=toggle")!
+    static let expandURL = URL(string: "douyixia://expand-caption")!
+    static let actionURL = URL(string: "douyixia://expand-caption?action=toggle")!
     static let expandSuffix = "\u{2060}…\u{00a0}展\u{2060}开"
 
     static func styled(_ text: String, hashtags: [String], foreground: Color, link: URL? = nil,

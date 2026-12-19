@@ -39,9 +39,9 @@ enum DYVideoFit {
         }
     }
 
-    /// 经典、概念走顶栏更多；其余界面模式走播放页更多（本文件单独参与脚本测试，不引用 DDChromeMode）。
+    /// 只有底部横胶囊（duoClassic）走顶栏更多（本文件单独参与脚本测试，不引用 DDChromeMode）。
     static func moreSurface(for chromeMode: String) -> Surface {
-        chromeMode == "duoClassic" || chromeMode == "concept" ? .classicMore : .upstreamMore
+        chromeMode == "duoClassic" ? .classicMore : .upstreamMore
     }
 
     static func storedFillWidth(in defaults: UserDefaults) -> Bool {

@@ -5,7 +5,7 @@ import SwiftUI
 /// No media or account data is captured, and this code is absent from Release.
 @MainActor
 enum DYSearchPlaybackProbe {
-    static var enabled: Bool { ProcessInfo.processInfo.environment["DOUDUO_PLAYBACK_FIXTURE"] == "1" }
+    static var enabled: Bool { ProcessInfo.processInfo.environment["DOUYIXIA_PLAYBACK_FIXTURE"] == "1" }
     static var readers: [UUID: () -> [String: Any]] = [:]
     static var appearances: [String: Int] = [:]
     static var disappearances: [String: Int] = [:]

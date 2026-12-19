@@ -3,7 +3,7 @@ import Foundation
 import UIKit
 
 /// 网页端还没接的接口，在登录态的签名页里实测一遍（方案见 docs/web-api-gap-plan.md）。
-/// 用法：启动环境变量 DOUDUO_WEBAPI=1，结果在 Documents/ddlog.txt 里找 DDGAP 开头的行。
+/// 用法：启动环境变量 DOUYIXIA_WEBAPI=1，结果在 Documents/ddlog.txt 里找 DDGAP 开头的行。
 /// 只发读请求；只记 HTTP 状态、status_code、字段名和列表长度，不记正文、cookie、凭证。
 /// 参数名都照网页 bundle 里的调用写。
 @MainActor
@@ -121,7 +121,7 @@ enum DYWebApiProbe {
     }
 
     /// 评论发图前两步的实测：取凭证 → 传一张 64×64 的纯色小图到 ImageX。不发评论。
-    /// 用法：DOUDUO_IMGUP=1。会在自己账号的图床里留一张没人引用的小图。
+    /// 用法：DOUYIXIA_IMGUP=1。会在自己账号的图床里留一张没人引用的小图。
     static func uploadSmoke(_ bridge: DouyinBridge) async {
         func log(_ s: String) { DYLiveModel.log("DDGAP imgup " + s) }
         let size = CGSize(width: 64, height: 64)

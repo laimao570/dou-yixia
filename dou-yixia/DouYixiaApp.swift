@@ -48,7 +48,7 @@ final class DouYixiaAppDelegate: NSObject, UIApplicationDelegate {
             }
         }
         // 播放中直接丢掉 VLC 控制器（模拟离开推荐页时直播卡整页销毁），量主线程被占多久
-        if ProcessInfo.processInfo.environment["DOUDUO_VLCDEINIT_TEST"] == "1", let f = DYVideoCacheProbe.anyLocal() {
+        if ProcessInfo.processInfo.environment["DOUYIXIA_VLCDEINIT_TEST"] == "1", let f = DYVideoCacheProbe.anyLocal() {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
                 var v: VLCPlayerController? = VLCPlayerController()
                 let surface = UIView(frame: CGRect(x: 0, y: 0, width: 160, height: 90))
@@ -65,7 +65,7 @@ final class DouYixiaAppDelegate: NSObject, UIApplicationDelegate {
                 }
             }
         }
-        if ProcessInfo.processInfo.environment["DOUDUO_AUDIOGUARD_TEST"] == "1" {
+        if ProcessInfo.processInfo.environment["DOUYIXIA_AUDIOGUARD_TEST"] == "1" {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
                 let s = AVAudioSession.sharedInstance()
                 try? s.setCategory(.playback, options: DYLaunchMute.sessionOptions); try? s.setActive(true)
@@ -97,20 +97,22 @@ final class DouYixiaAppDelegate: NSObject, UIApplicationDelegate {
         }
         #endif
         #if DEBUG
-        if ProcessInfo.processInfo.environment["DOUDUO_RESET_HASHTAG_FILTER"] == "1" {
+        if ProcessInfo.processInfo.environment["DOUYIXIA_RESET_HASHTAG_FILTER"] == "1" {
             UserDefaults.standard.removeObject(forKey: DYHashtagFilter.storageKey)
         }
-        if let appearance = ProcessInfo.processInfo.environment["DOUDUO_APPEARANCE"] {
+        if let appearance = ProcessInfo.processInfo.environment["DOUYIXIA_APPEARANCE"] {
             if appearance == "reset" { UserDefaults.standard.removeObject(forKey: DDAppearance.key) }
             else { UserDefaults.standard.set(appearance, forKey: DDAppearance.key) }
         }
-        // 自动测试用：DOUDUO_CHROME_MODE=classic|rail|minimal 启动时写入界面模式（不用 -key 启动参数，那会盖住运行时修改）
-        if let m = ProcessInfo.processInfo.environment["DOUDUO_CHROME_MODE"] { UserDefaults.standard.set(m, forKey: "douyin_chrome_mode_v1") }
+        // 自动测试用：旧界面模式已下线，DOUYIXIA_CHROME_MODE 传什么都只写底部横胶囊
+        if ProcessInfo.processInfo.environment["DOUYIXIA_CHROME_MODE"] != nil {
+            UserDefaults.standard.set(DDChromeMode.defaultMode.rawValue, forKey: DDChromeMode.key)
+        }
         if DYMessageFixture.enabled { UserDefaults.standard.set(0.36, forKey: "douyin_message_sidebar_fraction_v1") }
         #endif
         #if DEBUG
-        // 自动测试用：DOUDUO_ACTTEST=<aweme_id> → 起播后直接打点赞/收藏接口，结果写 ddlog
-        if let aid = ProcessInfo.processInfo.environment["DOUDUO_ACTTEST"] {
+        // 自动测试用：DOUYIXIA_ACTTEST=<aweme_id> → 起播后直接打点赞/收藏接口，结果写 ddlog
+        if let aid = ProcessInfo.processInfo.environment["DOUYIXIA_ACTTEST"] {
             DispatchQueue.main.asyncAfter(deadline: .now() + 14) {
                 Task { @MainActor in
                     let bridge = actTestBridge
@@ -127,8 +129,8 @@ final class DouYixiaAppDelegate: NSObject, UIApplicationDelegate {
                 }
             }
         }
-        // 自动测试用：DOUDUO_LIVETEST=1 → 对比不同 Referer 下是否能拿到视频轨
-        if ProcessInfo.processInfo.environment["DOUDUO_LIVETEST"] == "1" {
+        // 自动测试用：DOUYIXIA_LIVETEST=1 → 对比不同 Referer 下是否能拿到视频轨
+        if ProcessInfo.processInfo.environment["DOUYIXIA_LIVETEST"] == "1" {
             Task { @MainActor in
                 let rooms = (try? await actTestBridge.fetchLive(reset: true)) ?? []
                 LocalVideoLaunch.log("DDLIVE rooms=\(rooms.count)")
@@ -150,8 +152,8 @@ final class DouYixiaAppDelegate: NSObject, UIApplicationDelegate {
                 LocalVideoLaunch.log("DDLIVE done")
             }
         }
-        // 自动测试用：DOUDUO_BGTEST=1 → 起播 20 秒后模拟一次「进后台」，验证停声链路
-        if ProcessInfo.processInfo.environment["DOUDUO_BGTEST"] == "1" {
+        // 自动测试用：DOUYIXIA_BGTEST=1 → 起播 20 秒后模拟一次「进后台」，验证停声链路
+        if ProcessInfo.processInfo.environment["DOUYIXIA_BGTEST"] == "1" {
             DispatchQueue.main.asyncAfter(deadline: .now() + 20) {
                 LocalVideoLaunch.log("DDBG bgtest pauseAll")
                 DDPlayback.shared.pauseAll()
@@ -169,11 +171,12 @@ struct DouYixiaApp: App {
     @AppStorage(DDAppearance.key) private var appearance = DDAppearance.system.rawValue
     /// 进直播间 / 沉浸模式隐藏时间 / 信号：只能挂在根上才生效（页面嵌在分页容器里，它自己的 statusBarHidden 传不到窗口）
     @ObservedObject private var statusBar = DDStatusBarPolicy.shared
-    @AppStorage(DDChromeMode.key) private var chromeModeRaw = DDChromeMode.classic.rawValue
     @AppStorage(DDHeatMonitor.key) private var heatHUD = false
 
     init() {
-        // 发热浮窗只留给调试：设置里没有开关，存过的开启状态每次启动清掉，只认启动参数 -douduo_heat_hud_v1 YES
+        // 1.2.6 全改名迁移最先跑，早于任何设置 / 账号读取
+        DDDouYixiaMigration.apply()
+        // 发热浮窗只留给调试：设置里没有开关，存过的开启状态每次启动清掉，只认启动参数 -douyixia_heat_hud_v1 YES
         UserDefaults.standard.removeObject(forKey: DDHeatMonitor.key)
         DDChromeMode.migrateRetiredModes()
         DDNewDefaults.apply()
@@ -216,22 +219,22 @@ struct DouYixiaApp: App {
                 DDPalette.background.ignoresSafeArea()
             Group {
                 #if DEBUG
-                if ProcessInfo.processInfo.environment["DOUDUO_SETTINGS_PROBE"] == "1" {
+                if ProcessInfo.processInfo.environment["DOUYIXIA_SETTINGS_PROBE"] == "1" {
                     DYSettingsScreen()
-                } else if ProcessInfo.processInfo.environment["DOUDUO_SHARE_LAYOUT"] == "1" {
+                } else if ProcessInfo.processInfo.environment["DOUYIXIA_SHARE_LAYOUT"] == "1" {
                     DYForwardLayoutProbe()
-                } else if let rel = ProcessInfo.processInfo.environment["DOUDUO_RELATIONS_PROBE"],
+                } else if let rel = ProcessInfo.processInfo.environment["DOUYIXIA_RELATIONS_PROBE"],
                           rel == "following" || rel == "followers" {
                     DYRelationsProbe(kind: rel == "following" ? .following : .followers)
-                } else if ProcessInfo.processInfo.environment["DOUDUO_NOTICE_PROBE"] == "1" {
+                } else if ProcessInfo.processInfo.environment["DOUYIXIA_NOTICE_PROBE"] == "1" {
                     DYNoticeProbe()
-                } else if ProcessInfo.processInfo.environment["DOUDUO_MESSAGE_LAYOUT"] == "1" {
+                } else if ProcessInfo.processInfo.environment["DOUYIXIA_MESSAGE_LAYOUT"] == "1" {
                     DYMessageLayoutProbe()
-                } else if ProcessInfo.processInfo.environment["DOUDUO_APPEARANCE_WEB_FIXTURE"] == "1" || ProcessInfo.processInfo.environment["DOUDUO_APPEARANCE_WEB_LIVE"] == "1" {
+                } else if ProcessInfo.processInfo.environment["DOUYIXIA_APPEARANCE_WEB_FIXTURE"] == "1" || ProcessInfo.processInfo.environment["DOUYIXIA_APPEARANCE_WEB_LIVE"] == "1" {
                     DDAppearanceWebProbe()
-                } else if ProcessInfo.processInfo.environment["DOUDUO_TITLETEST"] == "1" {
+                } else if ProcessInfo.processInfo.environment["DOUYIXIA_TITLETEST"] == "1" {
                     DYTitleLayoutProbe()
-                } else if ProcessInfo.processInfo.environment["DOUDUO_LOGIN_AUTOCAP"] == "1" {
+                } else if ProcessInfo.processInfo.environment["DOUYIXIA_LOGIN_AUTOCAP"] == "1" {
                     // 真机抓手机号登录请求：直接打开登录页，自动填假号码点「获取验证码」「登录」（配合 DRYRUN，请求不出本机）
                     DYAppLoginScreen()
                 } else if let target = LocalVideoLaunch.target {
@@ -250,8 +253,6 @@ struct DouYixiaApp: App {
             .onAppear { DDAppearance.applyToWindows(appearance) }
             .onChange(of: appearance) { _, value in DDAppearance.applyToWindows(value) }
             .statusBarHidden(statusBar.hidden)
-            // 概念模式不再全局藏时间 / 信号：只在 Duo 外屏播放时藏，由首页按播放状态上报 immersive
-            .onAppear { statusBar.concept = false }
             // 发热监控浮窗：设置里开关，切回前台时按场景重挂
             .onAppear { DDHeatHUD.sync() }
             .onChange(of: heatHUD) { _, _ in DDHeatHUD.sync() }
@@ -293,7 +294,7 @@ struct DouYixiaApp: App {
                 // 而所有页面都要求显示（真机日志 prefersStatusBarHidden=false）。回前台后让各层重新上报一次。
                 // 真机对照：不刷新时切回 2/2 次时间消失，刷新后 0/2。
                 for delay in [0.3, 1.0] {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) { DDStatusBarShield.sync(); DDStatusBarRefresh.run() }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) { DDStatusBarRefresh.run() }
                 }
                 // 自动续火花：回前台重排下一次零点任务；零点没开着就由下面的 tick 补发。
                 DYStreakKeeper.shared.scheduleNextRun()
@@ -384,12 +385,12 @@ struct DYOfflineAutomaticDownload: ViewModifier {
 }
 
 #if DEBUG
-/// 给 DOUDUO_ACTTEST 用的、独立于界面的桥接实例
+/// 给 DOUYIXIA_ACTTEST 用的、独立于界面的桥接实例
 @MainActor
 let actTestBridge = DouyinBridge()
 #endif
 
-/// 用法：启动环境变量 DOUDUO_LOCALVIDEO=<Documents 里的文件名或绝对路径> [DOUDUO_LOCALFIT=0]
+/// 用法：启动环境变量 DOUYIXIA_LOCALVIDEO=<Documents 里的文件名或绝对路径> [DOUYIXIA_LOCALFIT=0]
 /// 直接把本地视频丢进播放页。Release 也认，用来在同一条片子上比较渲染开销；没设变量时不进这里。
 enum LocalVideoLaunch {
     static func log(_ s: String) {
@@ -400,10 +401,10 @@ enum LocalVideoLaunch {
     }
     static var target: (url: URL, fill: Bool)? {
         let env = ProcessInfo.processInfo.environment
-        guard let p = env["DOUDUO_LOCALVIDEO"] else { return nil }
+        guard let p = env["DOUYIXIA_LOCALVIDEO"] else { return nil }
         let url = p.hasPrefix("/") ? URL(fileURLWithPath: p)
             : FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent(p)
-        return (url, env["DOUDUO_LOCALFIT"] != "0")
+        return (url, env["DOUYIXIA_LOCALFIT"] != "0")
     }
 }
 
@@ -424,13 +425,13 @@ struct LocalVideoPlaybackView: View {
                                 compactChrome: true, onEnded: nil, onDoubleTap: nil,
                                 onSavePosition: { _ in }, onClose: {}, fillWidth: fillWidth,
                                 onFillWidthChange: { fillWidth = $0 },
-                                videoAspect: Double(ProcessInfo.processInfo.environment["DOUDUO_LOCALASPECT"] ?? "") ?? 0)
+                                videoAspect: Double(ProcessInfo.processInfo.environment["DOUYIXIA_LOCALASPECT"] ?? "") ?? 0)
         }
     }
 }
 
 #if DEBUG
-/// 接口探针：DOUDUO_APITEST=1，用界面里那个挂在窗口上的签名页跑
+/// 接口探针：DOUYIXIA_APITEST=1，用界面里那个挂在窗口上的签名页跑
 @MainActor enum DDApiProbe {
     static func run(_ b: DouyinBridge) async {
                 try? await Task.sleep(nanoseconds: 6_000_000_000)
@@ -477,7 +478,7 @@ struct LocalVideoPlaybackView: View {
 #endif
 
 #if DEBUG
-/// 搜索分类探针：DOUDUO_SEARCHCAT=1，在隐藏网页里跑各分类搜索接口，只记形状（键名/条数/业务码），不记内容
+/// 搜索分类探针：DOUYIXIA_SEARCHCAT=1，在隐藏网页里跑各分类搜索接口，只记形状（键名/条数/业务码），不记内容
 @MainActor enum DDSearchCatProbe {
     static func run(_ b: DouyinBridge) async {
         try? await Task.sleep(nanoseconds: 8_000_000_000)
@@ -529,9 +530,7 @@ final class DDStatusBarPolicy: ObservableObject {
     static let shared = DDStatusBarPolicy()
     @Published var liveRoom = false { didSet { if liveRoom != oldValue { trace("live") } } }
     @Published var immersive = false { didSet { if immersive != oldValue { trace("immersive") } } }
-    /// 盖在全屏页上也藏时间 / 信号（顶层遮罩窗口）：概念模式 Duo 外屏打开消息 / 我的时开
-    @Published var concept = false { didSet { if concept != oldValue { DDStatusBarShield.sync(); trace("concept") } } }
-    var hidden: Bool { liveRoom || immersive || concept }
+    var hidden: Bool { liveRoom || immersive }
     /// 诊断：谁改了状态栏策略，0.6 秒后窗口里状态栏实际藏没藏（DDSTATUSBAR policy …）
     private func trace(_ src: String) {
         let want = hidden
@@ -541,39 +540,6 @@ final class DDStatusBarPolicy: ObservableObject {
             DYLiveModel.log("DDSTATUSBAR policy src=\(src) want=\(want) actual=\(actual)")
         }
     }
-}
-
-/// 概念模式全局藏状态栏：信息 / 我的 / 搜索 / 博主页这些全屏页各自是独立的控制器，根上的 statusBarHidden 管不到。
-/// 状态栏由最上层的可见全屏窗口说了算，所以挂一层透明、不接触摸的顶层窗口，由它回答「藏」。
-/// 只在概念模式下显示这层窗口，其他模式完全不碰（各页面自己的显示 / 隐藏照旧）。
-@MainActor enum DDStatusBarShield {
-    private static var window: UIWindow?
-
-    static func sync() {
-        let on = DDStatusBarPolicy.shared.concept
-        guard on else { window?.isHidden = true; return }
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first else { return }
-        if window?.windowScene !== scene {
-            window?.isHidden = true
-            let w = DDShieldWindow(windowScene: scene)
-            w.windowLevel = .alert
-            w.backgroundColor = .clear
-            w.isUserInteractionEnabled = false
-            w.accessibilityElementsHidden = true
-            let vc = DDShieldController()
-            vc.view.backgroundColor = .clear
-            w.rootViewController = vc
-            window = w
-        }
-        window?.isHidden = false
-        window?.rootViewController?.setNeedsStatusBarAppearanceUpdate()
-    }
-}
-
-private final class DDShieldController: UIViewController {
-    override var prefersStatusBarHidden: Bool { DDStatusBarPolicy.shared.hidden }
-    override var preferredStatusBarUpdateAnimation: UIStatusBarAnimation { .none }
 }
 
 private final class DDShieldWindow: UIWindow {
@@ -599,7 +565,7 @@ enum DDStatusBarRefresh {
 }
 
 #if DEBUG
-/// 客户端标识 A/B 探针：DOUDUO_CLIENTAB=1。同一接口交替用网页标识（pc_client_type=1）与
+/// 客户端标识 A/B 探针：DOUYIXIA_CLIENTAB=1。同一接口交替用网页标识（pc_client_type=1）与
 /// Mac 客户端标识（pc_client_type=3 / update_version_code=808000）原生直连，只记条数与拦截类型
 @MainActor enum DDClientABProbe {
     static func run() async {

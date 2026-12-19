@@ -15,8 +15,8 @@ final class DYPreloader {
     /// 发热按档位降（serious 2、critical 1），蜂窝按流量策略降。
     static let maxPlayers = 3
     static var ahead: Int {
-        // 对照用：DOUDUO_PRELOAD=<条数> 临时改预热条数；没设时行为不变
-        if let n = ProcessInfo.processInfo.environment["DOUDUO_PRELOAD"].flatMap(Int.init), n >= 0 { return min(maxPlayers, n) }
+        // 对照用：DOUYIXIA_PRELOAD=<条数> 临时改预热条数；没设时行为不变
+        if let n = ProcessInfo.processInfo.environment["DOUYIXIA_PRELOAD"].flatMap(Int.init), n >= 0 { return min(maxPlayers, n) }
         return min(maxPlayers, DYNetPolicy.current.preload)
     }
     /// 最近几条做「预解码首帧 + preroll」（更远的只备播放器）；但**数据一到就登记可播**，

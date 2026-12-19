@@ -1,7 +1,7 @@
 #if DEBUG
 import Foundation
 
-/// 扫抖音 web 前端 bundle 里的接口路径（DEBUG 诊断用，DOUDUO_APISCAN=1 触发）
+/// 扫抖音 web 前端 bundle 里的接口路径（DEBUG 诊断用，DOUYIXIA_APISCAN=1 触发）
 @MainActor
 enum DYApiScanner {
     static func run(_ bridge: DouyinBridge) async {

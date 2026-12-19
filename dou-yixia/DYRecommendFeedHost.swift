@@ -178,7 +178,7 @@ extension DYRecommendFeedHost {
     /// 现在到一条算一条：第一条到了立刻开播，后面每到一条马上备好播放器。
     func feedGrew() {
         #if DEBUG
-        if ProcessInfo.processInfo.environment["DOUDUO_HASHTAG_FIXTURE"] == "1" { return }
+        if ProcessInfo.processInfo.environment["DOUYIXIA_HASHTAG_FIXTURE"] == "1" { return }
         #endif
         feed.syncLikedOverrides()
         guard initialized, !refreshing, !feed.offlinePlayback, tab == .recommend,
@@ -209,7 +209,7 @@ extension DYRecommendFeedHost {
         }
         add(Array(feed.items.dropFirst((currentIndex ?? -1) + 1)) + feed.pool)
         #if DEBUG
-        if ProcessInfo.processInfo.environment["DOUDUO_HASHTAG_FIXTURE"] == "1" { return result }
+        if ProcessInfo.processInfo.environment["DOUYIXIA_HASHTAG_FIXTURE"] == "1" { return result }
         #endif
         var pagesWithoutCandidates = 0
         for _ in 0..<max(4, (count + 4) / 5) {
@@ -395,8 +395,8 @@ extension DYRecommendFeedHost {
 
     func focusCurrent() {
         #if DEBUG
-        if ProcessInfo.processInfo.environment["DOUDUO_HASHTAG_FIXTURE"] == "1", !feed.offlinePlayback {
-            if ProcessInfo.processInfo.environment["DOUDUO_OFFLINE_FIXTURE_URL"] != nil, let i = currentIndex {
+        if ProcessInfo.processInfo.environment["DOUYIXIA_HASHTAG_FIXTURE"] == "1", !feed.offlinePlayback {
+            if ProcessInfo.processInfo.environment["DOUYIXIA_OFFLINE_FIXTURE_URL"] != nil, let i = currentIndex {
                 preloader.update(feed.items, current: i)
             }
             return
@@ -624,7 +624,7 @@ extension DYRecommendFeedHost {
         let keepAll: Bool
         #if DEBUG
         // 固定播放样本不会补拉推荐，布局切换时要保留后续测试视频。
-        keepAll = ProcessInfo.processInfo.environment["DOUDUO_PLAYBACK_FIXTURE"] == "1"
+        keepAll = ProcessInfo.processInfo.environment["DOUYIXIA_PLAYBACK_FIXTURE"] == "1"
         #else
         keepAll = false
         #endif
@@ -658,7 +658,7 @@ extension DYRecommendFeedHost {
 
     func saveSession() {
         #if DEBUG
-        if ProcessInfo.processInfo.environment["DOUDUO_HASHTAG_FIXTURE"] == "1" { return }
+        if ProcessInfo.processInfo.environment["DOUYIXIA_HASHTAG_FIXTURE"] == "1" { return }
         #endif
         guard let id = currentID, feed.items.contains(where: { $0.id == id }) else { return }
         var positions = resume
@@ -768,7 +768,7 @@ struct DYRefreshProbeAnchor: View {
 enum DYFeedOrientation {
     static func playAreaIsWide(_ geo: GeometryProxy) -> Bool {
         #if DEBUG
-        if ProcessInfo.processInfo.environment["DOUDUO_FORCEWIDE"] == "1" { return true }
+        if ProcessInfo.processInfo.environment["DOUYIXIA_FORCEWIDE"] == "1" { return true }
         #endif
         return DYVideoFit.feedPlaysLandscape(window: geo.size, halfFolded: DYDuoMetrics.foldIsActive(geo))
     }

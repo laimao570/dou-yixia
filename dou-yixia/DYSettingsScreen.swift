@@ -13,14 +13,11 @@ struct DYSettingsScreen: View {
     @Environment(\.appTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     @AppStorage(DDAppearance.key) private var appearance = DDAppearance.system.rawValue
-    @AppStorage(DDChromeMode.key) private var chromeMode = DDChromeMode.classic.rawValue
+    @AppStorage(DDGlassStyle.key) private var glassStyle = DDGlassStyle.frosted.rawValue
     @AppStorage(DDHomeLayout.key) private var homeLayout = DDHomeLayout.douyin.rawValue
     @AppStorage(DDHomeLayout.switchEnabledKey) private var layoutSwitchEnabled = true
-    @AppStorage(DYConceptMetrics.railGlassKey) private var conceptRailGlass = true
     @AppStorage(DYDuoStatusPrefs.outerShowKey) private var outerStatusShown = false
     @AppStorage(DDFrameRateCap.key) private var cap60 = false
-    @AppStorage(DYDuoStatusPrefs.alignOuterKey) private var alignOuter = false
-    @AppStorage(DYDuoStatusPrefs.alignInnerKey) private var alignInner = true
     @AppStorage(DYLetterboxFill.key) private var letterboxBlur = DYLetterboxFill.defaultOn
     @AppStorage(DYAutoPiP.storageKey) private var autoPiP = false
     @AppStorage(DYLaunchMute.key) private var launchMuted = false
@@ -61,6 +58,17 @@ struct DYSettingsScreen: View {
                         .frame(width: 192)
                         .accessibilityIdentifier("settings.appearance")
                     }
+                    DDSettingRow(icon: "circle.dashed", tint: DDSettingTint.gray, title: "玻璃效果",
+                                 subtitle: (DDGlassStyle(rawValue: glassStyle) ?? .frosted).subtitle) {
+                        Picker("玻璃效果", selection: $glassStyle) {
+                            ForEach(DDGlassStyle.allCases) { style in
+                                Text(style.title).tag(style.rawValue)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(width: 216)
+                        .accessibilityIdentifier("settings.glassStyle")
+                    }
                     // 第十四轮追加：这里不再能切换模式，改成开关——打开允许模式切换、
                     // 各界面左上角显示模式切换按钮；关闭左上角不显示并固定抖音
                     //（当前在哔哩哔哩/YouTube 时切回抖音，避免没有返回入口）。
@@ -77,20 +85,6 @@ struct DYSettingsScreen: View {
                         )).labelsHidden().tint(Color(uiColor: .systemGreen))
                             .accessibilityIdentifier("settings.layoutSwitch")
                     }
-                    if chromeMode == DDChromeMode.conceptRail.rawValue {
-                        DDSettingRow(icon: "capsule.portrait", tint: DDSettingTint.gray, title: "按钮胶囊",
-                                     subtitle: conceptRailGlass ? "右侧按钮列带玻璃胶囊底" : "右侧按钮只显示图标") {
-                            Toggle("按钮胶囊", isOn: $conceptRailGlass).labelsHidden().tint(Color(uiColor: .systemGreen))
-                                .accessibilityIdentifier("settings.conceptRailGlass")
-                        }
-                        NavigationLink {
-                            DYConceptNavSlotsScreen()
-                        } label: {
-                            DDSettingRow(icon: "square.grid.3x1.below.line.grid.1x2", tint: DDSettingTint.gray, title: "导航胶囊图标",
-                                         subtitle: "换掉推荐以外的三个图标", showsChevron: true) { EmptyView() }
-                        }
-                        .accessibilityIdentifier("settings.navSlots")
-                    }
                 }
 
                 if DYDuoMetrics.isDuoHardware {
@@ -99,16 +93,6 @@ struct DYSettingsScreen: View {
                                      subtitle: outerStatusShown ? "合上用外屏时，播放中也一直显示" : "合上用外屏播放时藏起来，画面更干净") {
                             Toggle("外屏显示时间 / 电池", isOn: $outerStatusShown).labelsHidden().tint(Color(uiColor: .systemGreen))
                                 .accessibilityIdentifier("settings.duoOuterStatus")
-                        }
-                        DDSettingRow(icon: "iphone.gen3", tint: DDSettingTint.gray, title: "外屏菜单对齐时间 / 电池",
-                                     subtitle: "概念模式：外屏横放时，右侧两根胶囊和系统时间 / 电池那一列对齐") {
-                            Toggle("外屏菜单对齐时间 / 电池", isOn: $alignOuter).labelsHidden().tint(Color(uiColor: .systemGreen))
-                                .accessibilityIdentifier("settings.duoAlignOuter")
-                        }
-                        DDSettingRow(icon: "ipad.landscape", tint: DDSettingTint.gray, title: "内屏菜单对齐时间 / 电池",
-                                     subtitle: "概念模式：展开横放时，右侧两根胶囊和系统时间 / 电池那一列对齐") {
-                            Toggle("内屏菜单对齐时间 / 电池", isOn: $alignInner).labelsHidden().tint(Color(uiColor: .systemGreen))
-                                .accessibilityIdentifier("settings.duoAlignInner")
                         }
                     }
                 }

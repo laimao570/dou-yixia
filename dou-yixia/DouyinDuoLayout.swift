@@ -119,7 +119,7 @@ enum DYDuoMetrics {
     static func foldIsActive(_ proxy: GeometryProxy) -> Bool {
         #if DEBUG
         // 演示/截图用：模拟器没有物理折痕，用环境变量强制进入半折叠布局
-        if ProcessInfo.processInfo.environment["DOUDUO_FOLD"] == "1" { return true }
+        if ProcessInfo.processInfo.environment["DOUYIXIA_FOLD"] == "1" { return true }
         #endif
         if #available(iOS 27.1, *) {
             return canUseFoldLayout && proxy.reservedRegions(kind: .division).contains { $0.isActive }
@@ -143,152 +143,6 @@ enum DYDuoMetrics {
         }
         return min(shift, 56)
     }
-}
-
-struct DYFeedRailEntry {
-    let id: String
-    let tab: DYTab
-    let actions: AnyView
-}
-
-struct DYFeedRailPreference: PreferenceKey {
-    static var defaultValue: [DYFeedRailEntry] { [] }
-    static func reduce(value: inout [DYFeedRailEntry], nextValue: () -> [DYFeedRailEntry]) {
-        value.append(contentsOf: nextValue())
-    }
-}
-
-/// 输入区独立提升到 feed 最前层，不能留在视频页里被根菜单栏 overlay 盖住。
-struct DYFeedComposerEntry {
-    let id: String
-    let tab: DYTab
-    let content: AnyView
-}
-struct DYFeedInputActivePreference: PreferenceKey {
-    static var defaultValue: Bool { false }
-    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
-}
-extension EnvironmentValues {
-    @Entry var dyRailInputActive = false
-}
-
-struct DYFeedComposerPreference: PreferenceKey {
-    static var defaultValue: [DYFeedComposerEntry] { [] }
-    static func reduce(value: inout [DYFeedComposerEntry], nextValue: () -> [DYFeedComposerEntry]) {
-        value.append(contentsOf: nextValue())
-    }
-}
-
-/// 键盘状态独立于菜单栏视图生命周期；输入内容更新 preference 时，不能重置禁用状态。
-/// 只靠 willShow/willHide 会卡死：第三方键盘、程序化收起、切到后台再回来都可能不发 willHide，
-/// 一旦卡在 true，菜单栏就永久变灰且点不动。所以同时以「当前是否真有输入框在编辑」为准。
-@MainActor
-final class DYKeyboardInputState: ObservableObject {
-    static let shared = DYKeyboardInputState()
-    @Published private(set) var visible = false
-    private var observers: [NSObjectProtocol] = []
-
-    private init() {
-        let nc = NotificationCenter.default
-        func apply(_ value: Bool) {
-            MainActor.assumeIsolated { if self.visible != value { self.visible = value } }
-        }
-        func height(_ note: Notification) -> CGFloat {
-            (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.height ?? 0
-        }
-        observers = [
-            nc.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { note in
-                apply(height(note) > 0)
-            },
-            // 第三方键盘 / 分屏键盘常见只发 changeFrame，不发 willHide
-            nc.addObserver(forName: UIResponder.keyboardWillChangeFrameNotification, object: nil, queue: .main) { note in
-                apply(height(note) > 0)
-            },
-            nc.addObserver(forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main) { _ in
-                apply(false)
-            },
-            nc.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
-                MainActor.assumeIsolated { DYKeyboardInputState.shared.reconcile() }
-            },
-            nc.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { _ in
-                apply(false)
-            }
-        ]
-    }
-
-    /// 以真实第一响应者为准；键盘其实已经收了就立刻恢复菜单栏。
-    func reconcile() {
-        if visible, !Self.isEditingText() { visible = false }
-    }
-
-    /// 当前有没有文本输入框是第一响应者（网页编辑器、原生输入框都算）。
-    static func isEditingText() -> Bool {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        for window in scenes.flatMap(\.windows) {
-            if let responder = window.dyTextFirstResponder { _ = responder; return true }
-        }
-        return false
-    }
-}
-
-private extension UIView {
-    var dyTextFirstResponder: UIView? {
-        if isFirstResponder, self is UITextField || self is UITextView || self is UISearchBar { return self }
-        for sub in subviews { if let found = sub.dyTextFirstResponder { return found } }
-        return nil
-    }
-}
-
-/// 输入期间整列变灰且不响应点击；位置、尺寸和分屏边缘不变。
-/// 每次出现 / 回前台都对一次真实焦点，避免状态残留把菜单栏锁灰。
-struct DYRailInputLock: ViewModifier {
-    @Environment(\.appTheme) private var theme
-    @Environment(\.scenePhase) private var scenePhase
-    @ObservedObject private var keyboard = DYKeyboardInputState.shared
-    @Environment(\.dyRailInputActive) private var composerActive
-    private var inactive: Bool { keyboard.visible || composerActive }
-    func body(content: Content) -> some View {
-        content
-            .opacity(inactive ? theme.media.inputInactiveRailOpacity : 1)
-            .disabled(inactive)
-            .allowsHitTesting(!inactive)
-            .onAppear { keyboard.reconcile() }
-            .onChange(of: scenePhase) { _, phase in if phase == .active { keyboard.reconcile() } }
-            .onChange(of: keyboard.visible) { _, _ in keyboard.reconcile() }
-    }
-}
-
-/// 键盘弹出时把这一列钉回原位。
-/// 键盘会让信息页的容器变矮（也会被系统当成「遮挡区」），贴底排的右侧栏就整列往上、往左跑。
-/// 这里在键盘没弹时记下这一列的位置，弹出后按位置差把它推回去——offset 不改变布局尺寸，
-/// 所以测量不会自己追自己。
-
-/// Read the system bar edge beside the controls; older systems keep the trailing rail.
-struct DYAdaptiveActionRail<Content: View>: View {
-    @ViewBuilder var content: (HorizontalEdge) -> Content
-
-    var body: some View {
-        if #available(iOS 27.1, *) {
-            DYSystemActionRail(content: content)
-        } else {
-            content(.trailing)
-        }
-    }
-}
-
-@available(iOS 27.1, *)
-private struct DYSystemActionRail<Content: View>: View {
-    @Environment(\.toolbarVerticalEdge) private var systemEdge
-    @ViewBuilder var content: (HorizontalEdge) -> Content
-
-    private var edge: HorizontalEdge {
-        #if DEBUG
-        if ProcessInfo.processInfo.environment["DOUDUO_RAIL_EDGE"] == "leading" { return .leading }
-        #endif
-        return systemEdge ?? .trailing
-    }
-
-    var body: some View { content(edge) }
 }
 
 // MARK: - 折痕 / 摄像头：整组小幅平移，不大挪
@@ -845,7 +699,6 @@ struct DYCommentPlayerLayout<Video: View>: View {
     var backIdentifier = "douyin.list.back"
     var allowsComments = true
     var allowsResidentComments = true
-    @AppStorage(DDChromeMode.key) private var chromeModeRaw = DDChromeMode.classic.rawValue
     @Environment(\.dySearchPresented) private var searchPresented
     @Environment(\.dyStacksLandscapeComments) private var stacksLandscapeComments
     @Environment(\.dyDuoLandscapeWindow) private var duoLandscapeWindow
@@ -853,14 +706,14 @@ struct DYCommentPlayerLayout<Video: View>: View {
     @ViewBuilder var video: (EdgeInsets) -> Video
 
     private var usesClassicLayout: Bool {
-        if #available(iOS 27.1, *) { return DDChromeMode.isClassic(chromeModeRaw) }
+        if #available(iOS 27.1, *) { return true }
         return false
     }
 
     private var commentItem: DYAweme? { allowsComments ? aweme ?? captionItem : nil }
     private var showsComments: Bool { showComments && !searchPresented && commentItem != nil }
 
-    /// 评论四种界面统一用经典那套：外屏横屏视频上移、内屏右侧滑出、半折常驻、贴边底部面板。
+    /// 评论统一用经典那套：外屏横屏视频上移、内屏右侧滑出、半折常驻、贴边底部面板。
     /// 只有菜单（经典的系统导航栏 / 原生按钮）和简介面板按模式分，见 docs/ui-modes.md「必须分开」。
     var body: some View {
         Group {
@@ -868,7 +721,7 @@ struct DYCommentPlayerLayout<Video: View>: View {
         }
     }
 
-    /// 默认 / 简洁 / 极简：同一套评论几何，没有系统导航栏；简介照旧原地展开
+    /// 旧系统回退：同一套评论几何，没有系统导航栏；简介照旧原地展开
     private var sharedBody: some View {
         playerLayout
             .onChange(of: showComments) { _, shown in if shown { openedCommentsManually = true } }
@@ -1033,15 +886,12 @@ struct DYClosedPortraitAlignment: ViewModifier {
     let fills: Bool
     /// Fit 画面是否偏上摆放。评论把视频移到上方时由评论的位移接管，这里不再叠加。
     var raisesFit: Bool = true
-    /// 概念模式右侧按钮列上下居中：画面也放正中，跟点赞那一列对齐，不再偏上
-    @AppStorage(DDChromeMode.key) private var chromeModeRaw = DDChromeMode.classic.rawValue
     func body(content: Content) -> some View {
         let fitted = DYVideoFit.contentSize(container: viewport, videoAspect: videoAspect, fillWidth: fills)
-        let centered = chromeModeRaw == DDChromeMode.conceptRail.rawValue
         content.offset(x: DYDuoMetrics.closedPortraitVideoOffset(viewport: viewport, videoAspect: videoAspect,
                                                                  fills: fills, isDuo: DYDuoMetrics.isDuoHardware, isClosed: hingeClosed),
                        // 所有沉浸内容统一：画面中心落在顶部模式按钮与底部作者信息之间的可用区正中
-                       y: raisesFit && !centered ? DYVideoFit.mediaCenterOffset(
+                       y: raisesFit ? DYVideoFit.mediaCenterOffset(
                            viewport: viewport, fitted: fitted,
                            topReserve: DYVideoFit.mediaTopReserve(safeTop: DYDuoMetrics.windowSafeTop),
                            bottomReserve: DYVideoFit.mediaBottomReserve(safeBottom: DYDuoMetrics.windowBottomInset),

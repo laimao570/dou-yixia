@@ -6,8 +6,8 @@ import WebKit
 enum DYWriteCapture {
     static let handlerName = "ddCap"
 
-    /// DOUDUO_CAPTURE_DRYRUN=1：抓到写请求后不真正发出（只记录 SDK 加了什么），评论不会到达抖音
-    static var dryRun: Bool { ProcessInfo.processInfo.environment["DOUDUO_CAPTURE_DRYRUN"] == "1" }
+    /// DOUYIXIA_CAPTURE_DRYRUN=1：抓到写请求后不真正发出（只记录 SDK 加了什么），评论不会到达抖音
+    static var dryRun: Bool { ProcessInfo.processInfo.environment["DOUYIXIA_CAPTURE_DRYRUN"] == "1" }
 
     static var script: String { "window.__ddCapDry = \(dryRun ? 1 : 0);\n" + body }
 

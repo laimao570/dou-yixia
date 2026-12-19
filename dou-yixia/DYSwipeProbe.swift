@@ -95,7 +95,7 @@ import os
         ]
     }()
 
-    private static let queue = DispatchQueue(label: "douduo.keepalive", qos: .userInitiated)
+    private static let queue = DispatchQueue(label: "douyixia.keepalive", qos: .userInitiated)
     private static var starting = false
     private nonisolated static let generation = OSAllocatedUnfairLock(initialState: 0)
 

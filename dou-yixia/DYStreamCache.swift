@@ -23,8 +23,8 @@ enum DYVideoQuality: String, CaseIterable, Identifiable {
     case p720 = "720"
     case p540 = "540"
 
-    static let wifiKey = "douduo_quality_wifi_v1"
-    static let cellularKey = "douduo_quality_cellular_v1"
+    static let wifiKey = "douyixia_quality_wifi_v1"
+    static let cellularKey = "douyixia_quality_cellular_v1"
 
     var id: String { rawValue }
     var title: String {
@@ -153,14 +153,14 @@ final class DYNetPath: @unchecked Sendable {
 
     private init() {
         #if DEBUG
-        // 真机测流量：DOUDUO_FORCE_CELLULAR=1 按「用流量」处理（Wi-Fi 下也走省流量路径）
-        if ProcessInfo.processInfo.environment["DOUDUO_FORCE_CELLULAR"] == "1" { _cellular = true; return }
+        // 真机测流量：DOUYIXIA_FORCE_CELLULAR=1 按「用流量」处理（Wi-Fi 下也走省流量路径）
+        if ProcessInfo.processInfo.environment["DOUYIXIA_FORCE_CELLULAR"] == "1" { _cellular = true; return }
         #endif
         monitor.pathUpdateHandler = { [weak self] path in
             let cell = path.status == .satisfied && (path.isExpensive || path.usesInterfaceType(.cellular))
             self?.lock.lock(); self?._cellular = cell; self?.lock.unlock()
         }
-        monitor.start(queue: DispatchQueue(label: "douduo.netpath"))
+        monitor.start(queue: DispatchQueue(label: "douyixia.netpath"))
     }
 }
 
@@ -609,7 +609,7 @@ actor DYStreamGate {
 
 final class DYStreamLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable {
     static let shared = DYStreamLoader()
-    static let queue = DispatchQueue(label: "douduo.stream.loader")
+    static let queue = DispatchQueue(label: "douyixia.stream.loader")
 
     private static func makeSession() -> URLSession {
         let c = URLSessionConfiguration.default
@@ -1139,8 +1139,8 @@ final class DYStreamLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked 
                     buf.removeAll(keepingCapacity: true)
                 }
                 #if DEBUG
-                // 复现真机慢网：DOUDUO_NETKBPS=总带宽(KB/s)，所有连接共用（模拟器网太快，真机卡的场景复现不出来）
-                let throttle = Double(ProcessInfo.processInfo.environment["DOUDUO_NETKBPS"] ?? "") ?? 0
+                // 复现真机慢网：DOUYIXIA_NETKBPS=总带宽(KB/s)，所有连接共用（模拟器网太快，真机卡的场景复现不出来）
+                let throttle = Double(ProcessInfo.processInfo.environment["DOUYIXIA_NETKBPS"] ?? "") ?? 0
                 #endif
                 for try await chunk in chunks.data {
                     buf.append(chunk)

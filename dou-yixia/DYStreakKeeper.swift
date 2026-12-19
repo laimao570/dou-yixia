@@ -29,14 +29,14 @@ final class DYStreakKeeper: ObservableObject {
     static let shared = DYStreakKeeper()
 
     private enum Keys {
-        static let enabled = "douduo_streak_auto_v2"
-        static let text = "douduo_streak_text_v2"
-        static let targets = "douduo_streak_targets_v2"
-        static let target = "douduo_streak_target_v2"
-        static let done = "douduo_streak_done_v2"
+        static let enabled = "douyixia_streak_auto_v2"
+        static let text = "douyixia_streak_text_v2"
+        static let targets = "douyixia_streak_targets_v2"
+        static let target = "douyixia_streak_target_v2"
+        static let done = "douyixia_streak_done_v2"
         // 2.2.0 的键：只读一次做迁移，之后不再写
-        static let legacyTargets = "douduo_streak_targets_v1"
-        static let legacyText = "douduo_streak_text_v1"
+        static let legacyTargets = "douyixia_streak_targets_v1"
+        static let legacyText = "douyixia_streak_text_v1"
     }
 
     static let defaultText = "打个卡"

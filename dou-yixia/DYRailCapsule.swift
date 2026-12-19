@@ -32,8 +32,6 @@ struct DYRailCapsule: View {
     let slots: [DYRailSlot]
     var blocksTap: () -> Bool = { false }
     var boost: DYBoostControl? = nil
-    /// 概念模式的按钮列：胶囊底跟设置「按钮胶囊」走
-    var concept = false
     /// 胶囊末尾追加的控件（如「更多」菜单），与功能项同在一根胶囊里
     var trailing: AnyView? = nil
     @Environment(\.appTheme) private var theme
@@ -56,12 +54,11 @@ struct DYRailCapsule: View {
         }
         .padding(.vertical, short ? 6 : DDCapsule.verticalPadding)
         .frame(width: railWidth)
-        .modifier(DYRailCapsuleBackground(concept: concept))
+        .ddMediaGlassCapsule()
         .frame(width: Self.columnWidth)
     }
 
-    /// 坐在清透白玻璃上：普通图标换 textPrimary 高对比，功能色保留；
-    /// 没玻璃底（概念关胶囊）时保持原来的压视频白图标。
+    /// 坐在清透白玻璃上：普通图标换 textPrimary 高对比，功能色保留。
     private func iconTint(_ slot: DYRailSlot) -> Color {
         onGlass && !slot.tintIsActive ? DDPalette.textPrimary : slot.tint
     }
@@ -158,12 +155,5 @@ struct DYRailColumn<MoreMenu: View>: View {
                 .accessibilityIdentifier(moreID)
         }
         .themeShadow(.mediaLabel)
-    }
-}
-
-private struct DYRailCapsuleBackground: ViewModifier {
-    let concept: Bool
-    func body(content: Content) -> some View {
-        if concept { content.ddConceptRailBackground() } else { content.ddMediaGlassCapsule() }
     }
 }
