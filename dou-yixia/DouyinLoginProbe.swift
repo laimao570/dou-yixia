@@ -1,7 +1,7 @@
 #if DEBUG
 import Foundation
 
-/// 查 App 内 WebView 的真实登录态（DOUDUO_LOGINPROBE=1 触发）
+/// 查 App 内 WebView 的真实登录态（DOUYIXIA_LOGINPROBE=1 触发）
 @MainActor
 enum DYLoginProbe {
     static func run(_ bridge: DouyinBridge) async {

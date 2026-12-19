@@ -19,7 +19,7 @@ struct DYFeedSession: Codable {
               session.items.contains(where: { $0.id == session.currentID }) else { return nil }
         return session
     }
-    private static let saveQueue = DispatchQueue(label: "douduo.feed.session", qos: .utility)
+    private static let saveQueue = DispatchQueue(label: "douyixia.feed.session", qos: .utility)
     private static let pendingLock = NSLock()
     nonisolated(unsafe) private static var pending: DYFeedSession?
 
@@ -61,9 +61,9 @@ actor DYVideoCache {
     static let blockingDuration: Double = 90
     /// 给下一、下下条准备完整缓存。
     static let headPrefetch = 6
-    /// 对照用：DOUDUO_HEADS=<条数> 临时改预取开头的条数；没设时行为不变
+    /// 对照用：DOUYIXIA_HEADS=<条数> 临时改预取开头的条数；没设时行为不变
     nonisolated static var headPrefetchCount: Int {
-        ProcessInfo.processInfo.environment["DOUDUO_HEADS"].flatMap(Int.init).map { max(0, $0) } ?? headPrefetch
+        ProcessInfo.processInfo.environment["DOUYIXIA_HEADS"].flatMap(Int.init).map { max(0, $0) } ?? headPrefetch
     }
     static let assumeBitsPerSecond: Double = 2_500_000
     /// 视频缓存体积上限，跟随设置里的缓存上限

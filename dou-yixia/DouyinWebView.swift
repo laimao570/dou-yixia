@@ -232,8 +232,8 @@ final class DouyinWebModel: NSObject, ObservableObject, WKNavigationDelegate, WK
             DYChatWebSession.shared.noteDidFinish()
         }
         #if DEBUG
-        // 模拟器调试：DOUDUO_OPEN=login 时自动点「登录」弹出扫码框
-        if ProcessInfo.processInfo.environment["DOUDUO_OPEN"] == "login", !clickedLogin {
+        // 模拟器调试：DOUYIXIA_OPEN=login 时自动点「登录」弹出扫码框
+        if ProcessInfo.processInfo.environment["DOUYIXIA_OPEN"] == "login", !clickedLogin {
             clickedLogin = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
                 webView.evaluateJavaScript("(()=>{const b=[...document.querySelectorAll('button,div,span,a')].find(e=>e.childElementCount===0&&e.innerText&&e.innerText.trim()==='登录');if(b){b.click();(b.closest('button')||b.parentElement).click();return 'clicked'}return 'none'})()")
@@ -255,8 +255,8 @@ final class DouyinWebModel: NSObject, ObservableObject, WKNavigationDelegate, WK
                 }
             }
         }
-        // 自动填手机号 + 点「获取验证码」（DOUDUO_LOGIN_PHONE=手机号）
-        if let phone = ProcessInfo.processInfo.environment["DOUDUO_LOGIN_PHONE"], !phone.isEmpty, !filledPhone {
+        // 自动填手机号 + 点「获取验证码」（DOUYIXIA_LOGIN_PHONE=手机号）
+        if let phone = ProcessInfo.processInfo.environment["DOUYIXIA_LOGIN_PHONE"], !phone.isEmpty, !filledPhone {
             filledPhone = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 7) {
                 let js = """
@@ -276,8 +276,8 @@ final class DouyinWebModel: NSObject, ObservableObject, WKNavigationDelegate, WK
                 webView.evaluateJavaScript(js) { r, _ in DYLiveModel.log("DDLOGINFILL " + String(describing: r ?? "nil")) }
             }
         }
-        // 自动填验证码 + 点登录（DOUDUO_LOGIN_CODE=6位码）
-        if let code = ProcessInfo.processInfo.environment["DOUDUO_LOGIN_CODE"], !code.isEmpty, !filledCode {
+        // 自动填验证码 + 点登录（DOUYIXIA_LOGIN_CODE=6位码）
+        if let code = ProcessInfo.processInfo.environment["DOUYIXIA_LOGIN_CODE"], !code.isEmpty, !filledCode {
             filledCode = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 7) {
                 let js = """
@@ -551,7 +551,7 @@ struct DouyinWebContainer: UIViewRepresentable {
         #if DEBUG
         // Inspect the live page while paused; autoplay promotions can otherwise
         // cover XCTest's controls with the system video presenter.
-        if ProcessInfo.processInfo.environment["DOUDUO_APPEARANCE_WEB_LIVE"] == "1" {
+        if ProcessInfo.processInfo.environment["DOUYIXIA_APPEARANCE_WEB_LIVE"] == "1" {
             cfg.mediaTypesRequiringUserActionForPlayback = .all
         }
         #endif
@@ -635,7 +635,7 @@ struct DouyinWebContainer: UIViewRepresentable {
         DDWebAppearance.apply(to: wv, scheme: initialScheme, chat: isChat)
         model.attach(wv)
         #if DEBUG
-        if ProcessInfo.processInfo.environment["DOUDUO_APPEARANCE_WEB_FIXTURE"] == "1" {
+        if ProcessInfo.processInfo.environment["DOUYIXIA_APPEARANCE_WEB_FIXTURE"] == "1" {
             wv.loadHTMLString(DDAppearanceWebProbe.html, baseURL: start)
             return wv
         }

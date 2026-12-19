@@ -20,7 +20,7 @@ extension DYLiveRoom {
         var seen = Set<URL>()
         var result: [DYLiveStream] = []
         #if DEBUG
-        let hlsOnly = ProcessInfo.processInfo.environment["DOUDUO_LIVE_HLS"] == "1"
+        let hlsOnly = ProcessInfo.processInfo.environment["DOUYIXIA_LIVE_HLS"] == "1"
         #else
         let hlsOnly = false
         #endif
@@ -119,7 +119,7 @@ enum DYLiveEnterClient {
 }
 
 enum DDLogWriter {
-    static let queue = DispatchQueue(label: "douduo.log", qos: .utility)
+    static let queue = DispatchQueue(label: "douyixia.log", qos: .utility)
     /// 带月-日：问题反馈附带日志时能和提交时间对上（以前只有时分秒，跨天分不清）
     nonisolated(unsafe) static let formatter: DateFormatter = { let f = DateFormatter(); f.dateFormat = "MM-dd HH:mm:ss"; return f }()
     nonisolated(unsafe) private static var handle: FileHandle?
@@ -197,7 +197,7 @@ final class DYLiveModel: ObservableObject {
     }
     @Published var muted: Bool = {
         #if DEBUG
-        ProcessInfo.processInfo.environment["DOUDUO_TEST_MUTE"] == "1"
+        ProcessInfo.processInfo.environment["DOUYIXIA_TEST_MUTE"] == "1"
         #else
         false
         #endif
@@ -359,7 +359,7 @@ final class DYLiveModel: ObservableObject {
     func load(_ bridge: DouyinBridge, reset: Bool = false) async {
         guard visit.acceptsRecommendation else { return }
         #if DEBUG
-        if ProcessInfo.processInfo.environment["DOUDUO_LIVEMOCK"] == "1" {
+        if ProcessInfo.processInfo.environment["DOUYIXIA_LIVEMOCK"] == "1" {
             guard reset || rooms.isEmpty else { return }
             let seeded = DYLiveRoom.debugFeed()
             rooms = seeded
@@ -459,7 +459,7 @@ final class DYLiveModel: ObservableObject {
     /// 现在用哪种预加载（见 DYLivePreloadPolicy）：低电量 / 用流量 / 发热时只截一帧，其余两路同时播
     var preloadMode: DYLivePreloadMode {
         #if DEBUG
-        if let m = ProcessInfo.processInfo.environment["DOUDUO_LIVE_PRELOAD"].flatMap(DYLivePreloadMode.init(rawValue:)) { return m }
+        if let m = ProcessInfo.processInfo.environment["DOUYIXIA_LIVE_PRELOAD"].flatMap(DYLivePreloadMode.init(rawValue:)) { return m }
         #endif
         return DYLivePreloadPolicy.mode(lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled,
                                         cellular: DYNetPath.shared.cellular,
@@ -482,7 +482,7 @@ final class DYLiveModel: ObservableObject {
     /// 省流量用流量时、VLC 停播积压、线程吃紧时都不预加载（同推荐流）
     private var warmAllowed: Bool {
         #if DEBUG
-        if ProcessInfo.processInfo.environment["DOUDUO_LIVE_NOWARM"] == "1" { return false }
+        if ProcessInfo.processInfo.environment["DOUYIXIA_LIVE_NOWARM"] == "1" { return false }
         #endif
         return !DYStream.saving && VLCPlayerCensus.releaseBacklog < 2 && !DYThreadGuard.pressured
     }
@@ -591,7 +591,7 @@ final class DYLiveModel: ObservableObject {
         }
     }
 
-    private static let snapshotQueue = DispatchQueue(label: "douduo.live.preview", qos: .userInitiated)
+    private static let snapshotQueue = DispatchQueue(label: "douyixia.live.preview", qos: .userInitiated)
 
     /// 截当前画面。VLCKit 截不到图时会直接 @throw NSException（见 DYLiveAmbient），交给 DDTryObjC 接住当没截到。
     private static func snapshot(_ c: VLCPlayerController) async -> UIImage? {
@@ -676,7 +676,7 @@ final class DYLiveModel: ObservableObject {
     private func needsH264(_ room: DYLiveRoom) -> Bool {
         #if DEBUG
         let env = ProcessInfo.processInfo.environment
-        if env["DOUDUO_LIVEMOCK"] == "1" || env["DOUDUO_LIVE_HLS"] == "1" { return false }
+        if env["DOUYIXIA_LIVEMOCK"] == "1" || env["DOUYIXIA_LIVE_HLS"] == "1" { return false }
         #endif
         return DYLiveH264Upgrade<DYLiveRoom>.wanted(hasFLV: room.hasFLV, hasHLS: !room.hls.isEmpty, webRid: room.webRid)
     }
@@ -1628,34 +1628,6 @@ struct DYLiveVideoHost: UIViewRepresentable {
     }
 }
 
-
-/// 简洁 / 极简模块菜单发给直播页的一次性动作。token 变化才会再次触发。
-struct DYLiveModuleRequest: Equatable {
-    enum Action: Equatable {
-        case followedLive
-        case discover
-    }
-    var token: Int
-    var action: Action
-}
-
-/// 布局 A 时，把下窗格从直播视图坐标换到 `douduo.feed`，供父级摆模块圆钮。
-struct DYLiveModuleAnchor: Equatable {
-    var active = false
-    var pane = CGRect.zero
-    var compact = false
-    var safeBottom: CGFloat = 0
-    var safeTrailing: CGFloat = 0
-}
-
-struct DYLiveModuleAnchorKey: PreferenceKey {
-    static var defaultValue = DYLiveModuleAnchor()
-    static func reduce(value: inout DYLiveModuleAnchor, nextValue: () -> DYLiveModuleAnchor) {
-        let next = nextValue()
-        if next.active || !value.active { value = next }
-    }
-}
-
 struct DYLiveFeed: View {
     @Environment(\.appTheme) private var theme
     @Environment(\.colorScheme) private var scheme
@@ -1664,11 +1636,10 @@ struct DYLiveFeed: View {
     @ObservedObject var model: DYLiveModel
     let onWeb: (URL) -> Void
     var active = true
-    /// 顶栏在 `douduo.feed` 坐标里的框。位置仍由顶栏自己决定，这里只用来把按钮放到它下面。
+    /// 顶栏在 `douyixia.feed` 坐标里的框。位置仍由顶栏自己决定，这里只用来把按钮放到它下面。
     var topChrome: CGRect = .zero
     var screenInsets: EdgeInsets = .init()
-    var moduleRequest: DYLiveModuleRequest? = nil
-    /// 默认模式保留左上角「发现更多 / 正在直播」。简洁和极简只从模块菜单进入。
+    /// 保留左上角「发现更多 / 正在直播」。
     var classicPreviewChrome: Bool = true
     var onChannelDrag: ((CGFloat, CGFloat) -> Void)? = nil
     var onChannelDragEnd: ((CGFloat, CGFloat, CGFloat, Bool) -> Void)? = nil
@@ -1688,7 +1659,6 @@ struct DYLiveFeed: View {
     @State private var showDiscover = false
     /// 关注主播头像条：默认收起，只显示「N 位正在直播」胶囊；点胶囊展开，选了主播或离开直播页就收起。
     @State private var followStripExpanded = false
-    @State private var appliedModuleToken = 0
     @State private var selectedCategory = "featured"
     @State private var categoryHint: String?
     @State private var followPick = DYFollowSelection()
@@ -1837,7 +1807,6 @@ struct DYLiveFeed: View {
                 }.font(.caption2).opacity(0.01).allowsHitTesting(false)
                 #endif
             }
-            .preference(key: DYLiveModuleAnchorKey.self, value: liveModuleAnchor(in: geo, shown: shown))
             .frame(width: geo.size.width, height: geo.size.height)
             .clipped()
             .onAppear { syncViewport(minY: viewport.minY, maxY: viewport.maxY) }
@@ -1945,27 +1914,6 @@ struct DYLiveFeed: View {
         .onChange(of: showFollowLive) { _, shown in
             if shown { cancelFollowPick() }
         }
-        .onChange(of: moduleRequest) { _, request in
-            guard let request, request.token != appliedModuleToken else { return }
-            appliedModuleToken = request.token
-            DYLiveModel.log("DDLIVEMODULE apply \(request.action) token=\(request.token)")
-            switch request.action {
-            case .followedLive:
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    if followStripExpanded {
-                        followStripExpanded = false
-                    } else {
-                        showDiscover = false
-                        followStripExpanded = true
-                    }
-                }
-            case .discover:
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    followStripExpanded = false
-                    showDiscover = true
-                }
-            }
-        }
         .onChange(of: classicPreviewChrome) { _, _ in
             dismissPreviewOverlays()
         }
@@ -2055,17 +2003,6 @@ struct DYLiveFeed: View {
         return (shown, stable)
     }
 
-    /// `shown.interaction` 在直播 GeometryReader 里。换成 `douduo.feed` 后父级才能和自己的坐标相减。
-    private func liveModuleAnchor(in geo: GeometryProxy, shown: DYLiveAdaptiveDecision) -> DYLiveModuleAnchor {
-        let origin = geo.frame(in: .named("douduo.feed")).origin
-        return DYLiveModuleAnchor(
-            active: shown.layout == .layoutA,
-            pane: shown.interaction.offsetBy(dx: origin.x, dy: origin.y),
-            compact: hSize == .compact,
-            safeBottom: inset(geo.safeAreaInsets.bottom, screenInsets.bottom),
-            safeTrailing: inset(geo.safeAreaInsets.trailing, screenInsets.trailing))
-    }
-
     private func layoutTogglePlacement(stable: DYLiveAdaptiveDecision, in geo: GeometryProxy) -> DYLiveLayoutTogglePlacement {
         DYLiveLayoutToggle.place(
             eligible: stable.layout,
@@ -2126,7 +2063,7 @@ struct DYLiveFeed: View {
     /// 遮挡区和折痕改成窗格内的内边距：整段平移会把左侧按钮和第一颗头像推出外屏。
     private func previewChrome(in geo: GeometryProxy, pane: CGRect) -> (top: CGFloat, leading: CGFloat, trailing: CGFloat, stripTrailing: CGFloat, stripTail: CGFloat) {
         let paneAtTop = pane.minY < 24
-        let feedTop = geo.frame(in: .named("douduo.feed")).minY
+        let feedTop = geo.frame(in: .named("douyixia.feed")).minY
         let top = paneAtTop
             ? DYLivePreviewChrome.buttonOriginY(
                 feedMinY: feedTop,
@@ -2683,9 +2620,9 @@ private struct DYLiveRoomPage: View {
     @Environment(\.horizontalSizeClass) private var hSize
     @AppStorage(DYLiveBackgroundSound.storageKey) private var backgroundSound = false
     /// 横屏飞过式弹幕开关（直播间「更多」里可关）
-    @AppStorage("douduo_live_fly_danmaku_v1") private var flyDanmakuOn = true
+    @AppStorage("douyixia_live_fly_danmaku_v1") private var flyDanmakuOn = true
     /// 横屏弹幕大字开关：打开后字号从 16 提到 22（直播间「更多」里切）
-    @AppStorage("douduo_live_danmaku_bigfont_v1") private var bigDanmakuFont = false
+    @AppStorage("douyixia_live_danmaku_bigfont_v1") private var bigDanmakuFont = false
     /// 飘屏弹幕：评论不再堆在左下角，而是像视频弹幕一样从顶部区域飘过，前面带昵称（直播间「更多」里切）
     @AppStorage(DYLiveFloatDanmaku.key) private var floatDanmaku = false
     @AppStorage(DYDanmakuStyle.fontSizeKey) private var videoDanmakuFont = DYDanmakuStyle.defaultFontSize
@@ -3734,7 +3671,7 @@ private final class DYFollowLiveList: ObservableObject {
 
     #if DEBUG
     private static func mocked() -> (phase: Phase, rooms: [DYLiveRoom])? {
-        switch ProcessInfo.processInfo.environment["DOUDUO_FOLLOWMOCK"] {
+        switch ProcessInfo.processInfo.environment["DOUYIXIA_FOLLOWMOCK"] {
         case "rooms": return (.ready, DYLiveRoom.debugFollowed())
         case "empty": return (.empty, [])
         case "login": return (.notLoggedIn, [])
