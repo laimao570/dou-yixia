@@ -23,7 +23,7 @@
 
 维护者：[**laimao570**](https://github.com/laimao570)
 
-> **使用说明（重要）** 本项目是非官方第三方客户端，与抖音及北京微播视界科技有限公司无任何隶属、合作或授权关系。仓库只发布**未签名 IPA**，需用自己的 Apple ID 或自备证书签名安装；登录信息只保存在你的设备本地，不经过任何第三方服务器。详见文末[免责声明](#七免责声明)。
+> **使用说明（重要）** 本项目是非官方第三方客户端，与抖音及北京微播视界科技有限公司无任何隶属、合作或授权关系。仓库只发布**未签名 IPA**，需用自己的 Apple ID 或自备证书签名安装；登录信息只保存在你的设备本地，不经过任何第三方服务器。详见文末[免责声明](#六免责声明)。
 
 ---
 
@@ -61,12 +61,11 @@
   - [3. 消息与群聊](#3-消息与群聊)
   - [4. 智能推荐](#4-智能推荐)
   - [5. 评论、弹幕、直播与搜索](#5-评论弹幕直播与搜索)
-- [二、界面画廊](#二界面画廊)
-- [三、下载、安装与首次启动指南](#三下载安装与首次启动指南)
-- [四、从源码自行构建](#四从源码自行构建)
-- [五、迭代版本历史](#五迭代版本历史)
-- [六、贡献者](#六贡献者)
-- [七、致谢、开源协议与免责声明](#七致谢开源协议与免责声明)
+- [二、下载、安装与首次启动指南](#二下载安装与首次启动指南)
+- [三、从源码自行构建](#三从源码自行构建)
+- [四、迭代版本历史](#四迭代版本历史)
+- [五、贡献者](#五贡献者)
+- [六、致谢、开源协议与免责声明](#六致谢开源协议与免责声明)
 
 ---
 
@@ -133,19 +132,7 @@
 
 ---
 
-## 二、界面画廊
-
-<table width="100%">
-<colgroup><col width="33%"><col width="34%"><col width="33%"></colgroup>
-<tr><th>Netflix</th><th>Bilibili</th><th>YouTube</th></tr>
-<tr><td><img src="docs/screenshots/layout-douyin.png" width="100%" alt="Netflix"></td><td><img src="docs/screenshots/layout-bilibili.png" width="100%" alt="Bilibili"></td><td><img src="docs/screenshots/layout-youtube.png" width="100%" alt="YouTube"></td></tr>
-</table>
-
-<sub>真机截图，状态栏已裁掉。三种排列点开视频后都是同一个抖音沉浸页。</sub>
-
----
-
-## 三、下载、安装与首次启动指南
+## 二、下载、安装与首次启动指南
 
 支持 iOS / iPadOS **26.0 及以上**。dou一下未上架 App Store，安装包是**未签名 IPA**，需要签名后安装。
 
@@ -179,7 +166,7 @@ https://raw.githubusercontent.com/laimao570/dou-yixia/main/docs/source/douduo.js
 
 ---
 
-## 四、从源码自行构建
+## 三、从源码自行构建
 
 需要 macOS + Xcode（工程使用 iOS 26+ / 27.1 API），或直接用仓库自带的 GitHub Actions 云端编译：
 
@@ -205,7 +192,7 @@ open DouDuo.xcodeproj
 
 ---
 
-## 五、迭代版本历史
+## 四、迭代版本历史
 
 只保留最新版本，完整说明见 [CHANGES-KAI.md](CHANGES-KAI.md) 与 [`docs/releases/v1.2.4.md`](docs/releases/v1.2.4.md)。
 
@@ -217,13 +204,13 @@ open DouDuo.xcodeproj
 
 ---
 
-## 六、贡献者
+## 五、贡献者
 
 - **laimao570**：项目维护与产品方向。
 
 ---
 
-## 七、致谢、开源协议与免责声明
+## 六、致谢、开源协议与免责声明
 
 以下开源项目让 dou一下成为可能；名单内全部为参考。每个文件对应哪部分见 [NOTICE](NOTICE)。
 
