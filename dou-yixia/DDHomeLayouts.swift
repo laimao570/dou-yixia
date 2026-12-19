@@ -791,7 +791,7 @@ struct DDLayoutHomeView: View {
             case .live: "加载直播…"
             }
         }
-        switch channel {
+        return switch channel {
         case .recommend: "正在刷推荐…"
         case .follow: "加载关注…"
         case .live: "加载直播…"
@@ -806,7 +806,7 @@ struct DDLayoutHomeView: View {
             case .live: "暂时没有直播"
             }
         }
-        switch channel {
+        return switch channel {
         case .recommend: "暂时没有推荐"
         case .follow: "关注的人还没有新作品"
         case .live: "暂时没有直播"
