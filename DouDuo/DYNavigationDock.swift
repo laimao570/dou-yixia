@@ -842,8 +842,8 @@ struct DYClassicBottomBar<More: View>: View {
     @State private var channelFanBurstIndex: Int? = nil
     @State private var channelFanBurstToken = 0
     @State private var channelFanMovedOut = false
-    private static let channelFanAngles: [Double] = [180, 150, 120, 90]
-    private static let channelFanRadius: CGFloat = 142
+    private static var channelFanAngles: [Double] { [180, 150, 120, 90] }
+    private static var channelFanRadius: CGFloat { 142 }
 
     var body: some View {
         Group {
