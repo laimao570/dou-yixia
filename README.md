@@ -212,13 +212,14 @@ open DouDuo.xcodeproj
 
 ## 七、致谢、开源协议与免责声明
 
-以下开源项目让 dou一下成为可能；方式为「参考」的项目仅作为思路参考，未复制源码。每个文件对应哪部分见 [NOTICE](NOTICE)。
+以下开源项目让 dou一下成为可能；名单内全部只是参考，不存在移植。每个文件对应哪部分见 [NOTICE](NOTICE)。
 
 | 项目 | 在 dou一下中的作用 | 方式 |
 | --- | --- | --- |
-| [Amor5207/douyin-tv](https://github.com/Amor5207/douyin-tv) | 原生登录、请求签名 `a_bogus`、票据签名、设备特征参数 | 移植 |
-| [xianyulolo8/douyin-spark](https://github.com/xianyulolo8/douyin-spark) | 原生私信的消息信封结构和命令号 | 参考 |
-| [jiajia2222/Moumusic](https://github.com/jiajia2222/Moumusic) | 流畅度优化的思路参考（高刷、状态隔离、预加载） | 参考 |
+| [81199000/DouDuo](https://github.com/81199000/DouDuo) | 界面与功能思路参考 | 参考（不存在移植） |
+| [Amor5207/douyin-tv](https://github.com/Amor5207/douyin-tv) | 原生登录、请求签名 `a_bogus`、票据签名、设备特征参数思路参考 | 参考（不存在移植） |
+| [xianyulolo8/douyin-spark](https://github.com/xianyulolo8/douyin-spark) | 原生私信的消息信封结构和命令号思路参考 | 参考（不存在移植） |
+| [jiajia2222/Moumusic](https://github.com/jiajia2222/Moumusic) | 流畅度优化的思路参考（高刷、状态隔离、预加载） | 参考（不存在移植） |
 
 dou一下以 [GPL-3.0](LICENSE) 发布。
 
