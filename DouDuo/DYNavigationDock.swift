@@ -220,10 +220,15 @@ struct DYBottomEdgeRevealArea: View {
     static let threshold: CGFloat = 14
     var body: some View {
         ZStack(alignment: .bottom) {
+            // 第二十三轮追加（洋洋录屏：消息页按钮群无响应）：这条透明带盖在
+            // 内容层之上，contentShape 会把落进底部 64pt 的触摸全吃掉——
+            // 消息页搜索圆钮拖到底边后正落在这条带下面，短拖/长按全无响应
+            // （主页圆钮在底栏层内所以没事）。透明带不再吃触摸，唤出靠
+            // 根视图 DYBottomRevealSwipe（底部 120pt 同时识别）+ 小指示条点按。
             Color.clear
-                .contentShape(Rectangle())
                 .frame(height: Self.height)
                 .frame(maxWidth: .infinity)
+                .allowsHitTesting(false)
             // 底部小指示条：隐藏时提示可上滑，点按直接唤出（兜底入口）
             if !shown {
                 Button {
@@ -392,6 +397,9 @@ struct DYDraggableSearchButton: ViewModifier {
     /// 扇形展开态：内圈落点穿透给 SwiftUI 内圈按钮的轻点（点内圈回收），
     /// 不再经 UIKit tap——展开后点搜索收不回的根因修复（消息/视频两页）。
     var fanExpanded: Bool = false
+    /// 按钮底边距屏幕底的最小留白：消息页圆钮在内容层、底栏胶囊盖在
+    /// 上面，拖进胶囊区会被盖住点不动，钳住不让拖进去（旧存位也钳回）
+    var bottomClearance: CGFloat = 0
     var onFanScrubBegan: (() -> Void)? = nil
     var onFanScrubChanged: ((CGSize) -> Void)? = nil
     var onFanScrubEnded: ((CGSize) -> Void)? = nil
@@ -410,6 +418,7 @@ struct DYDraggableSearchButton: ViewModifier {
          onTap: @escaping () -> Void, onLongPress: @escaping () -> Void = {},
          onDragStart: @escaping () -> Void = {},
          fanExpanded: Bool = false,
+         bottomClearance: CGFloat = 0,
          onFanScrubBegan: (() -> Void)? = nil,
          onFanScrubChanged: ((CGSize) -> Void)? = nil,
          onFanScrubEnded: ((CGSize) -> Void)? = nil) {
@@ -419,6 +428,7 @@ struct DYDraggableSearchButton: ViewModifier {
         self.onLongPress = onLongPress
         self.onDragStart = onDragStart
         self.fanExpanded = fanExpanded
+        self.bottomClearance = bottomClearance
         self.onFanScrubBegan = onFanScrubBegan
         self.onFanScrubChanged = onFanScrubChanged
         self.onFanScrubEnded = onFanScrubEnded
@@ -443,7 +453,8 @@ struct DYDraggableSearchButton: ViewModifier {
         guard let baseCenter else { return raw }
         let r = diameter / 2 + 4
         let cx = min(max(baseCenter.x + raw.width, r), max(r, windowSize.width - r))
-        let cy = min(max(baseCenter.y + raw.height, safeTop + r), max(safeTop + r, windowSize.height - r))
+        let cy = min(max(baseCenter.y + raw.height, safeTop + r),
+                     max(safeTop + r, windowSize.height - bottomClearance - r))
         return CGSize(width: cx - baseCenter.x, height: cy - baseCenter.y)
     }
 
@@ -459,11 +470,10 @@ struct DYDraggableSearchButton: ViewModifier {
                         onDragStart()
                     },
                     onDragChanged: { t in
-                        // 跟手但不逐事件整簇重绘：位移变化 <1pt 不写状态（120Hz 事件合并）
-                        if abs(t.width - dragTranslation.width) >= 1
-                            || abs(t.height - dragTranslation.height) >= 1 {
-                            dragTranslation = t
-                        }
+                        // 第二十三轮跟手：每事件直写位移且关动画事务，
+                        // 不合并、不被弹簧拖慢，手指到哪按钮到哪
+                        var tx = Transaction(); tx.disablesAnimations = true
+                        withTransaction(tx) { dragTranslation = t }
                     },
                     onDragEnded: {
                         let final = appliedOffset
@@ -577,28 +587,28 @@ private final class DYSearchGestureView: UIView, UIGestureRecognizerDelegate {
     var onFanScrubChanged: ((CGSize) -> Void)? = nil
     var onFanScrubEnded: ((CGSize) -> Void)? = nil
 
-    private var dragging = false
-    private var longPressed = false
-    private var scrubbing = false
+    // 第二十三轮重写（洋洋：短按拖动无响应、长按无响应、拖到外围点击
+    // 无响应、不跟手不丝滑）：旧三识别器（tap/pan/longPress）互相等失败，
+    // 外层分页/长按加速又被要求等它们失败，触摸全程谁都不认领。
+    // 改单个零时长长按识别器落指即认领、取消下层触摸，再按时长/位移
+    // 手动分类：轻点搜索、短按拖动移位、按住 0.35 秒扇形跟手滑选。
+    private enum Mode { case undecided, dragMove, scrub }
+    private var mode: Mode = .undecided
+    private var startPoint: CGPoint = .zero
+    private var startTime = Date()
     private var scrubOffset: CGSize = .zero
-    private var suppressTapUntil = Date.distantPast
+    private var holdWork: DispatchWorkItem?
+    private var generation = 0
 
     override init(frame: CGRect) {
         super.init(frame: frame)
-        let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap))
-        let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
         let press = UILongPressGestureRecognizer(target: self, action: #selector(handlePress(_:)))
-        press.minimumPressDuration = 0.45
-        press.allowableMovement = 8
-        // 拖动/长按一旦认领就取消下层触摸，视频分页/缩放不再跟着动
-        pan.cancelsTouchesInView = true
+        press.minimumPressDuration = 0
+        press.allowableMovement = .greatestFiniteMagnitude
         press.cancelsTouchesInView = true
-        pan.delaysTouchesBegan = false
         press.delaysTouchesBegan = false
-        for g in [tap, pan, press] {
-            g.delegate = self
-            addGestureRecognizer(g)
-        }
+        press.delegate = self
+        addGestureRecognizer(press)
     }
 
     @available(*, unavailable)
@@ -612,106 +622,103 @@ private final class DYSearchGestureView: UIView, UIGestureRecognizerDelegate {
         }
     }
 
-    /// 手指相对圆钮中心的偏移（跟手滑选判定用）
     private func offsetFromCenter(_ g: UIGestureRecognizer) -> CGSize {
         let p = g.location(in: self), c = buttonCenter
         return CGSize(width: p.x - c.x, height: p.y - c.y)
     }
 
-    /// 只吃圆钮范围内的触摸；展开区按钮等圆外落点穿透下去
+    /// 只吃圆钮范围内的触摸；展开态整簇穿透，内圈轻点回收、外圈逐项点选
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        // 展开态整簇穿透：内圈轻点由 SwiftUI 内圈按钮接（回收），外圈按钮照常点；
-        // 收起态才由本层接轻点搜索/短按拖动/长按展开。
         if fanExpanded { return nil }
         let c = buttonCenter
-        return hypot(point.x - c.x, point.y - c.y) <= diameter / 2 + 8 ? self : nil
+        return hypot(point.x - c.x, point.y - c.y) <= diameter / 2 + 10 ? self : nil
     }
 
-    /// 只与本层三个识别器同时识别（手动分类）；与视频分页 ScrollView、
-    /// 缩放/横滑等外层手势绝不同时识别——以前无条件 true，短按拖按钮时
-    /// 分页滚动也认领同一触摸，视频画面跟着按钮一起移动。
+    /// 不与外层手势同时识别；外层拖动/长按须等本层失败——本层落指即
+    /// 认领，外层随即失败，视频分页/缩放/长按加速不再抢触摸。
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
                            shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-        other.view === self
+        false
     }
 
-    /// 圆钮上的拖动/长按优先：外层手势（分页滚动/缩放）必须等本层拖动/
-    /// 长按失败后才能认领，落点在圆钮内时只动按钮、不带动视频。
-    /// 轻点不要求外层等待，点按搜索不受影响。
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
-                           shouldRequireFailureOf other: UIGestureRecognizer) -> Bool {
-        guard other.view !== self else { return false }
-        return gestureRecognizer is UIPanGestureRecognizer
-            || gestureRecognizer is UILongPressGestureRecognizer
+                           shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+        other.view !== self
+            && (other is UIPanGestureRecognizer || other is UILongPressGestureRecognizer)
     }
 
-    @objc private func handleTap() {
-        guard !dragging, !longPressed, Date() > suppressTapUntil else { return }
-        onTap()
-    }
-
-    @objc private func handlePress(_ g: UILongPressGestureRecognizer) {
-        switch g.state {
-        case .began:
-            guard !dragging else { return }
-            longPressed = true
-            suppressTapUntil = Date().addingTimeInterval(10)
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            if let onFanScrubBegan {
-                // 跟手释放：按住展开，之后手指滑动由 pan/press changed 跟踪，
-                // 松手（ended/cancelled）释放触发。放宽 allowableMovement，
-                // 免得滑向外圈时长按被判失败；短按先拖过阈值已进移位，不会到这里。
-                scrubbing = true
-                g.allowableMovement = .greatestFiniteMagnitude
-                scrubOffset = offsetFromCenter(g)
-                onFanScrubBegan()
-                onFanScrubChanged?(scrubOffset)
-            } else {
-                onLongPress()
-            }
-        case .changed:
-            guard scrubbing else { return }
-            scrubOffset = offsetFromCenter(g)
+    private func enterScrub() {
+        guard mode == .undecided else { return }
+        mode = .scrub
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+        if let onFanScrubBegan {
+            onFanScrubBegan()
             onFanScrubChanged?(scrubOffset)
-        case .ended, .cancelled, .failed:
-            if scrubbing {
-                scrubbing = false
-                g.allowableMovement = 8
-                onFanScrubEnded?(scrubOffset)
-                scrubOffset = .zero
-            }
-            if longPressed { suppressTapUntil = Date().addingTimeInterval(0.12) }
-            longPressed = false
-        default:
-            break
+        } else {
+            onLongPress()
         }
     }
 
-    @objc private func handlePan(_ g: UIPanGestureRecognizer) {
-        let t = g.translation(in: self)
+    @objc private func handlePress(_ g: UILongPressGestureRecognizer) {
+        let p = g.location(in: self)
         switch g.state {
+        case .began:
+            mode = .undecided
+            startPoint = p
+            startTime = Date()
+            scrubOffset = offsetFromCenter(g)
+            generation += 1
+            let gen = generation
+            let work = DispatchWorkItem { [weak self] in
+                guard let self, self.generation == gen else { return }
+                self.enterScrub()
+            }
+            holdWork = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
         case .changed:
-            if scrubbing {
-                scrubOffset = offsetFromCenter(g)
-                onFanScrubChanged?(scrubOffset)
-                return
-            }
-            guard !longPressed else { return }
-            if !dragging {
-                // 位移过 8pt 才算拖动，轻点/长按不误入
-                guard hypot(t.x, t.y) > 8 else { return }
-                dragging = true
-                suppressTapUntil = Date().addingTimeInterval(10)
-                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            scrubOffset = offsetFromCenter(g)
+            let dx = p.x - startPoint.x, dy = p.y - startPoint.y
+            let dist = hypot(dx, dy)
+            switch mode {
+            case .undecided:
+                // 短按先动过 10pt = 移位（不等长按计时），超出阈值的
+                // 位移才传出去，起步不跳、跟手丝滑
+                guard dist > 10 else { return }
+                holdWork?.cancel()
+                mode = .dragMove
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 onDragBegan()
+                onDragChanged(CGSize(width: dx - dx / dist * 10,
+                                     height: dy - dy / dist * 10))
+            case .dragMove:
+                let excess = max(0, dist - 10)
+                onDragChanged(dist > 0
+                    ? CGSize(width: dx / dist * excess, height: dy / dist * excess)
+                    : .zero)
+            case .scrub:
+                onFanScrubChanged?(scrubOffset)
             }
-            onDragChanged(CGSize(width: t.x, height: t.y))
-        case .ended, .cancelled, .failed:
-            guard dragging else { return }
-            dragging = false
-            suppressTapUntil = Date().addingTimeInterval(0.12)
-            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-            onDragEnded()
+        case .ended:
+            holdWork?.cancel()
+            generation += 1
+            switch mode {
+            case .undecided:
+                if Date().timeIntervalSince(startTime) < 0.35 { onTap() }
+            case .dragMove:
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                onDragEnded()
+            case .scrub:
+                if onFanScrubBegan != nil { onFanScrubEnded?(scrubOffset) }
+            }
+            mode = .undecided
+            scrubOffset = .zero
+        case .cancelled, .failed:
+            holdWork?.cancel()
+            generation += 1
+            if mode == .dragMove { onDragEnded() }
+            if mode == .scrub, onFanScrubBegan != nil { onFanScrubEnded?(scrubOffset) }
+            mode = .undecided
+            scrubOffset = .zero
         default:
             break
         }
@@ -723,8 +730,8 @@ private final class DYSearchGestureView: UIView, UIGestureRecognizerDelegate {
 /// 簇本身给足显式 frame（见两页），外圈按钮不再落在父容器布局边界外，
 /// 这是消息页外圈按钮此前无反应的根因。
 enum DYFanMotion {
-    static let expand = Animation.spring(response: 0.42, dampingFraction: 0.62)
-    static let collapse = Animation.spring(response: 0.34, dampingFraction: 0.78)
+    static let expand = Animation.spring(response: 0.38, dampingFraction: 0.74)
+    static let collapse = Animation.spring(response: 0.30, dampingFraction: 0.86)
 }
 
 /// 第二十二轮追加（全界面拖动释放统一口径）：手指偏移 → 外圈项。
@@ -775,7 +782,7 @@ struct DYFanItemModifier: ViewModifier {
                     .opacity(burstOpacity)
                     .allowsHitTesting(false)
             }
-            .scaleEffect(expanded ? (highlighted ? 1.22 : 1) : 0.25)
+            .scaleEffect(expanded ? (highlighted ? 1.18 : 1) : 0.25)
             .shadow(color: .black.opacity(highlighted ? 0.28 : 0),
                     radius: highlighted ? 12 : 0, y: highlighted ? 5 : 0)
             .opacity(expanded ? 1 : 0)
@@ -783,8 +790,8 @@ struct DYFanItemModifier: ViewModifier {
             .allowsHitTesting(expanded)
             .accessibilityHidden(!expanded)
             .animation((expanded ? DYFanMotion.expand : DYFanMotion.collapse)
-                .delay(Double(index) * 0.035), value: expanded)
-            .animation(.spring(response: 0.28, dampingFraction: 0.55), value: highlighted)
+                .delay(Double(index) * 0.025), value: expanded)
+            .animation(.spring(response: 0.22, dampingFraction: 0.72), value: highlighted)
             .onChange(of: burstToken) { _, _ in
                 burstScale = 1
                 burstOpacity = 0.9
@@ -1001,7 +1008,7 @@ struct DYClassicBottomBar<More: View>: View {
                                           onFanScrubBegan: channelFanScrubBegan,
                                           onFanScrubChanged: channelFanScrubChanged,
                                           onFanScrubEnded: channelFanScrubEnded))
-        .padding(-139)
+        .frame(width: 62, height: 62)
     }
 
     private func channelFanItem(title: String, icon: String, index: Int) -> some View {

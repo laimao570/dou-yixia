@@ -1026,18 +1026,13 @@ struct DDLayoutHomeView: View {
                         RoundedRectangle(cornerRadius: 10)
                             .stroke(selected ? Color.red : .clear, lineWidth: 2.5)
                     }
-                    // 重新统一（洋洋）：Netflix 数据只放封面左下角、仅点赞量；
-                    // 与右下时长同底行分隔，大点赞量缩小也不相撞遮挡
-                    .overlay(alignment: .bottom) {
-                        HStack(alignment: .bottom, spacing: 4) {
-                            DDNetflixLikeBadge(item: item)
-                            Spacer(minLength: 4)
-                            DDDurationBadge(item: item).fixedSize()
-                        }
-                        .padding(5)
+                    // 第二十三轮（洋洋）：封面不放点赞量，只留右下时长
+                    .overlay(alignment: .bottomTrailing) {
+                        DDDurationBadge(item: item).fixedSize().padding(5)
                     }
-                // 下方标题一眼看完静止正常，放不下才滚动显示（不再两行省略）
-                DDMarqueeText(text: item.cardTitle, font: .caption.weight(.medium), color: fg, rewind: true)
+                // 第二十三轮（洋洋）：点到哪个视频下方标题才开始滚动，未选中静止
+                DDMarqueeText(text: item.cardTitle, font: .caption.weight(.medium), color: fg,
+                              rewind: true, active: selected)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(.rect)
@@ -1092,27 +1087,21 @@ struct DDLayoutHomeView: View {
                             .ddSystemGlassStatic(in: .circle)
                     }
                 }
-                .overlay(alignment: .bottom) {
-                    HStack(alignment: .bottom, spacing: 4) {
-                        DDNetflixLikeBadge(item: item)
-                        Spacer(minLength: 4)
-                        DDDurationBadge(item: item).fixedSize()
-                    }
-                    .padding(5)
+                .overlay(alignment: .bottomTrailing) {
+                    DDDurationBadge(item: item).fixedSize().padding(5)
                 }
                 VStack(alignment: .leading, spacing: 6) {
                     DDMarqueeText(text: item.cardTitle, font: .headline, color: fg, rewind: true)
                     HStack(spacing: 6) {
                         DDLayoutAvatar(url: item.author.avatar, size: 22)
-                        // 一行无遮挡：作者名放得下静止、放不下滚动，日期整段保留不截断
-                        DDMarqueeText(text: item.author.name, font: .subheadline, color: subFg)
+                        // 一行无遮挡：作者名静止不滚动（放不下缩小/截断），日期整段保留不截断
+                        DDStaticAuthorName(text: item.author.name, font: .subheadline, color: subFg)
                         if let t = item.publicationText() {
                             Text("· \(t)").font(.footnote).foregroundStyle(subFg)
                                 .lineLimit(1).fixedSize().layoutPriority(1)
                         }
                     }
-                    // 重新统一：Netflix 仅点赞量，已放预览封面左下角，
-                    // 右方不再排评论/收藏/转发数据行。
+                    // 第二十三轮：封面不放点赞量，右方也不排数据行。
                     Text("点开全屏播放")
                         .font(.subheadline.weight(.semibold)).foregroundStyle(DDPalette.onMedia)
                         .padding(.horizontal, 16).frame(height: 34)
@@ -1164,7 +1153,7 @@ struct DDLayoutHomeView: View {
                                         .font(.title2.weight(.bold)).foregroundStyle(DDPalette.onMedia)
                                         .ddCardTitleTwoLines()
                                         .shadow(color: .black.opacity(0.5), radius: 4)
-                                    DDMarqueeText(text: item.author.name, font: .subheadline,
+                                    DDStaticAuthorName(text: item.author.name, font: .subheadline,
                                                   color: DDPalette.onMedia.opacity(0.8))
                                 }
                                 .padding(.horizontal, 16)
@@ -1389,7 +1378,9 @@ struct DDLayoutHomeView: View {
                                           onFanScrubBegan: homeFanScrubBegan,
                                           onFanScrubChanged: homeFanScrubChanged,
                                           onFanScrubEnded: homeFanScrubEnded))
-        .padding(-139)
+        // 第二十三轮：不用负 padding（外圈落父级布局边界外点不动），
+        // 布局只占内圈，340 簇居中溢出绘制/命中
+        .frame(width: 62, height: 62)
     }
 
     private func homeFanItem(title: String, icon: String, index: Int) -> some View {
@@ -1549,7 +1540,27 @@ private extension View {
     func ddCardTitleTwoLines() -> some View { modifier(DDCardTitleTwoLines()) }
 }
 
-/// 作者名一行显示（第二十二轮追加，洋洋：视频下方内容改一行无遮挡，
+/// 第二十三轮追加（洋洋）：所有视频下方只有标题可以滚动，作者名不可以滚动。
+/// 作者名静止一行：放得下正常显示，放不下先缩小（0.8）再尾部截断，绝不 marquee。
+private struct DDStaticAuthorName: View {
+    let text: String
+    let font: Font
+    let color: Color
+    /// 第二十三轮追加（显示不完全）：元数据行里保底最小宽，作者名不被数据挤没
+    var minWidth: CGFloat = 0
+    var body: some View {
+        Text(text)
+            .font(font)
+            .foregroundStyle(color)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .minimumScaleFactor(0.8)
+            .frame(minWidth: minWidth, alignment: .leading)
+            .layoutPriority(-1)
+    }
+}
+
+/// 标题一行显示（第二十二轮追加，洋洋：视频下方内容改一行无遮挡，
 /// 作者名放得下正常静止显示，放不下才滚动）：
 /// 放得下静止左对齐；放不下才 marquee 横向滚动（两份拼接无缝循环）。
 /// 保流畅：只有溢出的长名才启动动画，离屏/切后台/减动效即停并复位，
@@ -1560,6 +1571,8 @@ private struct DDMarqueeText: View {
     let color: Color
     /// 标题模式（洋洋追加）：从第一个字开始滚，滚完回退到开头再循环；放得下静止
     var rewind: Bool = false
+    /// 第二十三轮：false 时静止（Netflix 未选中标题），点选后才滚动
+    var active: Bool = true
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var containerWidth: CGFloat = 0
@@ -1569,29 +1582,35 @@ private struct DDMarqueeText: View {
 
     private let gap: CGFloat = 28
     private var overflow: Bool { textWidth > containerWidth + 1 && containerWidth > 0 }
-    private var shouldScroll: Bool { overflow && visible && scenePhase == .active && !reduceMotion }
+    private var shouldScroll: Bool { active && overflow && visible && scenePhase == .active && !reduceMotion }
 
+    @State private var lineHeight: CGFloat = 22
     var body: some View {
-        // 占位定高定宽（行高随字号），内容 overlay 裁切，滚动不撑开布局
-        Text(" ")
-            .font(font).lineLimit(1)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { containerWidth = $0 }
-            .overlay(alignment: .leading) {
-                HStack(spacing: gap) {
-                    label
-                    if overflow && !rewind { label }
-                }
-                .offset(x: offset)
-                .frame(width: containerWidth > 0 ? containerWidth : nil, alignment: .leading)
-                .clipped()
+        // 第二十三轮追加（显示不完全）：GeometryReader 只拿父级给的宽度
+        // （YouTube 标题列=头像右侧剩余宽），滚动文字严格裁剪在容器内，
+        // 不压头像、不溢出屏幕右缘。旧 overlay+fixedSize 会把整行撑宽。
+        GeometryReader { geo in
+            HStack(spacing: gap) {
+                label
+                if overflow && !rewind { label }
             }
-            .background(alignment: .leading) {
-                // 隐藏测宽：不参与布局，只报真实文本宽
-                label.hidden().fixedSize()
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { textWidth = $0 }
-            }
+            .offset(x: offset)
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
             .clipped()
+            .onAppear { containerWidth = geo.size.width }
+            .onChange(of: geo.size.width) { _, w in containerWidth = w }
+        }
+        .frame(height: lineHeight)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .clipped()
+        .background(alignment: .leading) {
+            // 隐藏测宽测高：不参与布局，只报真实文本尺寸
+            label.hidden().fixedSize()
+                .onGeometryChange(for: CGSize.self) { $0.size } action: {
+                    textWidth = $0.width
+                    if $0.height > 0 { lineHeight = $0.height }
+                }
+        }
             .onAppear { visible = true; restart() }
             .onDisappear { visible = false; stop() }
             .onChange(of: shouldScroll) { _, _ in restart() }
@@ -1744,25 +1763,6 @@ private struct DDLayoutAvatar: View {
     }
 }
 
-/// Netflix 封面左下角点赞量（重新统一：仅点赞，0 隐藏不编造）
-private struct DDNetflixLikeBadge: View {
-    let item: DYAweme
-    var body: some View {
-        if item.stats.digg > 0 {
-            HStack(spacing: 3) {
-                Image(systemName: "heart.fill")
-                Text(DYFormat.count(item.stats.digg))
-            }
-            .font(.caption2.weight(.semibold))
-            .lineLimit(1).minimumScaleFactor(0.7).allowsTightening(true)
-            .padding(.horizontal, 7).padding(.vertical, 3)
-            // 数据徽标统一外圈同款清透玻璃，字走 textPrimary 看得清
-            .ddSystemGlassStatic(in: .capsule)
-            .accessibilityLabel("点赞量 \(item.stats.digg)")
-        }
-    }
-}
-
 private struct DDDurationBadge: View {
     let item: DYAweme
     var body: some View {
@@ -1795,13 +1795,15 @@ private struct DDYouTubeCard: View {
                 // 下方——元数据行脱离标题列、左对齐到头像下方起排并占满
                 // 整宽，后面点赞/收藏/转发/日期有整行宽度、显示完全。
                 VStack(alignment: .leading, spacing: 3) {
-                    HStack(alignment: .top, spacing: 10) {
-                        DDLayoutAvatar(url: item.author.avatar)
+                    HStack(alignment: .center, spacing: 10) {
+                        DDLayoutAvatar(url: item.author.avatar).fixedSize()
                         DDMarqueeText(text: item.cardTitle, font: .body.weight(.semibold), color: fg, rewind: true)
-                            // 占满封面下方剩余宽度：标题先排满第一排再换行，
-                            // 不再被 Spacer 挤窄、第一排没满就转第二排
+                            // 只占头像右侧剩余宽度并裁剪：滚动不压头像、不出屏
                             .frame(maxWidth: .infinity, alignment: .leading)
+                            .clipped()
+                            .layoutPriority(1)
                     }
+                    .clipped()
                     metaLine
                 }
             }
@@ -1812,13 +1814,13 @@ private struct DDYouTubeCard: View {
     /// 第十八轮小修（Kai：转改成符号，不要用文字）：收藏星标 + 转发箭头符号，
     /// 与哔哩哔哩卡片/作品格同口径；直播保留「N人在看」。
     private var metaLine: some View {
-        // 第二十二轮追加（洋洋：下方内容改一行无遮挡，作者名放不下滚动）：
+        // 第二十二轮追加（洋洋：下方内容改一行无遮挡，作者名静止不滚动）：
         // 作者/收藏/转发/日期一行排布，数据与日期整段固定不截断，
-        // 作者名占剩余宽度，放得下静止、放不下 marquee 滚动。
+        // 作者名占剩余宽度静止显示，放不下缩小/截断不滚动。
         HStack(spacing: 4) {
-            DDMarqueeText(text: item.author.name, font: .footnote, color: subFg)
+            DDStaticAuthorName(text: item.author.name, font: .footnote, color: subFg, minWidth: 44)
             if let viewers = item.liveViewersText {
-                Text("· \(viewers)人在看").lineLimit(1).fixedSize()
+                Text("· \(viewers)人在看").lineLimit(1).minimumScaleFactor(0.75).layoutPriority(1)
             } else {
                 // 重新统一（洋洋）：YouTube 数据在封面下方，点赞/收藏/转发都显示
                 if item.stats.digg > 0 {
@@ -1826,30 +1828,33 @@ private struct DDYouTubeCard: View {
                         Text("·")
                         Label(DYFormat.count(item.stats.digg), systemImage: "heart.fill")
                     }
-                    .lineLimit(1).fixedSize()
+                    .lineLimit(1).minimumScaleFactor(0.75).layoutPriority(1)
                 }
                 if item.stats.collect > 0 {
                     HStack(spacing: 4) {
                         Text("·")
                         Label(DYFormat.count(item.stats.collect), systemImage: "star.fill")
                     }
-                    .lineLimit(1).fixedSize()
+                    .lineLimit(1).minimumScaleFactor(0.75).layoutPriority(1)
                 }
                 if item.stats.share > 0 {
                     HStack(spacing: 4) {
                         Text("·")
                         Label(DYFormat.count(item.stats.share), systemImage: "arrowshape.turn.up.right.fill")
                     }
-                    .lineLimit(1).fixedSize().layoutPriority(1)
+                    .lineLimit(1).minimumScaleFactor(0.75).layoutPriority(1).layoutPriority(1)
                 }
             }
             if let t = item.publicationText() {
-                Text("· \(t)").lineLimit(1).fixedSize().layoutPriority(1)
+                Text("· \(t)").lineLimit(1).minimumScaleFactor(0.75).layoutPriority(1).layoutPriority(1)
             }
         }
         .font(.footnote).foregroundStyle(subFg)
         .lineLimit(1)
+        .minimumScaleFactor(0.75)
+        .allowsTightening(true)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .clipped()
         .accessibilityLabel("作者 \(item.author.name)，点赞量 \(item.stats.digg)，收藏量 \(item.stats.collect)，转发量 \(item.stats.share)")
     }
 }
@@ -1917,11 +1922,11 @@ private struct DDBilibiliCard: View {
                         .padding(6)
                     }
                 DDMarqueeText(text: item.cardTitle, font: .subheadline, color: fg, rewind: true)
-                // 一行无遮挡：头像+作者名（放得下静止、放不下滚动）+点赞+日期；
+                // 一行无遮挡：头像+作者名（静止不滚动）+点赞+日期；
                 // 收藏/转发按原布局留在封面内左下，不变。
                 HStack(spacing: 5) {
                     DDLayoutAvatar(url: item.author.avatar, size: 18)
-                    DDMarqueeText(text: item.author.name, font: .caption, color: subFg)
+                    DDStaticAuthorName(text: item.author.name, font: .caption, color: subFg)
                     HStack(spacing: 3) {
                         Image(systemName: "heart").foregroundStyle(accent)
                         Text(DYFormat.count(item.stats.digg))

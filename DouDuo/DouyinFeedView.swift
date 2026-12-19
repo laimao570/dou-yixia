@@ -4892,7 +4892,6 @@ struct DYUpstreamVideoPage: View {
     /// 内圈搜索圆钮；长按展开外圈点赞/收藏/评论/转发（带数字），
     /// 展开态轻点内圈回收，收起态轻点搜索，短按拖动移动，点视频空白回收。
     private func toggleRail() {
-        guard !boost.blocksTap else { return }
         withAnimation(railExpanded ? DYFanMotion.collapse : DYFanMotion.expand) { railExpanded.toggle() }
     }
 
@@ -4909,7 +4908,9 @@ struct DYUpstreamVideoPage: View {
     private static let railFanRadius: CGFloat = 142
 
     private func railScrubBegan() {
-        guard !boost.blocksTap else { return }
+        // 第二十三轮：长按搜索扇形不被长按加速拦截（加速 0.3 秒先触发
+        // 会让展开无响应）；加速只认视频画面/按钮列留白，不认功能群
+        boost.end()
         railHighlightIndex = nil
         railScrubMovedOut = false
         withAnimation(DYFanMotion.expand) { railExpanded = true }
@@ -5019,7 +5020,7 @@ struct DYUpstreamVideoPage: View {
                     onFanScrubBegan: railScrubBegan,
                     onFanScrubChanged: railScrubChanged,
                     onFanScrubEnded: railScrubEnded))
-                .padding(-141)
+                .frame(width: 58, height: 58)
             }
         }
         .themeShadow(.mediaLabel)
@@ -5031,7 +5032,6 @@ struct DYUpstreamVideoPage: View {
                              icon: String, tint: Color, count: Int,
                              action: @escaping () -> Void) -> some View {
         Button {
-            guard !boost.blocksTap else { return }
             action()
         } label: {
             VStack(spacing: 1) {
@@ -5053,7 +5053,6 @@ struct DYUpstreamVideoPage: View {
             }
         }
         .buttonStyle(DYFanPressStyle())
-        .modifier(DYHoldBoost(control: boost))
         .modifier(DYFanItemModifier(expanded: railExpanded, index: index, angle: angle,
                                     radius: 142, expandsLeft: true, expandsUp: true,
                                     highlighted: railHighlightIndex == index,

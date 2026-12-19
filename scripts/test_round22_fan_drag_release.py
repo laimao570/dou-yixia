@@ -17,7 +17,7 @@ def check(name, cond):
 
 # 共用几何 + 特效
 check('shared hit geometry', 'enum DYFanScrub' in dock and 'static func hitIndex' in dock)
-check('highlight scale in modifier', 'highlighted ? 1.22 : 1' in dock)
+check('highlight scale in modifier', 'highlighted ? 1.18 : 1' in dock)
 check('burst ring effect', 'burstToken' in dock and 'burstScale = 2.1' in dock and 'burstOpacity = 0' in dock)
 check('scrub inner ring + scale', 'scrubbingVisual' in dock and 'dragging || scrubbingVisual ? 1.12 : 1' in dock)
 check('selection haptic all surfaces',
@@ -46,8 +46,8 @@ check('classic channel select routed', 'onChannelFanSelect: { index in' in feed
 check('old channel dialog removed', 'showChannelMenu' not in feed and 'onSearchLongPress' not in dock+feed)
 check('inner tap collapse all', all(k in dock+msg+feed+home for k in
       ['channelFanMainTap','homeFanMainTap','fanMainTap','railMainTap']))
-check('light tap search preserved', 'handleTap' in dock and 'onTap()' in dock)
-check('short drag move preserved', 'hypot(t.x, t.y) > 8' in dock)
+check('light tap search preserved', 'onTap()' in dock)
+check('short drag move preserved', 'guard dist > 10' in dock)
 
 # 四项扇形命中模拟（视频/主页/经典同口径 angles 180/150/120/90 r142 inner64 max64）
 angles=[180,150,120,90]; R=142

@@ -39,20 +39,22 @@ enum DDPalette {
     /// 玻璃/胶囊 tint：跟随浅深，底栏/搜索钮/弹窗共用。
     /// 第二十二轮追加（洋洋：所有效果统一成截图里悬浮按钮外围那套系统效果）：
     /// 清透白玻璃圆钮——背景透得见但不糊、细描边、图标文字清晰。配方以消息页
-    /// 扇形外圈（互动/粉丝/系统/陌生人/搜索）为唯一标准：底衬浅白 0.80 /
-    /// 深深蓝 0.78（背景只 faint 透出），tint 只留 0.30/0.36 让系统玻璃做
+    /// 扇形外圈（互动/粉丝/系统/陌生人/搜索）为唯一标准：底衬浅白 0.16 /
+    /// 深深蓝 0.20（第二十三轮通透透明：背景透得见），tint 只留 0.06/0.10 让系统玻璃做
     /// 边缘折射，不再叠成奶白一团；主字 textPrimary、次字 textSecondary
     /// 在最坏底色（浅玻璃压纯黑、深玻璃压纯白）下对比仍 ≥7 / ≥4.5，
     /// 所有玻璃上的字都走这两色（选中/点赞等功能色除外），不许白字压白玻璃。
-    static let glassTint = dyn(rgb(1, 1, 1, 0.30), rgb(0.106, 0.133, 0.278, 0.36))
+    static let glassTint = dyn(rgb(1, 1, 1, 0.06), rgb(0.106, 0.133, 0.278, 0.10))
     /// 玻璃底衬：外圈圆钮同款清透底（透得见背景、压深色画面不透灰）
-    static let glassBacking = dyn(rgb(1, 1, 1, 0.80), rgb(0.071, 0.090, 0.188, 0.78))
+    static let glassBacking = dyn(rgb(1, 1, 1, 0.16), rgb(0.071, 0.090, 0.188, 0.20))
     /// 选中内胶囊（底栏选中块：浅灰 / 深色提亮）
     static let glassSelected = dyn(rgb(0, 0, 0, 0.08), rgb(1, 1, 1, 0.18))
     /// 玻璃细描边（截图外圈那种浅灰细边 / 深色白细边）
     static let glassStroke = dyn(rgb(0, 0, 0, 0.14), rgb(1, 1, 1, 0.38))
     /// 玻璃顶部高光
     static let glassHighlight = dyn(rgb(1, 1, 1, 0.92), rgb(1, 1, 1, 0.58))
+    /// 通透玻璃前景光晕：压深/浅背景字图标都看得清
+    static let glassHalo = dyn(rgb(1, 1, 1, 0.65), rgb(0, 0, 0, 0.65))
     /// 压在视频/封面/红底上的字与图标
     static let onMedia = Color.white
     static let onAccent = Color.white
@@ -98,7 +100,7 @@ extension View {
         let on = DDLiquidGlass.enabled
         let glass: Glass = {
             guard on else { return .identity }
-            var g = Glass.regular
+            var g = Glass.clear
             if let tint { g = g.tint(tint) }
             return g.interactive(interactive)
         }()
@@ -113,6 +115,7 @@ extension View {
                                             startPoint: .top, endPoint: .bottom),
                              lineWidth: 0.8)
             }
+            .shadow(color: DDPalette.glassHalo, radius: 1.5)
             .shadow(color: .black.opacity(floatingShadow ? 0.10 : 0),
                     radius: floatingShadow ? 14 : 0, y: floatingShadow ? 5 : 0)
     }
@@ -140,13 +143,14 @@ extension View {
         return self
             // 扇形同口径：清透底衬常在，展开/收起都不透灰、图标数字看得清
             .background { Circle().fill(DDPalette.glassBacking) }
-            .glassEffect(on ? .regular.tint(DDPalette.glassTint).interactive() : .identity,
+            .glassEffect(on ? .clear.tint(DDPalette.glassTint).interactive() : .identity,
                          in: .circle)
             .overlay {
                 Circle().stroke(LinearGradient(colors: [DDPalette.glassHighlight, DDPalette.glassStroke],
                                                startPoint: .top, endPoint: .bottom),
                                 lineWidth: 0.8)
             }
+            .shadow(color: DDPalette.glassHalo, radius: 1.5)
             .shadow(color: .black.opacity(0.10), radius: 12, y: 4)
     }
 }
@@ -288,6 +292,7 @@ extension View {
                                  lineWidth: DDCapsule.strokeWidth)
                 }
             }
+            .shadow(color: DDPalette.glassHalo, radius: 1.5)
             .shadow(color: .black.opacity(0.10), radius: 12, y: 4)
     }
 

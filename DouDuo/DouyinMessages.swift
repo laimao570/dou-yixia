@@ -2851,6 +2851,8 @@ struct DYMessagesScreen: View {
                                                   onTap: fanMainTap,
                                                   onDragStart: { collapseCategoryFan() },
                                                   fanExpanded: showCategoryFan,
+                                                  // 底栏胶囊顶距底 84，圆钮底边不拖进胶囊区
+                                                  bottomClearance: max(0, bottomContentInset - 16),
                                                   onFanScrubBegan: fanScrubBegan,
                                                   onFanScrubChanged: fanScrubChanged,
                                                   onFanScrubEnded: fanScrubEnded))

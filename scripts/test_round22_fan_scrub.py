@@ -13,14 +13,14 @@ def check(name, cond):
 # 手势层跟手通道
 check('scrub callbacks in modifier', all(k in dock for k in
     ['onFanScrubBegan','onFanScrubChanged','onFanScrubEnded']))
-check('long press enters scrub', 'scrubbing = true' in dock and 'onFanScrubBegan()' in dock)
+check('long press enters scrub', 'mode = .scrub' in dock and 'onFanScrubBegan()' in dock)
 check('scrub movement tracked', 'onFanScrubChanged?(scrubOffset)' in dock)
 check('release triggers ended', 'onFanScrubEnded?(scrubOffset)' in dock)
 check('allowableMovement relaxed while scrubbing',
-      'g.allowableMovement = .greatestFiniteMagnitude' in dock)
-check('short drag move preserved', 'hypot(t.x, t.y) > 8' in dock and 'onDragBegan()' in dock)
-check('light tap preserved', 'handleTap' in dock and 'onTap()' in dock)
-check('dragging blocks long press (move wins)', 'guard !dragging else { return }' in dock)
+      'press.allowableMovement = .greatestFiniteMagnitude' in dock)
+check('short drag move preserved', 'guard dist > 10' in dock and 'onDragBegan()' in dock)
+check('light tap preserved', 'onTap()' in dock)
+check('dragging blocks long press (move wins)', 'holdWork?.cancel()' in dock)
 
 # 展开态点内圈回收
 check('expanded hitTest passthrough', 'if fanExpanded { return nil }' in dock)
@@ -38,7 +38,7 @@ check('fan angles/radius', 'fanAngles: [Double] = [180, 157.5, 135, 112.5, 90]' 
       and 'fanRadius: CGFloat = 174' in msg)
 check('highlight state', 'fanHighlightIndex' in msg and 'UISelectionFeedbackGenerator' in msg)
 check('highlight visual scale+stroke',
-      'highlighted: fanHighlightIndex == index' in msg and 'highlighted ? 1.22 : 1' in dock
+      'highlighted: fanHighlightIndex == index' in msg and 'highlighted ? 1.18 : 1' in dock
       and 'lineWidth: 3' in msg)
 check('release routes', all(k in msg for k in
     ['case 0: selectCategory(.interactive)','case 1: selectCategory(.fans)',

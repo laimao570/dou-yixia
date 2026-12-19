@@ -15,8 +15,8 @@ checks = [
     ("缩略图按条身份", "thumbCell(item).id(item.id)" in home),
     ("切条清旧封面", "uiImage = memoryHit\n        failedAll = false" in home),
     ("标题两行左对齐", ".ddCardTitleTwoLines()" in home),
-    ("作者一行滚动日期整段", "DDMarqueeText(text: item.author.name, font: .subheadline" in home and "layoutPriority(1)" in home),
-    ("Netflix仅点赞放封面左下", "DDNetflixLikeBadge(item: item)" in home and "previewStat" not in home
+    ("作者一行滚动日期整段", "DDStaticAuthorName(text: item.author.name, font: .subheadline" in home and "layoutPriority(1)" in home),
+    ("Netflix封面无点赞", "DDNetflixLikeBadge" not in home and "previewStat" not in home
 ),
     ("右列占满剩余宽", ".frame(maxWidth: .infinity, alignment: .leading)\n            }\n            .padding(12)" in home),
     ("静音循环保留", "AVPlayerLooper" in home and "player.isMuted = true" in home),
