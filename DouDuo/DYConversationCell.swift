@@ -63,27 +63,27 @@ struct DYConversationCell: View, Equatable {
                 .frame(maxWidth: .infinity)
                 .overlay(alignment: .topTrailing) { badge }
             } else {
-                // Telegram 式三行排列：64pt 大圆头像；
+                // Telegram 式三行排列：56pt 圆头像（第二十五轮整体等比缩小，排列不变）；
                 // 第一行粗体群名+免打扰图标、右侧时间；
                 // 第二行发送者名（深色，群聊才有）；第三行内容灰色单行截断，
                 // 未读胶囊右下与第三行同高。单聊无发送者行，共两行。
-                HStack(alignment: .top, spacing: 12) {
+                HStack(alignment: .top, spacing: 10) {
                     avatar
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 5) {
-                            Text(row.name).font(.system(size: 17, weight: .semibold)).lineLimit(1)
+                            Text(row.name).font(.system(size: 15, weight: .semibold)).lineLimit(1)
                             if row.isPinned == true { pinnedIcon }
                             if row.muted == true { mutedIcon }
                             if let relation { DYRelationTag(label: relation) }
                             if let streak = row.streak { DYStreakBadge(streak: streak) }
                             Spacer(minLength: 8)
-                            Text(row.time).font(.system(size: 15)).foregroundStyle(DDPalette.textSecondary).lineLimit(1)
+                            Text(row.time).font(.system(size: 13)).foregroundStyle(DDPalette.textSecondary).lineLimit(1)
                         }
                         if let senderLine {
-                            Text(senderLine).font(.system(size: 16)).foregroundStyle(DDPalette.textPrimary).lineLimit(1)
+                            Text(senderLine).font(.system(size: 14)).foregroundStyle(DDPalette.textPrimary).lineLimit(1)
                         }
                         HStack(alignment: .center, spacing: 8) {
-                            Text(contentLine).font(.system(size: 16)).foregroundStyle(DDPalette.textSecondary)
+                            Text(contentLine).font(.system(size: 14)).foregroundStyle(DDPalette.textSecondary)
                                 .lineLimit(1).truncationMode(.tail)
                             Spacer(minLength: 0)
                             badge
@@ -93,18 +93,18 @@ struct DYConversationCell: View, Equatable {
             }
         }
         .foregroundStyle(DDPalette.textPrimary)
-        .padding(.horizontal, compact ? 8 : 16)
-        .padding(.vertical, compact ? 12 : 10)
-        .frame(maxWidth: .infinity, minHeight: compact ? 76 : 88)
+        .padding(.horizontal, compact ? 8 : 14)
+        .padding(.vertical, compact ? 12 : 8)
+        .frame(maxWidth: .infinity, minHeight: compact ? 76 : 76)
         .overlay(alignment: .bottom) {
             Rectangle().fill(.separator).frame(height: 0.5)
-                .padding(.leading, compact ? 8 : 92).padding(.trailing, compact ? 8 : 16)
+                .padding(.leading, compact ? 8 : 80).padding(.trailing, compact ? 8 : 14)
         }
         .contentShape(.rect)
     }
 
     private var avatar: some View {
-        // 头像显示 64pt（紧凑 48pt，Telegram 同款大头像）：按 192px 下采样解码（@3x 足够清晰），
+        // 头像显示 56pt（紧凑 48pt）：按 192px 下采样解码（@3x 足够清晰），
         // 不再把几百像素的原图整张解进内存，列表滑动时解码和内存都轻很多
         CachedAsyncImage(url: row.avatar.flatMap(URL.init(string:)), thumbnailMaxPixel: 192) { image in
             image.resizable().scaledToFill()
@@ -112,7 +112,7 @@ struct DYConversationCell: View, Equatable {
             Image(systemName: "person.crop.circle.fill").resizable().scaledToFit()
                 .foregroundStyle(DDPalette.textSecondary)
         }
-        .frame(width: compact ? 48 : 64, height: compact ? 48 : 64).clipShape(.circle)
+        .frame(width: compact ? 48 : 56, height: compact ? 48 : 56).clipShape(.circle)
         .overlay(alignment: .bottomTrailing) {
             if followsMe { DYFollowingHeart().offset(x: 3, y: 3) }
         }
@@ -122,7 +122,7 @@ struct DYConversationCell: View, Equatable {
     /// 置顶标识：名字旁一枚蓝灰图钉（左滑置顶后一眼能看出，行同时排最前）
     private var pinnedIcon: some View {
         Image(systemName: "pin.fill")
-            .font(.system(size: 11))
+            .font(.system(size: 10))
             .foregroundStyle(DYWeChatSwipe.pin)
             .accessibilityLabel("已置顶")
     }
@@ -130,7 +130,7 @@ struct DYConversationCell: View, Equatable {
     /// 免打扰标记：名字旁一枚灰色 bell.slash，一眼能看出这个会话开了免打扰
     private var mutedIcon: some View {
         Image(systemName: "bell.slash.fill")
-            .font(.system(size: 13))
+            .font(.system(size: 12))
             .foregroundStyle(DDPalette.textSecondary)
             .accessibilityLabel("消息免打扰")
     }
@@ -140,8 +140,8 @@ struct DYConversationCell: View, Equatable {
             // 免打扰会话（含群）：未读数只用灰色角标，不用红色——开了免打扰就是不想被红点提醒，
             // 也不计入「消息」入口红点（见 unreadTotal / conversationUnread，同抖音官方）。
             // 非免打扰保持红色数字角标，有新消息一眼能看到。
-            Text(badgeText).font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(DDPalette.onMedia)
-                .padding(.horizontal, 7).padding(.vertical, 2.5)
+            Text(badgeText).font(.system(size: 12, weight: .semibold)).monospacedDigit().foregroundStyle(DDPalette.onMedia)
+                .padding(.horizontal, 6).padding(.vertical, 2)
                 .background(row.muted == true ? Color.secondary.opacity(0.55) : Color.red, in: .capsule)
                 .accessibilityLabel(row.muted == true ? "免打扰，\(row.badge) 条未读" : "\(row.badge) 条未读")
         }
@@ -194,9 +194,9 @@ struct DYFollowingHeart: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         Image(systemName: "heart.fill")
-            .font(.system(size: 9, weight: .bold))
+            .font(.system(size: 8, weight: .bold))
             .foregroundStyle(theme.media.onMedia.color(for: scheme))
-            .frame(width: 18, height: 18)
+            .frame(width: 16, height: 16)
             .background(Circle().fill(theme.status.danger.color(for: scheme)))
             .overlay(Circle().stroke(Color.ddBackground, lineWidth: 2))
             .accessibilityLabel("关注了你")

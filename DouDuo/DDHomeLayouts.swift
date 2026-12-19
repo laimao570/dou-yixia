@@ -433,6 +433,7 @@ struct DDLayoutHomeView: View {
     @State private var homeFanBurstIndex: Int? = nil
     @State private var homeFanBurstToken = 0
     @State private var homeFanMovedOut = false
+    @State private var homeFanGeneration = 0
     /// 每日推荐/全部计算缓存：数据签名不变直接复用，签名变才重算一次。
     @State private var rowCache = DDHomeRowCache()
 
@@ -533,10 +534,14 @@ struct DDLayoutHomeView: View {
         // 第十五轮追加：底部 120pt 内上滑同时识别兜底唤出（聊天打开时不唤出）
         .modifier(DYBottomRevealSwipe(enabled: !hidesBottomBar))
         .onChange(of: mainTab) { old, selected in
-            // 发现页列表/消息/我的盖住时暂停；发现里的朋友/直播是卡片内容本身，不额外暂停
-            if selected == .messages || selected == .mine || (selected == .discover && discoverDetail == nil) {
+            // 发现页列表/消息/我的盖住时暂停；发现里的朋友/直播是卡片内容本身，不额外暂停。
+            // 只在覆盖状态翻转时加/放一层：非视频页之间切换不再重复 +1（计数泄漏根因）
+            let wasCovered = old == .messages || old == .mine || (old == .discover && discoverDetail == nil)
+            let isCovered = selected == .messages || selected == .mine || (selected == .discover && discoverDetail == nil)
+            if isCovered && !wasCovered {
                 DDPlayback.shared.pauseAll(reason: .cover)
-            } else if old != .home { DDPlayback.shared.releaseCover() }
+                previewPlayer.stop()   // Netflix 预览一并停播释放，不只靠静音
+            } else if wasCovered && !isCovered { DDPlayback.shared.releaseCover() }
         }
         .onChange(of: selectedPreviewID) { _, _ in syncPreviewPlayback() }
         .onChange(of: previewActive) { _, _ in syncPreviewPlayback() }
@@ -1004,11 +1009,15 @@ struct DDLayoutHomeView: View {
                 if let selected = row.first(where: { $0.id == selectedPreviewID }) {
                     previewCard(selected)
                         .padding(.horizontal, 16)
-                        .id("netflix.preview")
-                        .transition(.move(edge: .top).combined(with: .opacity))
+                        // 联动：按条给身份，切选时旧卡收、新卡从选中行下方
+                        // 缩放展开（锚点在顶边，贴着选中行长出来），不硬切
+                        .id("netflix.preview.\(selected.id)")
+                        .transition(.scale(scale: 0.96, anchor: .top)
+                            .combined(with: .opacity))
                 }
             }
         }
+        .animation(.spring(response: 0.45, dampingFraction: 0.86), value: selectedPreviewID)
         .accessibilityIdentifier("douyin.home.thumbs")
     }
 
@@ -1036,6 +1045,12 @@ struct DDLayoutHomeView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(.rect)
+            // 联动：选中项抬起放大、其余略压暗，焦点与下方预览卡连成一体；
+            // 只动 scale/opacity 合成层，不触发网格重排
+            .scaleEffect(selected ? 1.04 : 1)
+            .opacity(selectedPreviewID == nil || selected ? 1 : 0.72)
+            .zIndex(selected ? 1 : 0)
+            .animation(.spring(response: 0.38, dampingFraction: 0.82), value: selectedPreviewID)
         }
         .buttonStyle(DDPressScaleButtonStyle())
         .accessibilityLabel(item.cardTitle)
@@ -1273,7 +1288,7 @@ struct DDLayoutHomeView: View {
     // MARK: 主页搜索扇形（第二十二轮追加：展开点选 + 拖动释放统一口径）
 
     private static let homeFanAngles: [Double] = [180, 150, 120, 90]
-    private static let homeFanRadius: CGFloat = 142
+    private static let homeFanRadius: CGFloat = 124
 
     private func homeFanMainTap() {
         if homeFanExpanded {
@@ -1285,6 +1300,7 @@ struct DDLayoutHomeView: View {
     }
 
     private func collapseHomeFan() {
+        homeFanGeneration += 1
         homeFanHighlight = nil
         withAnimation(DYFanMotion.collapse) { homeFanExpanded = false }
     }
@@ -1311,8 +1327,10 @@ struct DDLayoutHomeView: View {
             homeFanBurstIndex = index
             homeFanBurstToken += 1
             UINotificationFeedbackGenerator().notificationOccurred(.success)
+            let generation = homeFanGeneration
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(300))
+                guard generation == homeFanGeneration, homeFanExpanded else { return }
                 collapseHomeFan()
                 act()
             }
@@ -1329,17 +1347,17 @@ struct DDLayoutHomeView: View {
     }
 
     private func homeFanScrubChanged(_ offset: CGSize) {
-        if hypot(offset.width, offset.height) > 64 { homeFanMovedOut = true }
+        if hypot(offset.width, offset.height) > 56 { homeFanMovedOut = true }
         let hit = DYFanScrub.hitIndex(offset: offset, angles: Self.homeFanAngles,
-                                      radius: Self.homeFanRadius, inner: 64, maxDistance: 64)
+                                      radius: Self.homeFanRadius, inner: 56, maxDistance: 56)
         guard hit != homeFanHighlight else { return }
-        homeFanHighlight = hit
+        if homeFanHighlight != hit { homeFanHighlight = hit } // 同值不写状态，滑选逐帧不整簇重绘
         if hit != nil { UISelectionFeedbackGenerator().selectionChanged() }
     }
 
     private func homeFanScrubEnded(_ offset: CGSize) {
         let hit = DYFanScrub.hitIndex(offset: offset, angles: Self.homeFanAngles,
-                                      radius: Self.homeFanRadius, inner: 64, maxDistance: 64)
+                                      radius: Self.homeFanRadius, inner: 56, maxDistance: 56)
         homeFanHighlight = nil
         if let hit {
             homeFanSelect(hit, burst: true)
@@ -1363,7 +1381,7 @@ struct DDLayoutHomeView: View {
                 .ddLiquidGlassCircle()
                 .onTapGesture { homeFanMainTap() }
                 .scaleEffect(homeFanExpanded ? 1.06 : 1)
-                .animation(DYFanMotion.expand, value: homeFanExpanded)
+                .animation(homeFanExpanded ? DYFanMotion.expand : DYFanMotion.collapse, value: homeFanExpanded)
                 .accessibilityAddTraits(.isButton)
                 .accessibilityHint(homeFanExpanded ? "轻点回收频道菜单" : "轻点搜索，按住拖到外围松开选频道，短按拖动移动")
                 .accessibilityAction { homeFanMainTap() }
@@ -1377,7 +1395,8 @@ struct DDLayoutHomeView: View {
                                           fanExpanded: homeFanExpanded,
                                           onFanScrubBegan: homeFanScrubBegan,
                                           onFanScrubChanged: homeFanScrubChanged,
-                                          onFanScrubEnded: homeFanScrubEnded))
+                                          onFanScrubEnded: homeFanScrubEnded,
+                                          onFanScrubCancelled: { collapseHomeFan() }))
         // 第二十三轮：不用负 padding（外圈落父级布局边界外点不动），
         // 布局只占内圈，340 簇居中溢出绘制/命中
         .frame(width: 62, height: 62)
@@ -1406,7 +1425,7 @@ struct DDLayoutHomeView: View {
         .modifier(DYFanItemModifier(expanded: homeFanExpanded, index: index,
                                     angle: Self.homeFanAngles[index],
                                     radius: Self.homeFanRadius, expandsLeft: true, expandsUp: true,
-                                    highlighted: homeFanHighlight == index,
+                                    total: 4, highlighted: homeFanHighlight == index,
                                     burstToken: homeFanBurstIndex == index ? homeFanBurstToken : 0))
         .accessibilityLabel(title)
         .accessibilityIdentifier("douyin.homeFan.\(index)")

@@ -2291,8 +2291,7 @@ struct DYSearchScreen: View {
                     }
                 }
                 .padding(.horizontal, 12).frame(height: 38)
-                .background(Capsule().fill(DDPalette.glassBacking))
-                .overlay(Capsule().stroke(DDPalette.glassStroke, lineWidth: 0.8))
+                .ddLiquidGlassCapsule(interactive: false)
                 Button("搜索") { submit() }.foregroundStyle(DDPalette.textPrimary).font(.subheadline.weight(.semibold))
                     .accessibilityIdentifier("douyin.search.submit")
                     .fixedSize(horizontal: true, vertical: false)
@@ -2601,8 +2600,7 @@ struct FlowTags: View {
                 Button { onTap(t) } label: {
                     Text(t).font(.subheadline).foregroundStyle(DDPalette.textPrimary)
                         .padding(.horizontal, 12).padding(.vertical, 6)
-                        .background(Capsule().fill(DDPalette.glassBacking))
-                .overlay(Capsule().stroke(DDPalette.glassStroke, lineWidth: 0.8))
+                        .ddLiquidGlassCapsule(interactive: false)
                 }
                 .buttonStyle(.plain)
             }

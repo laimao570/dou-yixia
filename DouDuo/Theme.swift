@@ -45,10 +45,9 @@ enum DDPalette {
     /// 在最坏底色（浅玻璃压纯黑、深玻璃压纯白）下对比仍 ≥7 / ≥4.5，
     /// 所有玻璃上的字都走这两色（选中/点赞等功能色除外），不许白字压白玻璃。
     static let glassTint = dyn(rgb(1, 1, 1, 0.06), rgb(0.106, 0.133, 0.278, 0.10))
-    /// 玻璃底衬：外圈圆钮同款清透底（透得见背景、压深色画面不透灰）
-    static let glassBacking = dyn(rgb(1, 1, 1, 0.68), rgb(0.071, 0.090, 0.188, 0.68))
-    /// 大面板底衬（评论/分享/选项）：文字密集，底衬更实不透灰，玻璃只做边缘
-    static let glassPanelBacking = dyn(rgb(1, 1, 1, 0.88), rgb(0.071, 0.090, 0.188, 0.88))
+    /// 玻璃底衬：底部胶囊同款清透底（第二十五轮再浅一点 0.68→0.55，背景更透、主字仍清）
+    static let glassBacking = dyn(rgb(1, 1, 1, 0.55), rgb(0.100, 0.130, 0.260, 0.55))
+    /// 第二十五轮：面板不再单独更实底衬，全玻璃共用 glassBacking 一套配方。
     /// 选中内胶囊（底栏选中块：浅灰 / 深色提亮）
     static let glassSelected = dyn(rgb(0, 0, 0, 0.08), rgb(1, 1, 1, 0.18))
     /// 玻璃细描边（截图外圈那种浅灰细边 / 深色白细边）
@@ -106,42 +105,23 @@ enum DDLiquidGlass {
 struct DDGlassRefractionEdge<S: Shape>: View {
     let shape: S
     var body: some View {
+        // 第二十五轮丝滑优化：旧版 7 层描边+4 次 mask 离屏，扇形四五颗同屏
+        // 展开/移动逐帧重绘卡顿。减到 3 层零 mask：周界折射带、上亮下暗
+        // 渐变描边（高光+内影一层画完）、最外细边。观感口径不变、全玻璃共用。
         ZStack {
-            // 折射亮带：沿周界明暗交替的两层描边，模拟背景在边缘被弯折后的
-            // 亮度跳变；不用 blur（避免离屏渲染拖滚动），靠低透明叠层柔化，
-            // 且只占周界 6pt，中心完全不受影响。
             shape.stroke(AngularGradient(colors: [DDPalette.glassRefraction,
                                                  DDPalette.glassEdgeShade,
                                                  DDPalette.glassRefraction,
                                                  DDPalette.glassEdgeShade,
                                                  DDPalette.glassRefraction],
                                          center: .center),
-                         lineWidth: 6)
-                .opacity(0.20)
-            shape.stroke(AngularGradient(colors: [DDPalette.glassEdgeLight,
-                                                 DDPalette.glassEdgeShade,
-                                                 DDPalette.glassEdgeLight,
-                                                 DDPalette.glassEdgeShade,
-                                                 DDPalette.glassEdgeLight],
-                                         center: .center),
-                         lineWidth: 2.6)
-                .opacity(0.34)
-            // 顶部内高光：描边下移后裁进形状内，只在上缘留亮线（两层柔化）。
-            shape.stroke(DDPalette.glassEdgeLight, lineWidth: 3.2)
-                .opacity(0.30).offset(y: 2.0)
-                .mask { shape.fill(Color.white) }
-            shape.stroke(DDPalette.glassEdgeLight, lineWidth: 1.4)
-                .opacity(0.72).offset(y: 1.2)
-                .mask { shape.fill(Color.white) }
-            // 底部内阴影：描边上移后裁进形状内，只在下缘压暗线，
-            // 与顶部高光成对，做出玻璃厚度感。
-            shape.stroke(DDPalette.glassEdgeShade, lineWidth: 3.6)
-                .opacity(0.34).offset(y: -2.2)
-                .mask { shape.fill(Color.white) }
-            shape.stroke(DDPalette.glassEdgeShade, lineWidth: 1.5)
-                .opacity(0.62).offset(y: -1.3)
-                .mask { shape.fill(Color.white) }
-            // 最外细描边：上亮下暗渐变，定住轮廓。
+                         lineWidth: 5)
+                .opacity(0.22)
+            shape.stroke(LinearGradient(colors: [DDPalette.glassEdgeLight,
+                                                DDPalette.glassEdgeShade],
+                                        startPoint: .top, endPoint: .bottom),
+                         lineWidth: 2.2)
+                .opacity(0.55)
             shape.stroke(LinearGradient(colors: [DDPalette.glassHighlight, DDPalette.glassStroke],
                                         startPoint: .top, endPoint: .bottom),
                          lineWidth: 1.0)
@@ -150,64 +130,56 @@ struct DDGlassRefractionEdge<S: Shape>: View {
     }
 }
 
-extension View {
-    /// 统一液态玻璃：interactive 给可点控件（按压形变），纯容器传 false。
-    /// tint 传 nil 表示不带色（跟随系统玻璃本色）；降级时静态 elevated 底兜底不透明。
-    func ddLiquidGlass<S: Shape>(in shape: S, interactive: Bool = true,
-                                 tint: Color? = DDPalette.glassTint,
-                                 backing: Color = DDPalette.glassBacking,
-                                 floatingShadow: Bool = false) -> some View {
-        let on = DDLiquidGlass.enabled
-        let glass: Glass = {
-            guard on else { return .identity }
-            var g = Glass.clear
-            if let tint { g = g.tint(tint) }
-            return g.interactive(interactive)
-        }()
-        return self
-            // 第二十二轮：常垫清透底衬，玻璃只做边缘折射/高光，
-            // 内容不再透出底下视频的灰（评论面板灰蒙看不清字的根因）。
-            // 静态填充零采样，保流畅；降级时同一底衬不闪。
-            // 第二十四轮：阴影只投在底衬形状上，绝不加在整块内容上——
-            // 旧光晕 shadow(radius:1.5) 糊住每个字边缘（洋洋截图字体高糊）。
+/// 第二十五轮追加（洋洋：玻璃效果不一致，全改成底部胶囊液态玻璃效果，统一代码）：
+/// 全 App 只有这一套玻璃配方，以底部胶囊（ddLiquidGlassCapsule）为唯一标准——
+/// glassBacking 底衬 + Glass.clear 玻璃 tint 采样折射 + DDGlassRefractionEdge
+/// 边缘高光/内阴影 + 同一悬浮阴影。播放钮/搜索钮/扇形/面板/按钮只换形状，
+/// 不再有静态版、面板版、手写版等第二套观感。唯一例外是状态而非配方：
+/// 扇形收起切 identity 停采样、发热/低电量降级停采样，底衬边缘阴影不变不闪。
+struct DDLiquidGlassModifier<S: Shape>: ViewModifier {
+    let shape: S
+    var interactive: Bool = true
+    /// 扇形收起传 false 停采样；其余常开
+    var sampling: Bool = true
+    /// 选中态功能色（点赞红/收藏黄/选项选中），只叠色不改配方
+    var tintOverlay: Color? = nil
+    func body(content: Content) -> some View {
+        let on = sampling && DDLiquidGlass.enabled
+        let glass: Glass = on ? Glass.clear.tint(DDPalette.glassTint).interactive(interactive) : .identity
+        return content
+            .environment(\.dyOnSystemGlass, true)
+            .foregroundStyle(DDPalette.textPrimary)
             .background {
-                shape.fill(backing)
-                    .shadow(color: .black.opacity(floatingShadow ? 0.16 : 0),
-                            radius: floatingShadow ? 14 : 0, y: floatingShadow ? 5 : 0)
+                ZStack {
+                    shape.fill(DDPalette.glassBacking)
+                    if let tintOverlay { shape.fill(tintOverlay.opacity(0.22)) }
+                }
+                // 阴影只投底衬形状，绝不加整块内容（字糊根因，第二十四轮）
+                .shadow(color: .black.opacity(0.16), radius: 14, y: 5)
             }
             .glassEffect(glass, in: shape)
             .overlay { DDGlassRefractionEdge(shape: shape) }
     }
+}
 
-    /// 圆钮玻璃（模式按钮/搜索圆钮/顶栏返回钮）。
+extension View {
+    /// 统一液态玻璃入口：形状不同、配方唯一（底部胶囊同款）。
+    func ddLiquidGlass<S: Shape>(in shape: S, interactive: Bool = true) -> some View {
+        modifier(DDLiquidGlassModifier(shape: shape, interactive: interactive))
+    }
     func ddLiquidGlassCircle(interactive: Bool = true) -> some View {
-        ddLiquidGlass(in: .circle, interactive: interactive, floatingShadow: true)
+        ddLiquidGlass(in: .circle, interactive: interactive)
     }
-
-    /// 胶囊玻璃（悬浮胶囊/输入条/HUD）。
+    /// 底部胶囊本体（配方标准出处），其余入口与它同组件同参数。
     func ddLiquidGlassCapsule(interactive: Bool = true) -> some View {
-        ddLiquidGlass(in: .capsule, interactive: interactive, floatingShadow: true)
+        ddLiquidGlass(in: .capsule, interactive: interactive)
     }
-
-    /// 卡片/弹窗玻璃（设置分组、发现行、菜单面板）：整块一块，不逐行。
     func ddLiquidGlassCard(cornerRadius: CGFloat = 26, interactive: Bool = false) -> some View {
         ddLiquidGlass(in: .rect(cornerRadius: cornerRadius), interactive: interactive)
     }
-
-    /// 扇形外圈/内圈专用：展开时真玻璃，收起切 identity 停止采样
-    /// （外圈常驻层级只为回弹动画，收起态 opacity 0 不该还占 GPU 采样）。
-    /// 收起/降级时静态半透明底托住回收动画，不闪透明。
+    /// 扇形外圈：同配方，收起停采样保流畅，展开与底部胶囊一致。
     func ddLiquidGlassFan(expanded: Bool) -> some View {
-        let on = expanded && DDLiquidGlass.enabled
-        return self
-            // 扇形同口径：清透底衬常在，展开/收起都不透灰、图标数字看得清
-            .background {
-                Circle().fill(DDPalette.glassBacking)
-                    .shadow(color: .black.opacity(0.16), radius: 12, y: 4)
-            }
-            .glassEffect(on ? .clear.tint(DDPalette.glassTint).interactive() : .identity,
-                         in: .circle)
-            .overlay { DDGlassRefractionEdge(shape: Circle()) }
+        modifier(DDLiquidGlassModifier(shape: Circle(), sampling: expanded))
     }
 }
 
@@ -329,32 +301,14 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// 静态版系统玻璃：和 ddLiquidGlass 同配方（glassBacking 底衬 + 细描边渐变
-    /// 高光 + 悬浮软阴影），但不走 glassEffect 采样——盖在播放中视频上的常驻
-    /// 控件用它，观感与扇形外圈一致、GPU 零采样保流畅（第五轮实测真玻璃盖
-    /// 视频每帧重采样，下滑切条拖帧）。前景统一 textPrimary 高对比。
+    /// 旧静态入口保留名字（调用点不改），实现已统一到底部胶囊同一组件：
+    /// 不再零采样第二套观感，播放钮/角落钮/数据徽标与胶囊同效果。
     func ddSystemGlassStatic<S: Shape>(in shape: S, tintOverlay: Color? = nil) -> some View {
-        self
-            .environment(\.dyOnSystemGlass, true)
-            .foregroundStyle(DDPalette.textPrimary)
-            .background {
-                ZStack {
-                    shape.fill(DDPalette.glassBacking)
-                    if let tintOverlay {
-                        shape.fill(tintOverlay.opacity(0.22))
-                    }
-                    DDGlassRefractionEdge(shape: shape)
-                }
-                .shadow(color: .black.opacity(0.16), radius: 12, y: 4)
-            }
+        modifier(DDLiquidGlassModifier(shape: shape, tintOverlay: tintOverlay))
     }
-
-    /// 圆底：清透白玻璃；传入 tint 表示选中态（点赞红 / 收藏黄），叠一层 22% 的 tint。
     func ddGlassCircle(_ tint: Color? = nil) -> some View {
         ddSystemGlassStatic(in: .circle, tintOverlay: tint)
     }
-
-    /// 竖向胶囊底板：清透白玻璃，与扇形外圈/悬浮胶囊同口径。
     func ddGlassCapsule() -> some View {
         ddSystemGlassStatic(in: .capsule)
     }

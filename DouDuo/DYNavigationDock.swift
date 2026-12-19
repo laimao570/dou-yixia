@@ -403,6 +403,8 @@ struct DYDraggableSearchButton: ViewModifier {
     var onFanScrubBegan: (() -> Void)? = nil
     var onFanScrubChanged: ((CGSize) -> Void)? = nil
     var onFanScrubEnded: ((CGSize) -> Void)? = nil
+    /// 第二十五轮追加（收缩群联动）：手势被系统取消（来电/系统手势）只回收不触发
+    var onFanScrubCancelled: (() -> Void)? = nil
     @AppStorage private var storedX: Double
     @AppStorage private var storedY: Double
     @State private var dragTranslation: CGSize = .zero
@@ -421,7 +423,8 @@ struct DYDraggableSearchButton: ViewModifier {
          bottomClearance: CGFloat = 0,
          onFanScrubBegan: (() -> Void)? = nil,
          onFanScrubChanged: ((CGSize) -> Void)? = nil,
-         onFanScrubEnded: ((CGSize) -> Void)? = nil) {
+         onFanScrubEnded: ((CGSize) -> Void)? = nil,
+         onFanScrubCancelled: (() -> Void)? = nil) {
         self.diameter = diameter
         self.anchor = anchor
         self.onTap = onTap
@@ -432,6 +435,7 @@ struct DYDraggableSearchButton: ViewModifier {
         self.onFanScrubBegan = onFanScrubBegan
         self.onFanScrubChanged = onFanScrubChanged
         self.onFanScrubEnded = onFanScrubEnded
+        self.onFanScrubCancelled = onFanScrubCancelled
         _storedX = AppStorage(wrappedValue: 0.0, storageKey + "_x")
         _storedY = AppStorage(wrappedValue: 0.0, storageKey + "_y")
     }
@@ -489,7 +493,8 @@ struct DYDraggableSearchButton: ViewModifier {
                     onFanScrubChanged: onFanScrubChanged,
                     onFanScrubEnded: onFanScrubEnded.map { ended in
                         { offset in scrubbingVisual = false; ended(offset) }
-                    })
+                    },
+                    onFanScrubCancelled: { scrubbingVisual = false; onFanScrubCancelled?() })
             }
             // 拖动动效：滑选时内圈外扩散环（跟手高亮在外圈项上，见 DYFanItemModifier）
             .overlay {
@@ -506,7 +511,7 @@ struct DYDraggableSearchButton: ViewModifier {
                 }
             }
             .animation(.spring(response: 0.32, dampingFraction: 0.6), value: scrubbingVisual)
-            .scaleEffect(dragging || scrubbingVisual ? 1.12 : 1, anchor: UnitPoint(
+            .scaleEffect(dragging ? 1.12 : 1, anchor: UnitPoint(
                 x: contentSize.width > 0 ? buttonCenter.x / contentSize.width : 0.5,
                 y: contentSize.height > 0 ? buttonCenter.y / contentSize.height : 0.5))
             // 拖动中不挂动态阴影：压视频逐帧重算阴影是拖动卡顿来源之一，放大已足够反馈
@@ -548,6 +553,7 @@ private struct DYSearchGestureOverlay: UIViewRepresentable {
     var onFanScrubBegan: (() -> Void)? = nil
     var onFanScrubChanged: ((CGSize) -> Void)? = nil
     var onFanScrubEnded: ((CGSize) -> Void)? = nil
+    var onFanScrubCancelled: (() -> Void)? = nil
 
     func makeUIView(context: Context) -> DYSearchGestureView {
         let v = DYSearchGestureView()
@@ -571,6 +577,7 @@ private struct DYSearchGestureOverlay: UIViewRepresentable {
         v.onFanScrubBegan = onFanScrubBegan
         v.onFanScrubChanged = onFanScrubChanged
         v.onFanScrubEnded = onFanScrubEnded
+        v.onFanScrubCancelled = onFanScrubCancelled
     }
 }
 
@@ -586,6 +593,7 @@ private final class DYSearchGestureView: UIView, UIGestureRecognizerDelegate {
     var onFanScrubBegan: (() -> Void)? = nil
     var onFanScrubChanged: ((CGSize) -> Void)? = nil
     var onFanScrubEnded: ((CGSize) -> Void)? = nil
+    var onFanScrubCancelled: (() -> Void)? = nil
 
     // 第二十三轮重写（洋洋：短按拖动无响应、长按无响应、拖到外围点击
     // 无响应、不跟手不丝滑）：旧三识别器（tap/pan/longPress）互相等失败，
@@ -716,7 +724,8 @@ private final class DYSearchGestureView: UIView, UIGestureRecognizerDelegate {
             holdWork?.cancel()
             generation += 1
             if mode == .dragMove { onDragEnded() }
-            if mode == .scrub, onFanScrubBegan != nil { onFanScrubEnded?(scrubOffset) }
+            // 取消只回收不触发：旧写法走释放回调，滑到外圈时被系统打断会误触发
+            if mode == .scrub { onFanScrubCancelled?() }
             mode = .undecided
             scrubOffset = .zero
         default:
@@ -762,6 +771,7 @@ struct DYFanItemModifier: ViewModifier {
     let expandsLeft: Bool
     let expandsUp: Bool
     /// 拖动动效：手指滑到本项时高亮放大回弹（描边由各页在标签内画）
+    var total: Int = 4
     var highlighted: Bool = false
     /// 释放特效：松手触发本项时 burstToken 变化，扩散环炸开再回收
     var burstToken: Int = 0
@@ -775,22 +785,24 @@ struct DYFanItemModifier: ViewModifier {
                             height: CGFloat(-sin(rad) * Double(radius)) * (expandsUp ? 1 : -1))
         content
             .overlay {
-                // 释放交互特效：触发项扩散环
+                // 释放交互特效：触发项扩散环（只在炸开时挂层，平时零重绘）
+                if burstOpacity > 0 {
                 Circle()
                     .stroke(burstColor, lineWidth: 3)
                     .scaleEffect(burstScale)
                     .opacity(burstOpacity)
                     .allowsHitTesting(false)
+                }
             }
             .scaleEffect(expanded ? (highlighted ? 1.18 : 1) : 0.25)
-            .shadow(color: .black.opacity(highlighted ? 0.28 : 0),
-                    radius: highlighted ? 12 : 0, y: highlighted ? 5 : 0)
+            // 高亮不挂动态阴影（逐项离屏是扇形卡顿来源），放大+描边已足够
             .opacity(expanded ? 1 : 0)
             .offset(expanded ? target : .zero)
             .allowsHitTesting(expanded)
             .accessibilityHidden(!expanded)
+            // 展开顺次弹出、收缩逆序回收，整群联动不打架
             .animation((expanded ? DYFanMotion.expand : DYFanMotion.collapse)
-                .delay(Double(index) * 0.025), value: expanded)
+                .delay(Double(expanded ? index : max(0, total - 1 - index)) * 0.025), value: expanded)
             .animation(.spring(response: 0.22, dampingFraction: 0.72), value: highlighted)
             .onChange(of: burstToken) { _, _ in
                 burstScale = 1
@@ -849,8 +861,9 @@ struct DYClassicBottomBar<More: View>: View {
     @State private var channelFanBurstIndex: Int? = nil
     @State private var channelFanBurstToken = 0
     @State private var channelFanMovedOut = false
+    @State private var channelFanGeneration = 0
     private static var channelFanAngles: [Double] { [180, 150, 120, 90] }
-    private static var channelFanRadius: CGFloat { 142 }
+    private static var channelFanRadius: CGFloat { 124 }
 
     var body: some View {
         Group {
@@ -932,6 +945,7 @@ struct DYClassicBottomBar<More: View>: View {
     }
 
     private func collapseChannelFan() {
+        channelFanGeneration += 1
         channelFanHighlight = nil
         withAnimation(DYFanMotion.collapse) { channelFanExpanded = false }
     }
@@ -942,8 +956,10 @@ struct DYClassicBottomBar<More: View>: View {
             channelFanBurstIndex = index
             channelFanBurstToken += 1
             UINotificationFeedbackGenerator().notificationOccurred(.success)
+            let generation = channelFanGeneration
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(300))
+                guard generation == channelFanGeneration, channelFanExpanded else { return }
                 collapseChannelFan()
                 onChannelFanSelect(index)
             }
@@ -960,17 +976,17 @@ struct DYClassicBottomBar<More: View>: View {
     }
 
     private func channelFanScrubChanged(_ offset: CGSize) {
-        if hypot(offset.width, offset.height) > 64 { channelFanMovedOut = true }
+        if hypot(offset.width, offset.height) > 56 { channelFanMovedOut = true }
         let hit = DYFanScrub.hitIndex(offset: offset, angles: Self.channelFanAngles,
-                                      radius: Self.channelFanRadius, inner: 64, maxDistance: 64)
+                                      radius: Self.channelFanRadius, inner: 56, maxDistance: 56)
         guard hit != channelFanHighlight else { return }
-        channelFanHighlight = hit
+        if channelFanHighlight != hit { channelFanHighlight = hit } // 同值不写状态，滑选逐帧不整簇重绘
         if hit != nil { UISelectionFeedbackGenerator().selectionChanged() }
     }
 
     private func channelFanScrubEnded(_ offset: CGSize) {
         let hit = DYFanScrub.hitIndex(offset: offset, angles: Self.channelFanAngles,
-                                      radius: Self.channelFanRadius, inner: 64, maxDistance: 64)
+                                      radius: Self.channelFanRadius, inner: 56, maxDistance: 56)
         channelFanHighlight = nil
         if let hit {
             channelFanSelect(hit, burst: true) // 拖到外围松开释放触发
@@ -993,7 +1009,7 @@ struct DYClassicBottomBar<More: View>: View {
                 .ddLiquidGlassCircle()
                 .onTapGesture { channelFanMainTap() }
                 .scaleEffect(channelFanExpanded ? 1.06 : 1)
-                .animation(DYFanMotion.expand, value: channelFanExpanded)
+                .animation(channelFanExpanded ? DYFanMotion.expand : DYFanMotion.collapse, value: channelFanExpanded)
                 .accessibilityAddTraits(.isButton)
                 .accessibilityHint(channelFanExpanded ? "轻点回收频道菜单" : "轻点搜索，按住拖到外围松开选频道，短按拖动移动")
                 .accessibilityAction { channelFanMainTap() }
@@ -1007,7 +1023,8 @@ struct DYClassicBottomBar<More: View>: View {
                                           fanExpanded: channelFanExpanded,
                                           onFanScrubBegan: channelFanScrubBegan,
                                           onFanScrubChanged: channelFanScrubChanged,
-                                          onFanScrubEnded: channelFanScrubEnded))
+                                          onFanScrubEnded: channelFanScrubEnded,
+                                          onFanScrubCancelled: { collapseChannelFan() }))
         .frame(width: 62, height: 62)
     }
 
@@ -1034,7 +1051,7 @@ struct DYClassicBottomBar<More: View>: View {
         .modifier(DYFanItemModifier(expanded: channelFanExpanded, index: index,
                                     angle: Self.channelFanAngles[index],
                                     radius: Self.channelFanRadius, expandsLeft: true, expandsUp: true,
-                                    highlighted: channelFanHighlight == index,
+                                    total: 4, highlighted: channelFanHighlight == index,
                                     burstToken: channelFanBurstIndex == index ? channelFanBurstToken : 0))
         .accessibilityLabel(title)
         .accessibilityIdentifier("douyin.channelFan.\(index)")

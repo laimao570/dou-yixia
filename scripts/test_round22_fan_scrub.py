@@ -35,7 +35,7 @@ check('video expanded tap collapses',
 
 # 消息页滑选逻辑
 check('fan angles/radius', 'fanAngles: [Double] = [180, 157.5, 135, 112.5, 90]' in msg
-      and 'fanRadius: CGFloat = 174' in msg)
+      and 'fanRadius: CGFloat = 152' in msg)
 check('highlight state', 'fanHighlightIndex' in msg and 'UISelectionFeedbackGenerator' in msg)
 check('highlight visual scale+stroke',
       'highlighted: fanHighlightIndex == index' in msg and 'highlighted ? 1.18 : 1' in dock
@@ -50,7 +50,7 @@ check('wired scrub callbacks', all(k in msg for k in
      'onFanScrubEnded: fanScrubEnded']))
 
 # 命中模拟（与 fanHitIndex 同口径）
-angles=[180,157.5,135,112.5,90]; R=174
+angles=[180,157.5,135,112.5,90]; R=152
 def hit(x,y):
     if math.hypot(x,y)<=72: return None
     ds=[(math.hypot(x-math.cos(math.radians(a))*R, y+math.sin(math.radians(a))*R),i)

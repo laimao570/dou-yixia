@@ -125,9 +125,14 @@ final class DDPlayback {
         if addsLegacyCover { coverCount += 1 }
         let backgroundWhileCover = reason == .background && !appIsActive && coverHold
         if !backgroundWhileCover {
-            guard DYLivePlaybackGate.apply(appIsActive: appIsActive, command: .pause) else {
-                if addsLegacyCover { coverCount = max(0, coverCount - 1) }
-                return
+            // 第二十五轮追加（退出视频声音仍在）：覆盖暂停不走直播门控。
+            // 旧逻辑 appIsActive 已 false（先前覆盖/失焦）时直接 return，stopper 一个都不调，
+            // 之后切到消息/我的等非视频页声音照响。覆盖=人已离开视频页，必须无条件停声。
+            if reason != .cover {
+                guard DYLivePlaybackGate.apply(appIsActive: appIsActive, command: .pause) else {
+                    if addsLegacyCover { coverCount = max(0, coverCount - 1) }
+                    return
+                }
             }
             appIsActive = false
         }
@@ -141,14 +146,15 @@ final class DDPlayback {
         ddWrite("DDBG pauseAll count=\(stops.count) reason=\(label)")
         #endif
         stops.forEach { $0() }
-        if !Self.bgPlay {   // 后台播放开着时声音引擎要继续出声
+        // 覆盖（切到非视频页）无条件停引擎：后台播放只管退后台/锁屏，不管 App 内切页
+        if !Self.bgPlay || reason == .cover {
             if Thread.isMainThread {
                 MainActor.assumeIsolated { DDAudioEngineHub.shared.pauseAll() }
             } else {
                 DispatchQueue.main.sync { MainActor.assumeIsolated { DDAudioEngineHub.shared.pauseAll() } }
             }
         }
-        let keepSession = Self.bgPlay || retainers.contains { $0() }
+        let keepSession = (Self.bgPlay && reason != .cover) || retainers.contains { $0() }
         if !keepSession {
             if Thread.isMainThread { MainActor.assumeIsolated { DDAudioKeepAlive.release() } }
             else { DispatchQueue.main.sync { MainActor.assumeIsolated { DDAudioKeepAlive.release() } } }
@@ -2168,7 +2174,8 @@ struct PlayerPage: View {
             seamAudio.returnToNativeAudio(reason: "pip-exit")
             return
         }
-        if !behindOfflineLibrary && DDPlayback.bgPlay { return }
+        // 后台播放只保退后台/锁屏；已被覆盖（切到消息/我的/发现等非视频页）必须停声
+        if !behindOfflineLibrary && DDPlayback.bgPlay && !DDPlayback.shared.coverHold { return }
         pauseInlineForBackground()
     }
 

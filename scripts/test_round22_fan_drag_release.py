@@ -19,7 +19,7 @@ def check(name, cond):
 check('shared hit geometry', 'enum DYFanScrub' in dock and 'static func hitIndex' in dock)
 check('highlight scale in modifier', 'highlighted ? 1.18 : 1' in dock)
 check('burst ring effect', 'burstToken' in dock and 'burstScale = 2.1' in dock and 'burstOpacity = 0' in dock)
-check('scrub inner ring + scale', 'scrubbingVisual' in dock and 'dragging || scrubbingVisual ? 1.12 : 1' in dock)
+check('scrub inner ring, cluster not scaled', 'scrubbingVisual' in dock and 'dragging ? 1.12 : 1' in dock)
 check('selection haptic all surfaces',
       all('UISelectionFeedbackGenerator' in s for s in (dock, msg, feed, home)))
 check('release success haptic all surfaces',

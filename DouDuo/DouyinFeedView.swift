@@ -3962,8 +3962,10 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
         .onChange(of: mainTab) { old, selected in
             DYBottomBarReveal.shared.hide()
             saveSession()
-            if selected != .home { DDPlayback.shared.pauseAll(reason: .cover) }
-            else if old != .home { DDPlayback.shared.releaseCover() }   // 回首页要成对释放，否则一直算「被遮住」
+            // 只在「离开首页」时加一层覆盖、回首页释放一层：消息↔我的↔发现之间切换
+            // 旧逻辑每切一次都 +1、回首页只 -1，计数泄漏后覆盖永远不清、停声/恢复全乱
+            if old == .home && selected != .home { DDPlayback.shared.pauseAll(reason: .cover) }
+            else if old != .home && selected == .home { DDPlayback.shared.releaseCover() }
         }
         .task {
             // 重启恢复：直接落在消息/我的/直播页时，外层视频必须保持暂停（只做一次，避免重复计数）
@@ -4531,6 +4533,7 @@ struct DYUpstreamVideoPage: View {
     @State private var railBurstIndex: Int? = nil
     @State private var railBurstToken = 0
     @State private var railScrubMovedOut = false
+    @State private var railGeneration = 0
     /// 第二十轮追加：扇形不管拖到哪都按右下方口径朝左上展开，不再按位置镜像
     @State private var shareCoversOfflineVideo = false
     /// 概念简洁：转发对话框开着没有、分享键在屏幕上的位置（对话框的尖角指着它）
@@ -4699,11 +4702,11 @@ struct DYUpstreamVideoPage: View {
         .preference(key: DYTouchpadActionsKey.self, value: isCurrent && onBack == nil ? DYTouchpadActions(id: item.id, view: AnyView(actions(fg))) : nil)
         .animation(.snappy, value: heart)
         .onChange(of: isCurrent) { _, c in
-            if !c { dm.showInput = false; showForwardBubble = false; railExpanded = false }
+            if !c { dm.showInput = false; showForwardBubble = false; collapseRail() }
             if c, onBack == nil { DYBoostRouter.shared.adopt(boost) }
         }
         // 评论打开时功能区收起，关掉评论回来也是默认的搜索圆钮
-        .onChange(of: commentsOpen) { _, open in if open { railExpanded = false } }
+        .onChange(of: commentsOpen) { _, open in if open { collapseRail() } }
         .onAppear { if isCurrent, onBack == nil { DYBoostRouter.shared.adopt(boost) } }
         // 弹幕：轮到这条时才拉（一次拉整条视频的）——共用 DYDanmakuModel
         .task(id: isCurrent) { await dm.load(item, isCurrent: isCurrent, bridge: bridge) }
@@ -4896,6 +4899,7 @@ struct DYUpstreamVideoPage: View {
     }
 
     private func collapseRail() {
+        railGeneration += 1
         railHighlightIndex = nil
         guard railExpanded else { return }
         withAnimation(DYFanMotion.collapse) { railExpanded = false }
@@ -4905,7 +4909,7 @@ struct DYUpstreamVideoPage: View {
     /// 拖到点赞/收藏/评论/转发高亮放大震动，松开释放触发+扩散环特效；
     /// 没滑出内圈就松手保持展开继续点选，滑出又滑回中心/空白松手回收。
     private static let railFanAngles: [Double] = [180, 150, 120, 90]
-    private static let railFanRadius: CGFloat = 142
+    private static let railFanRadius: CGFloat = 124
 
     private func railScrubBegan() {
         // 第二十三轮：长按搜索扇形不被长按加速拦截（加速 0.3 秒先触发
@@ -4917,17 +4921,17 @@ struct DYUpstreamVideoPage: View {
     }
 
     private func railScrubChanged(_ offset: CGSize) {
-        if hypot(offset.width, offset.height) > 64 { railScrubMovedOut = true }
+        if hypot(offset.width, offset.height) > 56 { railScrubMovedOut = true }
         let hit = DYFanScrub.hitIndex(offset: offset, angles: Self.railFanAngles,
-                                      radius: Self.railFanRadius, inner: 64, maxDistance: 64)
+                                      radius: Self.railFanRadius, inner: 56, maxDistance: 56)
         guard hit != railHighlightIndex else { return }
-        railHighlightIndex = hit
+        if railHighlightIndex != hit { railHighlightIndex = hit } // 同值不写状态，滑选逐帧不整簇重绘
         if hit != nil { UISelectionFeedbackGenerator().selectionChanged() }
     }
 
     private func railScrubEnded(_ offset: CGSize) {
         let hit = DYFanScrub.hitIndex(offset: offset, angles: Self.railFanAngles,
-                                      radius: Self.railFanRadius, inner: 64, maxDistance: 64)
+                                      radius: Self.railFanRadius, inner: 56, maxDistance: 56)
         railHighlightIndex = nil
         guard let hit else {
             if railScrubMovedOut { collapseRail() }
@@ -4936,8 +4940,10 @@ struct DYUpstreamVideoPage: View {
         railBurstIndex = hit
         railBurstToken += 1
         UINotificationFeedbackGenerator().notificationOccurred(.success)
+        let generation = railGeneration
         Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(300))
+            guard generation == railGeneration, railExpanded else { return }
             switch hit {
             case 0: onLike() // 点赞/收藏释放后保持展开（与点选同口径）
             case 1: onCollect()
@@ -5001,7 +5007,7 @@ struct DYUpstreamVideoPage: View {
                         .ddLiquidGlassFan(expanded: railExpanded)
                         .onTapGesture { railMainTap() }
                         .scaleEffect(railExpanded ? 1.06 : 1)
-                        .animation(DYFanMotion.expand, value: railExpanded)
+                        .animation(railExpanded ? DYFanMotion.expand : DYFanMotion.collapse, value: railExpanded)
                         .accessibilityAddTraits(.isButton)
                         .accessibilityHint(railExpanded ? "轻点回收功能区" : "轻点搜索，按住拖到外围松开触发，短按拖动移动")
                         .accessibilityAction { railMainTap() }
@@ -5019,15 +5025,16 @@ struct DYUpstreamVideoPage: View {
                     fanExpanded: railExpanded,
                     onFanScrubBegan: railScrubBegan,
                     onFanScrubChanged: railScrubChanged,
-                    onFanScrubEnded: railScrubEnded))
+                    onFanScrubEnded: railScrubEnded,
+                    onFanScrubCancelled: { collapseRail() }))
                 .frame(width: 58, height: 58)
             }
         }
         .themeShadow(.mediaLabel)
     }
 
-    /// 外圈一项：56pt 独立清透玻璃圆钮（图标+数字），半径 142 绕内圈包围展开，
-    /// 相邻圆心距约 73pt > 直径 56pt，颗颗分开不融合；按压回弹。
+    /// 外圈一项：56pt 独立清透玻璃圆钮（图标+数字），半径 124 绕内圈包围展开，
+    /// 相邻圆心距约 64pt > 直径 56pt，颗颗分开不融合；按压回弹。
     private func railFanItem(_ fg: Color, index: Int, angle: Double, id: String, name: String,
                              icon: String, tint: Color, count: Int,
                              action: @escaping () -> Void) -> some View {
@@ -5054,8 +5061,8 @@ struct DYUpstreamVideoPage: View {
         }
         .buttonStyle(DYFanPressStyle())
         .modifier(DYFanItemModifier(expanded: railExpanded, index: index, angle: angle,
-                                    radius: 142, expandsLeft: true, expandsUp: true,
-                                    highlighted: railHighlightIndex == index,
+                                    radius: Self.railFanRadius, expandsLeft: true, expandsUp: true,
+                                    total: 4, highlighted: railHighlightIndex == index,
                                     burstToken: railBurstIndex == index ? railBurstToken : 0))
         .accessibilityLabel(name)
         .accessibilityValue(DYFormat.count(count))
@@ -6332,8 +6339,7 @@ struct DYCommentPanel: View {
                     .padding(.horizontal, 12).padding(.vertical, 8)
                     .frame(minHeight: usesClassicComments ? 44 : nil)
                     .foregroundStyle(DDPalette.textPrimary)
-                    .background(Capsule().fill(DDPalette.glassBacking))
-                    .overlay(Capsule().stroke(DDPalette.glassStroke, lineWidth: 0.8))
+                    .ddLiquidGlassCapsule(interactive: false)
                     .accessibilityIdentifier("douyin.comment.input")
                 if inputFocused {
                     Button { inputFocused = false } label: {

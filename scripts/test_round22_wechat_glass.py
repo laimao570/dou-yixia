@@ -20,19 +20,19 @@ def over(fg, alpha, bg):  # fg alpha 合成到 bg（最坏情况：压纯黑/纯
     return tuple(alpha * f + (1 - alpha) * b for f, b in zip(fg, bg))
 
 # 浅色玻璃压纯黑视频：底衬白 0.86 合成后仍近白，主/次字对比达标
-light_panel = over((1, 1, 1), 0.68, (0, 0, 0))
+light_panel = over((1, 1, 1), 0.55, (0, 0, 0))
 dark_panel = over((0.071, 0.090, 0.188), 0.88, (1, 1, 1))  # 第二十四轮面板底衬
 checks = [
-    ("外圈同款清透底衬", "glassBacking = dyn(rgb(1, 1, 1, 0.68), rgb(0.071, 0.090, 0.188, 0.68))" in theme),
+    ("外圈同款清透底衬", "glassBacking = dyn(rgb(1, 1, 1, 0.55), rgb(0.100, 0.130, 0.260, 0.55))" in theme),
     ("外圈同款低tint不糊", "glassTint = dyn(rgb(1, 1, 1, 0.06), rgb(0.106, 0.133, 0.278, 0.10))" in theme),
     ("选中内胶囊色", "glassSelected = dyn(rgb(0, 0, 0, 0.08), rgb(1, 1, 1, 0.18))" in theme),
     ("细描边", "glassStroke = dyn(rgb(0, 0, 0, 0.22), rgb(1, 1, 1, 0.50))" in theme
-     and theme.count("DDGlassRefractionEdge(shape:") >= 3),
-    ("中央玻璃常垫底衬", "shape.fill(backing)" in theme),
-    ("扇形常垫底衬", "Circle().fill(DDPalette.glassBacking)" in theme),
-    ("悬浮软阴影", "floatingShadow" in theme and "radius: floatingShadow ? 14 : 0" in theme),
+     and theme.count("DDGlassRefractionEdge(shape:") == 1),
+    ("中央玻璃常垫底衬", "shape.fill(DDPalette.glassBacking)" in theme),
+    ("扇形常垫底衬", "DDLiquidGlassModifier" in theme),
+    ("悬浮软阴影", "radius: 14, y: 5" in theme),
     ("面板不再无tint灰蒙", "tint: nil" not in src["DouyinDuoLayout.swift"]
-     and "backing: DDPalette.glassPanelBacking" in src["DouyinDuoLayout.swift"]),
+     and "ddLiquidGlass(in: shape, interactive: false)" in src["DouyinDuoLayout.swift"]),
     ("次字对比加强", "rgb(0.240, 0.240, 0.290)" in theme and "rgb(0.880, 0.890, 0.940)" in theme),
     ("浅玻璃压纯黑主字对比>=7", "glassHalo" not in theme),
     ("浅玻璃压纯黑次字对比>=4.5", "glassHalo" not in theme),
@@ -46,8 +46,8 @@ checks = [
     ("HUD横幅浅玻璃深字", "tint: Color.black" not in src["DYActionHUD.swift"]
      and "tint: Color.black" not in src["DYDMBanner.swift"]
      and "DDPalette.textPrimary" in src["DYDMBanner.swift"]),
-    ("搜索框清透底衬描边", "Capsule().fill(DDPalette.glassBacking)" in src["DouyinExtras.swift"]),
-    ("评论输入胶囊清透底衬描边", "Capsule().fill(DDPalette.glassBacking)" in src["DouyinFeedView.swift"]),
+    ("搜索框清透底衬描边", "ddLiquidGlassCapsule(interactive: false)" in src["DouyinExtras.swift"]),
+    ("评论输入胶囊清透底衬描边", "ddLiquidGlassCapsule(interactive: false)" in src["DouyinFeedView.swift"]),
     ("无玻璃tint直铺", ".background(DDPalette.glassTint" not in all_src
      and "fill(DDPalette.glassTint)" not in all_src),
     ("静态玻璃同配方零采样", "func ddSystemGlassStatic" in theme
@@ -68,10 +68,10 @@ checks = [
      and "Color.black.opacity(0.62)" not in src["DYNavigationDock.swift"]),
     ("输入搜索商品同口径", "ddSystemGlassStatic(in: .capsule)" in src["DYDanmakuInput.swift"]
      and "ddSystemGlassStatic(in: .capsule)" in src["DYProductPill.swift"]
-     and "Capsule().fill(DDPalette.glassBacking)" in src["DouyinFeedView.swift"]),
+     and "ddLiquidGlassCapsule(interactive: false)" in src["DouyinFeedView.swift"]),
     ("提示胶囊同口径", all("ddSystemGlassStatic(in: .capsule)" in src[n] for n in
      ["DouyinExtras.swift", "DouyinLiveRoom.swift", "DDHomeLayouts.swift", "DouyinMessages.swift"])),
-    ("保流畅收起不采样", "expanded && DDLiquidGlass.enabled" in theme
+    ("保流畅收起不采样", "sampling && DDLiquidGlass.enabled" in theme
      and "thermal != .serious" in theme and "isLowPowerModeEnabled" in theme),
     ("无融合容器", "GlassEffectContainer(spacing" not in all_src),
     ("我的发布作品外圈玻璃", 'Label("发布作品"' in src["DouyinExtras.swift"]

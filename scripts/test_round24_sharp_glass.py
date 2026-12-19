@@ -10,11 +10,11 @@ def cr(a,b):
 over=lambda fg,a,bg: tuple(a*f+(1-a)*b for f,b in zip(fg,bg))
 checks=[
  ("光晕删除","glassHalo" not in theme),
- ("内容层无shadow糊字",theme.count(".shadow(")==3 and "shape.fill(backing)" in theme),
- ("阴影只投形状","Circle().fill(DDPalette.glassBacking)\n                    .shadow" in theme),
- ("底衬提纯0.68","rgb(1, 1, 1, 0.68)" in theme and "0.188, 0.68" in theme),
- ("面板底衬0.88","glassPanelBacking" in theme and "backing: DDPalette.glassPanelBacking" in layout),
- ("描边加清","rgb(0, 0, 0, 0.22)" in theme and "rgb(1, 1, 1, 0.50)" in theme and theme.count("DDGlassRefractionEdge(shape:")>=3),
+ ("内容层无shadow糊字",theme.count(".shadow(")==1 and "shape.fill(DDPalette.glassBacking)" in theme),
+ ("阴影只投形状",".shadow(color: .black.opacity(0.16), radius: 14, y: 5)" in theme),
+ ("底衬再浅0.55","rgb(1, 1, 1, 0.55)" in theme and "0.260, 0.55" in theme),
+ ("面板底衬0.88","glassPanelBacking" not in theme and "glassPanelBacking" not in layout),
+ ("描边加清","rgb(0, 0, 0, 0.22)" in theme and "rgb(1, 1, 1, 0.50)" in theme and theme.count("DDGlassRefractionEdge(shape:")==1),
  ("次字加强","rgb(0.240, 0.240, 0.290)" in theme),
  ("标题字无阴影",".shadow(radius: 3)" not in rel),
  ("浅玻璃压黑主字>=7",cr((.063,.071,.086),over((1,1,1),.68,(0,0,0)))>=7),
