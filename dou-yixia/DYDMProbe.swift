@@ -10,7 +10,7 @@ enum DYDMProbe {
     #if DEBUG
     /// Development-only. Release builds never report message shape.
     static var shapeEnabled: Bool {
-        enabled && ProcessInfo.processInfo.environment["DOUDUO_DM_SHAPE"] == "1"
+        enabled && ProcessInfo.processInfo.environment["DOUYIXIA_DM_SHAPE"] == "1"
     }
     #else
     static var shapeEnabled: Bool { false }

@@ -3,7 +3,7 @@ import SwiftUI
 
 /// 只读探针：在真实签名页里跑通知接口，把每组「首页 / 翻页」的原始响应字段打出来，
 /// 用来定位「消息中心只能显示 10 条 / 20 条」到底是接口只回一页、还是 has_more 判定或分页参数不对。
-/// 用法：DOUDUO_NOTICE_PROBE=1 启动，页面显示后把结果复制出来（同时写 DDNOTICE_PROBE 日志）。
+/// 用法：DOUYIXIA_NOTICE_PROBE=1 启动，页面显示后把结果复制出来（同时写 DDNOTICE_PROBE 日志）。
 struct DYNoticeProbe: View {
     @State private var text = "启动中…"
     private let bridge = DouyinBridge()

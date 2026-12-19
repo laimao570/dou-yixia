@@ -1200,7 +1200,7 @@ final class DYNativeIM {
 
 
 #if DEBUG
-/// 私信发送探针：DOUDUO_IMSEND=<文字> → 发给唯一的单聊会话
+/// 私信发送探针：DOUYIXIA_IMSEND=<文字> → 发给唯一的单聊会话
 /// 发完立即检查登录、回读确认。只发一条，不重试。
 @MainActor enum DDIMSendProbe {
     static func run(_ text: String) async {
@@ -1231,7 +1231,7 @@ final class DYNativeIM {
     }
 }
 
-/// 私信只读探针：DOUDUO_IMREAD=1 → 拉会话列表 + 第一个会话最近消息，只记条数/字段形状，不记内容，不发任何消息
+/// 私信只读探针：DOUYIXIA_IMREAD=1 → 拉会话列表 + 第一个会话最近消息，只记条数/字段形状，不记内容，不发任何消息
 @MainActor enum DDIMReadProbe {
     static func run() async {
         try? await Task.sleep(nanoseconds: 6_000_000_000)
@@ -1286,7 +1286,7 @@ final class DYNativeIM {
 
 #if DEBUG
 enum DDIMNativeCapture {
-    static var dry: Bool { ProcessInfo.processInfo.environment["DOUDUO_IMSEND_DRY"] == "1" }
+    static var dry: Bool { ProcessInfo.processInfo.environment["DOUYIXIA_IMSEND_DRY"] == "1" }
     static func record(_ r: URLRequest, body: Data, seqUsed: Bool) {
         var h: [String: String] = [:]
         for (k, v) in r.allHTTPHeaderFields ?? [:] where k.lowercased() != "cookie" { h[k.lowercased()] = v }
@@ -1303,7 +1303,7 @@ enum DDIMNativeCapture {
 
 
 #if DEBUG
-/// DOUDUO_CHATJS=<js 表达式>：私信网页加载后执行并记录结果（只用于找网页 IM SDK 入口）
+/// DOUYIXIA_CHATJS=<js 表达式>：私信网页加载后执行并记录结果（只用于找网页 IM SDK 入口）
 @MainActor enum DDChatJSProbe {
     static func run(_ js: String) async {
         for _ in 0..<40 {

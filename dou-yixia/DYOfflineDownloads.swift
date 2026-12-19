@@ -62,9 +62,9 @@ final class DYOfflineDownloads: ObservableObject {
     private init() {
         #if DEBUG
         let environment = ProcessInfo.processInfo.environment
-        if environment["DOUDUO_TEST_OFFLINE"] == "1" {
+        if environment["DOUYIXIA_TEST_OFFLINE"] == "1" {
             isOffline = true
-            if let rawDelay = environment["DOUDUO_TEST_RECONNECT_AFTER"],
+            if let rawDelay = environment["DOUYIXIA_TEST_RECONNECT_AFTER"],
                let seconds = Double(rawDelay), seconds.isFinite, seconds > 0, seconds <= 300 {
                 Task { @MainActor [weak self] in
                     do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
@@ -80,7 +80,7 @@ final class DYOfflineDownloads: ObservableObject {
     /// 取消并新建路径监视器。本地网络权限弹窗期间旧监视器会停在 unsatisfied，点允许后不再回调，只能重建才看得到当前路径。
     func recheck() {
         #if DEBUG
-        if ProcessInfo.processInfo.environment["DOUDUO_TEST_OFFLINE"] == "1" { return }
+        if ProcessInfo.processInfo.environment["DOUYIXIA_TEST_OFFLINE"] == "1" { return }
         #endif
         startMonitor()
         reachabilityTick += 1
@@ -100,7 +100,7 @@ final class DYOfflineDownloads: ObservableObject {
                 if !onWiFi, self.automaticTask { self.cancel() }
             }
         }
-        next.start(queue: DispatchQueue(label: "douduo.offline-connectivity"))
+        next.start(queue: DispatchQueue(label: "douyixia.offline-connectivity"))
         monitor = next
     }
 

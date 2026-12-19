@@ -73,11 +73,11 @@ enum DYPassportVerify {
     private static var current: VerifyController?
 
     #if DEBUG
-    /// 模拟器测试：DOUDUO_VERIFY_DEMO=<decision JSON> 启动 4 秒后弹验证页，结果放进一个可读的标签
+    /// 模拟器测试：DOUYIXIA_VERIFY_DEMO=<decision JSON> 启动 4 秒后弹验证页，结果放进一个可读的标签
     static func runDemoIfRequested() {
-        guard let dec = ProcessInfo.processInfo.environment["DOUDUO_VERIFY_DEMO"], !dec.isEmpty else { return }
+        guard let dec = ProcessInfo.processInfo.environment["DOUYIXIA_VERIFY_DEMO"], !dec.isEmpty else { return }
         Task { @MainActor in
-            let delay = Double(ProcessInfo.processInfo.environment["DOUDUO_VERIFY_DEMO_DELAY"] ?? "") ?? 4
+            let delay = Double(ProcessInfo.processInfo.environment["DOUYIXIA_VERIFY_DEMO_DELAY"] ?? "") ?? 4
             try? await Task.sleep(for: .seconds(delay))
             let r = await run(decision: dec)
             let text: String

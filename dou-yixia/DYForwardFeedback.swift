@@ -72,7 +72,6 @@ struct DYForwardSuccessBanner: View {
     let onOpen: () -> Void
     let onClose: () -> Void
 
-    @AppStorage(DDChromeMode.key) private var mode = DDChromeMode.classic.rawValue
 
     var body: some View {
         HStack(spacing: 10) {

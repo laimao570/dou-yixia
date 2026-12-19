@@ -4,10 +4,10 @@ import Foundation
 /// A disconnected HTML document with no account cookies, network, or send handler.
 /// Only explicit UI-test launches use it; release builds contain no fixture.
 enum DYMessageFixture {
-    static var enabled: Bool { ProcessInfo.processInfo.environment["DOUDUO_MESSAGE_FIXTURE"] == "1" }
+    static var enabled: Bool { ProcessInfo.processInfo.environment["DOUYIXIA_MESSAGE_FIXTURE"] == "1" }
     static let scope = "message-layout-fixture"
     static var page: String {
-        guard ProcessInfo.processInfo.environment["DOUDUO_FIXTURE_REJECT_DRAFT"] == "1" else { return html }
+        guard ProcessInfo.processInfo.environment["DOUYIXIA_FIXTURE_REJECT_DRAFT"] == "1" else { return html }
         return html.replacingOccurrences(of: "<script>", with: "<script>window.fixtureRejectDraft = true;")
     }
 

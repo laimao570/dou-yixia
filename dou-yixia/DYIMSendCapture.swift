@@ -1,5 +1,5 @@
 // 调试专用：抓私信网页（官方 SDK）发私信时真正发出的请求——URL 参数名、请求头名、protobuf 信封结构。
-// 只在 DEBUG 包、只在 DOUDUO_IMCAP=1 时挂到 /chat 网页。DOUDUO_IMCAP_DRY=1 时截下不发（消息不会到达对方）。
+// 只在 DEBUG 包、只在 DOUYIXIA_IMCAP=1 时挂到 /chat 网页。DOUYIXIA_IMCAP_DRY=1 时截下不发（消息不会到达对方）。
 // 记录到 Documents/ddimcap.jsonl：头只记名字 + 长度 + 哈希；信封 base64 原样保存在本机供逐字段比对（含会话 id / 票据，不外传）。
 import Foundation
 import WebKit
@@ -8,12 +8,12 @@ enum DYIMSendCapture {
     static let handlerName = "ddIMCap"
     static var enabled: Bool {
         #if DEBUG
-        return ProcessInfo.processInfo.environment["DOUDUO_IMCAP"] == "1"
+        return ProcessInfo.processInfo.environment["DOUYIXIA_IMCAP"] == "1"
         #else
         return false
         #endif
     }
-    static var dry: Bool { ProcessInfo.processInfo.environment["DOUDUO_IMCAP_DRY"] == "1" }
+    static var dry: Bool { ProcessInfo.processInfo.environment["DOUYIXIA_IMCAP_DRY"] == "1" }
 
     static var script: String { "window.__ddIMCapDry = \(dry ? 1 : 0);\n" + body }
 

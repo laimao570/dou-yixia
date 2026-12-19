@@ -5,19 +5,19 @@ import WebKit
 
 enum DYNative {
     /// 设置里可切；默认开。
-    static let enabledKey = "douduo_native_api_v1"
+    static let enabledKey = "douyixia_native_api_v1"
     static var enabled: Bool {
         if let v = UserDefaults.standard.object(forKey: enabledKey) as? Bool { return v }
         return true
     }
 
     /// 只走原生、失败不回落网页（排查用）；默认关。
-    static let nativeOnlyKey = "douduo_native_only_v1"
+    static let nativeOnlyKey = "douyixia_native_only_v1"
     static var nativeOnly: Bool { UserDefaults.standard.bool(forKey: nativeOnlyKey) }
 
     /// 原生写接口（发评论/点赞/收藏/关注…）：默认关。
     /// 在模拟器里对齐网页真实请求前不许开。
-    static let writeKey = "douduo_native_write_v1"
+    static let writeKey = "douyixia_native_write_v1"
     /// ⚠️ 只有原生登录（App 自己生成并绑定密钥）的会话才许原生写：
     /// （之后 profile/self 一律 code 8「用户未登录」）。网页登录的会话写操作一律回到网页里由安全 SDK 自己签。
     @MainActor static var writeEnabled: Bool {
@@ -28,7 +28,7 @@ enum DYNative {
 
     /// 原生发私信：默认关。
     /// （之后所有请求回 "unexepcted session length"）。缺网页 IM 的身份令牌/票据签名，查清前不许开。
-    static let imSendKey = "douduo_native_im_send_v1"
+    static let imSendKey = "douyixia_native_im_send_v1"
     static var imSendEnabled: Bool { UserDefaults.standard.bool(forKey: imSendKey) }
 
     /// 发请求与签名必须是同一个 UA，而且要和「登录时」的网页一致（Mac Safari）：
@@ -50,7 +50,7 @@ enum DYNative {
 
     /// 抖音 Mac 客户端（Electron 壳）的客户端标识：只换这几项，UA 与浏览器指纹仍跟登录环境走
     static let macClientParams: [String: String] = ["pc_client_type": "3", "update_version_code": "808000", "pc_libra_divert": "Mac"]
-    static let clientKey = "douduo_native_client_v1"
+    static let clientKey = "douyixia_native_client_v1"
     /// DEBUG 探针临时指定；nil 时看开关（"mac" = 桌面客户端标识）
     @MainActor static var clientOverride: [String: String]??
     @MainActor static var clientParams: [String: String]? {

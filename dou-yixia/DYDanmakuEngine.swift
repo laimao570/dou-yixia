@@ -64,7 +64,7 @@ final class DYDanmakuEngineView: UIView {
     private var images: [String: CGImage] = [:]
     private var sizes: [String: CGSize] = [:]
     /// 弹幕文字图在后台线程提前画好（以前出场那一帧在主线程现画：文字 + 阴影光栅化占主线程约两成）
-    private static let renderQueue = DispatchQueue(label: "douduo.danmaku.render", qos: .utility)  // 预画不跟视频解码抢 CPU
+    private static let renderQueue = DispatchQueue(label: "douyixia.danmaku.render", qos: .utility)  // 预画不跟视频解码抢 CPU
     private var rendering = Set<String>()
     private var renderGen = 0
     private var prerenderedTo = 0

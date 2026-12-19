@@ -11,17 +11,17 @@ enum DYNativeSwitch: String, CaseIterable, Identifiable {
 
     var key: String {
         switch self {
-        case .chatUI: "douduo_native_chat_ui_v1"
-        case .forward: "douduo_native_forward_v1"
+        case .chatUI: "douyixia_native_chat_ui_v1"
+        case .forward: "douyixia_native_forward_v1"
         case .imText: DYNative.imSendKey
-        case .conversationSetting: "douduo_native_conv_setting_v1"
-        case .markRead: "douduo_native_mark_read_v1"
-        case .deleteMessage: "douduo_native_delete_msg_v1"
-        case .stranger: "douduo_native_stranger_v1"
-        case .dmBanner: "douduo_native_dm_banner_v1"
-        case .liveRoomID: "douduo_native_live_room_v1"
-        case .loginCookie: "douduo_native_login_check_v1"
-        case .postRead: "douduo_native_post_read_v1"
+        case .conversationSetting: "douyixia_native_conv_setting_v1"
+        case .markRead: "douyixia_native_mark_read_v1"
+        case .deleteMessage: "douyixia_native_delete_msg_v1"
+        case .stranger: "douyixia_native_stranger_v1"
+        case .dmBanner: "douyixia_native_dm_banner_v1"
+        case .liveRoomID: "douyixia_native_live_room_v1"
+        case .loginCookie: "douyixia_native_login_check_v1"
+        case .postRead: "douyixia_native_post_read_v1"
         }
     }
 

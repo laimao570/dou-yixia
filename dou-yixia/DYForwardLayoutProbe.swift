@@ -3,7 +3,6 @@ import SwiftUI
 
 /// An isolated share flow with no player, account context or send implementation.
 struct DYForwardLayoutProbe: View {
-    @AppStorage(DDChromeMode.key) private var mode = DDChromeMode.classic.rawValue
     @Environment(\.appTheme) private var theme
     @State private var showing = false
     @State private var tab = DYMainTab.home
@@ -14,19 +13,15 @@ struct DYForwardLayoutProbe: View {
         stats: .init(digg: 0, comment: 0, collect: 0, share: 0), music: "", userDigged: nil, isCollect: nil)
 
     var body: some View {
-        Group {
-            if DDChromeMode.isClassic(mode) {
-                TabView(selection: $tab) {
-                    Tab("我的", systemImage: "person.crop.circle", value: DYMainTab.mine) { Text("离线个人页") }
-                    Tab("消息", systemImage: "bubble.left.and.bubble.right", value: DYMainTab.messages) {
-                        DYMessagesScreen(bridge: bridge, onWeb: { _ in }, forwardedShare: forwardedChat)
-                    }
-                    Tab("首页", systemImage: "house", value: DYMainTab.home) { sharePage }
-                }
-                .tint(theme.accent.color(for: .dark))
-                .environment(\.dyForwardOpenChat, { forwardedChat = $0; tab = .messages })
-            } else { sharePage }
+        TabView(selection: $tab) {
+            Tab("我的", systemImage: "person.crop.circle", value: DYMainTab.mine) { Text("离线个人页") }
+            Tab("消息", systemImage: "bubble.left.and.bubble.right", value: DYMainTab.messages) {
+                DYMessagesScreen(bridge: bridge, onWeb: { _ in }, forwardedShare: forwardedChat)
+            }
+            Tab("首页", systemImage: "house", value: DYMainTab.home) { sharePage }
         }
+        .tint(theme.accent.color(for: .dark))
+        .environment(\.dyForwardOpenChat, { forwardedChat = $0; tab = .messages })
     }
 
     private var sharePage: some View {
@@ -38,11 +33,8 @@ struct DYForwardLayoutProbe: View {
                 Button("分享") { showing = true }.accessibilityIdentifier("douyin.share")
             }
         }
-        .dyBottomSheet(isPresented: Binding(get: { showing && DDChromeMode.isClassic(mode) }, set: { showing = $0 }), kind: .share) {
+        .dyBottomSheet(isPresented: $showing, kind: .share) {
             DYForwardScreen(item: item)
-        }
-        .fullScreenCover(isPresented: Binding(get: { showing && !DDChromeMode.isClassic(mode) }, set: { showing = $0 })) {
-            DYForwardScreen(item: item).presentationBackground(.clear)
         }
         .modifier(DYForwardFeedbackPresentation(bottomInset: 16))
     }

@@ -15,7 +15,7 @@ enum DYFirstFrame {
     }()
     private static var pending: Set<String> = []
     /// 解码队列：并发 2，避免抢当前视频的带宽
-    private static let queue = DispatchQueue(label: "douduo.firstframe", qos: .utility, attributes: .concurrent)
+    private static let queue = DispatchQueue(label: "douyixia.firstframe", qos: .utility, attributes: .concurrent)
 
     static func cached(_ id: String) -> UIImage? { mem.object(forKey: id as NSString) }
 

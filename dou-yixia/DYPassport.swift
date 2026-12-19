@@ -11,7 +11,7 @@ import WebKit
 @MainActor
 final class DYCookieJar {
     static let shared = DYCookieJar()
-    private static let key = "douduo_native_cookie_jar_v1"
+    private static let key = "douyixia_native_cookie_jar_v1"
     private(set) var cookies: [String: String]
 
     private init() {
@@ -119,10 +119,10 @@ enum DYDebugSeed {
         if let jar = o["cookies"] as? [String: String] {
             for (k, v) in jar { DYCookieJar.shared.set(k, v) }
         }
-        if let priv = o["ec_priv"] as? String { UserDefaults.standard.set(priv, forKey: "douduo_native_ec_key_v1") }
+        if let priv = o["ec_priv"] as? String { UserDefaults.standard.set(priv, forKey: "douyixia_native_ec_key_v1") }
         if let tk = o["ticket"] as? String, let ts = o["ts_sign"] as? String,
            let data = try? JSONSerialization.data(withJSONObject: ["ticket": tk, "tsSign": ts]) {
-            UserDefaults.standard.set(data, forKey: "douduo_native_ticket_v1")
+            UserDefaults.standard.set(data, forKey: "douyixia_native_ticket_v1")
         }
         try? fm.removeItem(at: url)
         DYLiveModel.log("DDSEED applied jar=\(DYCookieJar.shared.cookies.count) ticket=\(DYNativeTicket.hasTicket)")
@@ -294,8 +294,8 @@ enum DYPassport {
 
 @MainActor
 enum DYNativeTicket {
-    private static let keyTag = "douduo_native_ec_key_v1"
-    private static let ticketTag = "douduo_native_ticket_v1"
+    private static let keyTag = "douyixia_native_ec_key_v1"
+    private static let ticketTag = "douyixia_native_ticket_v1"
 
     struct Ticket: Codable {
         var ticket: String

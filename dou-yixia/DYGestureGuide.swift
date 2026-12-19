@@ -27,8 +27,8 @@ enum DYGestureGuide {
 
     /// 测试 / 截图可以用环境变量强制显示或跳过
     static func shouldShow(stored: Bool, env: [String: String] = ProcessInfo.processInfo.environment) -> Bool {
-        if env["DOUDUO_GESTURE_GUIDE"] == "1" { return true }
-        if env["DOUDUO_GESTURE_GUIDE"] == "0" { return false }
+        if env["DOUYIXIA_GESTURE_GUIDE"] == "1" { return true }
+        if env["DOUYIXIA_GESTURE_GUIDE"] == "0" { return false }
         return !stored
     }
 }

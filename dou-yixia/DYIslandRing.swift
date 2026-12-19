@@ -3,11 +3,8 @@ import UIKit
 
 /// Duo 专属的状态栏（时间 / 电池）设置
 enum DYDuoStatusPrefs {
-    /// 外屏播放时也显示时间 / 电池（关 = 沉浸、概念模式播放时照旧藏起来）
+    /// 外屏播放时也显示时间 / 电池（关 = 沉浸播放时照旧藏起来）
     static let outerShowKey = "douyin_duo_outer_status_v1"
-    /// 概念模式右缘胶囊对齐系统时间 / 电池那一列：外屏、内屏各一个开关
-    static let alignOuterKey = "douyin_duo_align_outer_v1"
-    static let alignInnerKey = "douyin_duo_align_inner_v1"
     static var outerShow: Bool { UserDefaults.standard.object(forKey: outerShowKey) as? Bool ?? false }
 }
 
