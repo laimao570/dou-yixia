@@ -62,11 +62,11 @@ jobs:
           set -o pipefail
           mkdir -p build
           xcodebuild \
-            -project DouDuo.xcodeproj \
-            -scheme DouDuo \
+            -project dou-yixia.xcodeproj \
+            -scheme dou-yixia \
             -configuration Release \
             -destination 'generic/platform=iOS' \
-            -archivePath build/DouDuo.xcarchive \
+            -archivePath build/dou-yixia.xcarchive \
             -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
@@ -90,7 +90,7 @@ jobs:
         id: meta
         run: |
           set -euo pipefail
-          APP="build/DouDuo.xcarchive/Products/Applications/DouDuo.app"
+          APP="build/dou-yixia.xcarchive/Products/Applications/dou-yixia.app"
           ls -la "$APP" | head -20
           python3 scripts/package_unsigned.py "$APP" build/ipa
           ls -lh build/ipa
