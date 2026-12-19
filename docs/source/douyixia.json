@@ -11,17 +11,17 @@
       "name": "dou一下",
       "bundleIdentifier": "com.douyixia.app",
       "type": "1",
-      "version": "1.2.6",
+      "version": "1.2.7",
       "versionDate": "2026-12-19T00:00:00+00:00",
-      "versionDescription": "dou一下 1.2.6\n修复：播放页排版变概念竖排，自动切回底部横胶囊。\n优化：旧界面模式全下线，只剩我们的排版；内部标识全改名，设置与账号自动迁移不丢；软件源改名，旧订阅需重新添加新源。\n新增：设置里玻璃四档：透明 / 浅磨砂 / 常规 / 混合。\n未签名 IPA，需要自行签名安装。非抖音官方，仅供个人学习交流。",
+      "versionDescription": "dou一下 1.2.7\n修复：陌生人消息页返回键重复，只留左上角玻璃返回；视频页去掉竖排功能区，改回右下角互动；标题正常不动，点哪个哪个滚动。\n优化：全界面流畅度优化，小玻璃零采样、图片缩略图、划走视频及时释放播放器；搜索胶囊群外围继续收缩。\n新增：视频右下角环绕互动簇，搜索为中心，作者 / 点赞 / 评论 / 收藏 / 转发 / 更多环绕。\n未签名 IPA，需要自行签名安装。非抖音官方，仅供个人学习交流。",
       "subtitle": "多种方式刷抖音 · Netflix / Bilibili / YouTube 三布局",
       "localizedDescription": "dou一下：多种方式刷抖音。Netflix、Bilibili、YouTube 三种首页布局，液态玻璃界面，真实官方数据。安装包为未签名 IPA，需要用自己的证书签名后安装。非抖音官方，仅供个人学习交流。",
       "lock": "0",
-      "downloadURL": "https://github.com/laimao570/dou-yixia/releases/download/v1.2.6/dou-yixia-1.2.6-unsigned.ipa",
+      "downloadURL": "https://github.com/laimao570/dou-yixia/releases/download/v1.2.7/dou-yixia-1.2.7-unsigned.ipa",
       "isLanZouCloud": "0",
       "iconURL": "https://raw.githubusercontent.com/laimao570/dou-yixia/main/dou-yixia/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "tintColor": "1677FF",
-      "size": "21499547"
+      "size": "21513426"
     }
   ]
 }
