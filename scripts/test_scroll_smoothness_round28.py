@@ -32,7 +32,7 @@ ck("弹幕时钟校准无变化早退", "lastUpdateSignature" in dm and "signatu
 ck("弹幕滑动中仍不出新条", "DDScrollGate.shared.paging" in dm)
 
 home = read("DDHomeLayouts.swift")
-ck("未点选标题不挂量宽机器", "if !active {" in home and "truncationMode(.clip)" in home and "marqueeBody" in home)
+ck("未点选标题不挂量宽机器", "if !active {" in home and "fixedSize(horizontal: true" in home and ".clipped()" in home and "marqueeBody" in home)
 ck("Netflix分行结果缓存", "rowsSignature" in home and "rowCache.rows" in home)
 
 title = read("DouyinExpandableTitle.swift")

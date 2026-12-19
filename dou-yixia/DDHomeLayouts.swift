@@ -1626,8 +1626,9 @@ private struct DDMarqueeText: View {
         // 点选 active 后才换上下面整套滚动机器（观感口径不变）。
         if !active {
             Text(text).font(font).foregroundStyle(color).lineLimit(1)
-                .truncationMode(.clip)
+                .fixedSize(horizontal: true, vertical: false)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .clipped()
                 .accessibilityLabel(text)
         } else {
             marqueeBody
