@@ -29,11 +29,20 @@ def main():
     output = args.output.resolve() / name
     if output.exists() or output.with_suffix('.ipa.sha256').exists():
         parser.error(f'Refusing to overwrite an existing delivery: {output.name}')
-    with tempfile.TemporaryDirectory(prefix='douduo-ipa-') as temporary:
+    with tempfile.TemporaryDirectory(prefix='dou-yixia-ipa-') as temporary:
         root = Path(temporary)
-        staged = root / 'Payload' / app.name
+        staged = root / 'Payload' / 'dou-yixia.app'
         staged.parent.mkdir()
         subprocess.run(['ditto', str(app), str(staged)], check=True)
+        # 包名表述统一 dou-yixia：包内 .app / CFBundleName / 可执行文件同名，
+        # 显示名仍是「dou一下」，bundle id 不动（不影响数据与更新）。
+        old_executable = info.get('CFBundleExecutable')
+        if old_executable and old_executable != 'dou-yixia':
+            (staged / old_executable).rename(staged / 'dou-yixia')
+        info['CFBundleName'] = 'dou-yixia'
+        info['CFBundleExecutable'] = 'dou-yixia'
+        with (staged / 'Info.plist').open('wb') as stream:
+            plistlib.dump(info, stream, fmt=plistlib.FMT_BINARY)
         for path in staged.rglob('*'):
             if not path.is_file() or path.is_symlink():
                 continue
