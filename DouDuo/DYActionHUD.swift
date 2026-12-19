@@ -92,10 +92,10 @@ struct DYActionHUDView: View {
                     Image(systemName: model.icon).font(.system(size: 16, weight: .semibold))
                     Text(model.text).font(.system(size: 15, weight: .semibold)).lineLimit(2)
                 }
-                .foregroundStyle(theme.media.onMedia.color(for: scheme))
+                .foregroundStyle(DDPalette.textPrimary)
                 .padding(.horizontal, 18).padding(.vertical, 11)
-                // HUD 只闪 1.6 秒、一块玻璃；深色 tint 保白字对比（压视频也看得清）
-                .ddLiquidGlass(in: .capsule, interactive: false, tint: Color.black.opacity(0.55))
+                // HUD 只闪 1.6 秒、一块清透玻璃（第二十二轮微信式：浅近白/深深蓝底衬+高对比字）
+                .ddLiquidGlassCapsule(interactive: false)
                 .themeShadow(.mediaLabel)
                 .id(model.tick)
                 .transition(.scale(scale: 0.6).combined(with: .opacity))

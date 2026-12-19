@@ -11,7 +11,7 @@ checks = [
         ["ddLiquidGlassCircle", "ddLiquidGlassCapsule", "ddLiquidGlassCard", "ddLiquidGlassFan"])),
     ("发热降级", "thermal != .serious && thermal != .critical" in theme),
     ("低电量降级", "isLowPowerModeEnabled" in theme),
-    ("降级静态材质兜底", "shape.fill(DDPalette.elevated.opacity(0.94))" in theme),
+    ("降级静态材质兜底", "shape.fill(DDPalette.glassBacking)" in theme),
     ("tint 跟随系统色板", "tint: Color? = DDPalette.glassTint" in theme),
     ("扇形收起 identity 不采样", "expanded && DDLiquidGlass.enabled" in theme and ": .identity" in theme),
     ("真 glassEffect 只在 Theme 一处", all("glassEffect" not in s for n, s in src.items() if n != "Theme.swift")),
@@ -26,8 +26,8 @@ checks = [
     ("扇形无融合容器", "GlassEffectContainer(spacing" not in all_src),
     ("设置分组整卡一块", "ddLiquidGlassCard(cornerRadius: 26)" in src["DYSettingsScreen.swift"]),
     ("发现行玻璃卡", "ddLiquidGlassCard(cornerRadius: 20, interactive: true)" in src["DDHomeLayouts.swift"]),
-    ("HUD/横幅/引导玻璃", "ddLiquidGlass(in: .capsule" in src["DYActionHUD.swift"]
-     and "ddLiquidGlass(in: .rect(cornerRadius: 18)" in src["DYDMBanner.swift"]
+    ("HUD/横幅/引导玻璃", "ddLiquidGlassCapsule(interactive: false)" in src["DYActionHUD.swift"]
+     and "ddLiquidGlassCard(cornerRadius: 18, interactive: true)" in src["DYDMBanner.swift"]
      and "ddLiquidGlassCard(cornerRadius: 22)" in src["DYGestureGuide.swift"]),
     ("聊天输入条玻璃", src["DYChatComposer.swift"].count("ddLiquidGlassCapsule(interactive: false)") == 3),
     ("列表内容区不玻璃化", "ddLiquidGlass" not in src.get("DYConversationCell.swift", "")

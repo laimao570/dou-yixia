@@ -9,12 +9,15 @@ struct DYRailSlot {
     var label: String? = nil
     var reservesText = false
     var iconScale: CGFloat = 1
+    /// tint 是功能色（点赞红/收藏黄等）时为 true，坐在白玻璃上也保留；
+    /// 普通白 tint 坐在白玻璃上自动换 textPrimary，保证看得清。
+    var tintIsActive = false
     let action: () -> Void
 
     init(id: String, icon: String, text: String = "", tint: Color, label: String? = nil, reservesText: Bool = false,
-         iconScale: CGFloat = 1, action: @escaping () -> Void) {
+         iconScale: CGFloat = 1, tintIsActive: Bool = false, action: @escaping () -> Void) {
         self.id = id; glyph = .symbol(icon); self.text = text; self.tint = tint; self.label = label
-        self.reservesText = reservesText; self.iconScale = iconScale; self.action = action
+        self.reservesText = reservesText; self.iconScale = iconScale; self.tintIsActive = tintIsActive; self.action = action
     }
     init(id: String, glyph: Glyph, text: String = "", tint: Color, label: String? = nil, action: @escaping () -> Void) {
         self.id = id; self.glyph = glyph; self.text = text; self.tint = tint; self.label = label; self.action = action
@@ -37,6 +40,7 @@ struct DYRailCapsule: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.horizontalSizeClass) private var hSize
     @Environment(\.verticalSizeClass) private var vSize
+    @Environment(\.dyOnSystemGlass) private var onGlass
     static let columnWidth: CGFloat = DDCapsule.columnWidth
     static let width: CGFloat = DDCapsule.width
     static func width(_ hSize: UserInterfaceSizeClass?) -> CGFloat { width }
@@ -56,6 +60,12 @@ struct DYRailCapsule: View {
         .frame(width: Self.columnWidth)
     }
 
+    /// 坐在清透白玻璃上：普通图标换 textPrimary 高对比，功能色保留；
+    /// 没玻璃底（概念关胶囊）时保持原来的压视频白图标。
+    private func iconTint(_ slot: DYRailSlot) -> Color {
+        onGlass && !slot.tintIsActive ? DDPalette.textPrimary : slot.tint
+    }
+
     @ViewBuilder
     private func item(_ slot: DYRailSlot) -> some View {
         let button = Button(action: { if !blocksTap() { slot.action() } }) {
@@ -64,18 +74,19 @@ struct DYRailCapsule: View {
                     switch slot.glyph {
                     case .fit(let inward):
                         DYFitCornerGlyph(inward: inward)
-                            .stroke(slot.tint, style: StrokeStyle(lineWidth: theme.media.actionGlyphStroke, lineCap: .round, lineJoin: .round))
+                            .stroke(iconTint(slot), style: StrokeStyle(lineWidth: theme.media.actionGlyphStroke, lineCap: .round, lineJoin: .round))
                             .frame(width: theme.media.actionGlyphSize, height: theme.media.actionGlyphSize)
                     case .symbol(let name):
                         Image(systemName: name)
                             .font(.system(size: theme.media.actionGlyphSize * slot.iconScale, weight: .regular, design: .rounded))
-                            .foregroundStyle(slot.tint)
+                            .foregroundStyle(iconTint(slot))
                     }
                 }
                 .frame(width: DDCapsule.iconFrame, height: DDCapsule.iconFrame)
                 if !slot.text.isEmpty {
                     Text(slot.text).font(.caption2.weight(.medium)).monospacedDigit()
-                        .foregroundStyle(theme.media.onMediaSecondary.color(for: scheme))
+                        .foregroundStyle(onGlass ? DDPalette.textSecondary
+                                                  : theme.media.onMediaSecondary.color(for: scheme))
                         .lineLimit(1).minimumScaleFactor(0.7)
                 }
             }
@@ -107,7 +118,7 @@ struct DYRailMoreLabel: View {
         let d = DYRailCapsule.width(hSize)
         Image(systemName: "ellipsis")
             .font(.system(size: theme.media.moreGlyphSize, weight: .regular, design: .rounded))
-            .foregroundStyle(tint)
+            .foregroundStyle(DDPalette.textPrimary)
             .frame(width: d, height: d)
             .contentShape(Circle())
             .ddMediaGlassCircle()
@@ -124,7 +135,7 @@ struct DYRailSearchLabel: View {
         let d = DYRailCapsule.width(hSize)
         Image(systemName: "magnifyingglass")
             .font(.system(size: theme.media.moreGlyphSize, weight: .semibold, design: .rounded))
-            .foregroundStyle(tint)
+            .foregroundStyle(DDPalette.textPrimary)
             .frame(width: d, height: d)
             .contentShape(Circle())
             .ddMediaGlassCircle()

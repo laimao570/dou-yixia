@@ -7,9 +7,9 @@ theme, home = src["Theme.swift"], src["DDHomeLayouts.swift"]
 feed, msgs = src["DouyinFeedView.swift"], src["DouyinMessages.swift"]
 all_src = "\n".join(src.values())
 checks = [
-    ("tint降不透明清透", "rgb(1, 1, 1, 0.30)" in theme and "0.212, 0.38" in theme),
+    ("清透底衬(22轮口径)", "glassBacking" in theme and "0.80" in theme),
     ("细描边高光", "glassStroke" in theme and "glassHighlight" in theme
-     and theme.count("lineWidth: 0.7") == 2),
+     and theme.count("lineWidth: 0.8") >= 2),
     ("无融合容器", "GlassEffectContainer(spacing" not in all_src),
     ("视频扇形拉开", "radius: 142" in feed and ".frame(width: 340, height: 340)" in feed),
     ("消息扇形拉开", "radius: 174" in msgs and ".frame(width: 408, height: 408)" in msgs),
@@ -27,7 +27,7 @@ checks = [
         ["item.cardTitle", "item.author.name", "item.stats.digg", "item.stats.comment",
          "item.stats.collect", "item.stats.share"])),
     ("点预览进全屏", "previewPlayer.stop()" in home and "open(item)" in home and "点开全屏播放" in home),
-    ("预览滚动定位", 'proxy.scrollTo("netflix.preview"' in home),
+    ("预览原地生成上方封面不动", 'proxy.scrollTo("netflix.preview"' not in home),
     ("去重每日不与全部重复", "claimed.formUnion(rowCache.daily.map" in home
      and "rowCache.all = uniqueFeed.filter" in home),
     ("长按分类菜单删", "showCategoryMenu" not in home),

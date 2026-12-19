@@ -31,19 +31,28 @@ enum DDPalette {
     /// 占位/填充块
     static let placeholder = dyn(rgb(0.894, 0.894, 0.918), rgb(0.137, 0.165, 0.302))
     static let textPrimary = dyn(rgb(0.063, 0.071, 0.086), rgb(1, 1, 1))
-    static let textSecondary = dyn(rgb(0.431, 0.431, 0.471), rgb(0.655, 0.671, 0.761))
+    static let textSecondary = dyn(rgb(0.300, 0.300, 0.345), rgb(0.820, 0.831, 0.902))
     static let separator = dyn(rgb(0, 0, 0, 0.12), rgb(1, 1, 1, 0.12))
     /// 强调红（全 App 唯一强调色）
     static let accent = Color(red: 1.0, green: 0.17, blue: 0.33)
     static let accentSoft = accent.opacity(0.12)
     /// 玻璃/胶囊 tint：跟随浅深，底栏/搜索钮/弹窗共用。
-    /// 第二十一轮追加（洋洋图一口径）：清透独立玻璃——tint 大幅降不透明度，
-    /// 不再糊成一团；细描边+顶部高光勾出独立胶囊/圆钮轮廓，图标文字清晰。
-    static let glassTint = dyn(rgb(1, 1, 1, 0.30), rgb(0.078, 0.102, 0.212, 0.38))
-    /// 玻璃细描边（图一：浅灰细边 / 深色白细边）
-    static let glassStroke = dyn(rgb(0, 0, 0, 0.14), rgb(1, 1, 1, 0.28))
+    /// 第二十二轮追加（洋洋：所有效果统一成截图里悬浮按钮外围那套系统效果）：
+    /// 清透白玻璃圆钮——背景透得见但不糊、细描边、图标文字清晰。配方以消息页
+    /// 扇形外圈（互动/粉丝/系统/陌生人/搜索）为唯一标准：底衬浅白 0.80 /
+    /// 深深蓝 0.78（背景只 faint 透出），tint 只留 0.30/0.36 让系统玻璃做
+    /// 边缘折射，不再叠成奶白一团；主字 textPrimary、次字 textSecondary
+    /// 在最坏底色（浅玻璃压纯黑、深玻璃压纯白）下对比仍 ≥7 / ≥4.5，
+    /// 所有玻璃上的字都走这两色（选中/点赞等功能色除外），不许白字压白玻璃。
+    static let glassTint = dyn(rgb(1, 1, 1, 0.30), rgb(0.106, 0.133, 0.278, 0.36))
+    /// 玻璃底衬：外圈圆钮同款清透底（透得见背景、压深色画面不透灰）
+    static let glassBacking = dyn(rgb(1, 1, 1, 0.80), rgb(0.071, 0.090, 0.188, 0.78))
+    /// 选中内胶囊（底栏选中块：浅灰 / 深色提亮）
+    static let glassSelected = dyn(rgb(0, 0, 0, 0.08), rgb(1, 1, 1, 0.18))
+    /// 玻璃细描边（截图外圈那种浅灰细边 / 深色白细边）
+    static let glassStroke = dyn(rgb(0, 0, 0, 0.14), rgb(1, 1, 1, 0.38))
     /// 玻璃顶部高光
-    static let glassHighlight = dyn(rgb(1, 1, 1, 0.85), rgb(1, 1, 1, 0.45))
+    static let glassHighlight = dyn(rgb(1, 1, 1, 0.92), rgb(1, 1, 1, 0.58))
     /// 压在视频/封面/红底上的字与图标
     static let onMedia = Color.white
     static let onAccent = Color.white
@@ -84,7 +93,8 @@ extension View {
     /// 统一液态玻璃：interactive 给可点控件（按压形变），纯容器传 false。
     /// tint 传 nil 表示不带色（跟随系统玻璃本色）；降级时静态 elevated 底兜底不透明。
     func ddLiquidGlass<S: Shape>(in shape: S, interactive: Bool = true,
-                                 tint: Color? = DDPalette.glassTint) -> some View {
+                                 tint: Color? = DDPalette.glassTint,
+                                 floatingShadow: Bool = false) -> some View {
         let on = DDLiquidGlass.enabled
         let glass: Glass = {
             guard on else { return .identity }
@@ -93,23 +103,28 @@ extension View {
             return g.interactive(interactive)
         }()
         return self
-            .background { if !on { shape.fill(DDPalette.elevated.opacity(0.94)) } }
+            // 第二十二轮：常垫清透底衬，玻璃只做边缘折射/高光，
+            // 内容不再透出底下视频的灰（评论面板灰蒙看不清字的根因）。
+            // 静态填充零采样，保流畅；降级时同一底衬不闪。
+            .background { shape.fill(DDPalette.glassBacking) }
             .glassEffect(glass, in: shape)
             .overlay {
                 shape.stroke(LinearGradient(colors: [DDPalette.glassHighlight, DDPalette.glassStroke],
                                             startPoint: .top, endPoint: .bottom),
-                             lineWidth: 0.7)
+                             lineWidth: 0.8)
             }
+            .shadow(color: .black.opacity(floatingShadow ? 0.10 : 0),
+                    radius: floatingShadow ? 14 : 0, y: floatingShadow ? 5 : 0)
     }
 
     /// 圆钮玻璃（模式按钮/搜索圆钮/顶栏返回钮）。
     func ddLiquidGlassCircle(interactive: Bool = true) -> some View {
-        ddLiquidGlass(in: .circle, interactive: interactive)
+        ddLiquidGlass(in: .circle, interactive: interactive, floatingShadow: true)
     }
 
     /// 胶囊玻璃（悬浮胶囊/输入条/HUD）。
     func ddLiquidGlassCapsule(interactive: Bool = true) -> some View {
-        ddLiquidGlass(in: .capsule, interactive: interactive)
+        ddLiquidGlass(in: .capsule, interactive: interactive, floatingShadow: true)
     }
 
     /// 卡片/弹窗玻璃（设置分组、发现行、菜单面板）：整块一块，不逐行。
@@ -123,16 +138,16 @@ extension View {
     func ddLiquidGlassFan(expanded: Bool) -> some View {
         let on = expanded && DDLiquidGlass.enabled
         return self
-            .background {
-                if !on { Circle().fill(DDPalette.elevated.opacity(0.88)) }
-            }
+            // 扇形同口径：清透底衬常在，展开/收起都不透灰、图标数字看得清
+            .background { Circle().fill(DDPalette.glassBacking) }
             .glassEffect(on ? .regular.tint(DDPalette.glassTint).interactive() : .identity,
                          in: .circle)
             .overlay {
                 Circle().stroke(LinearGradient(colors: [DDPalette.glassHighlight, DDPalette.glassStroke],
                                                startPoint: .top, endPoint: .bottom),
-                                lineWidth: 0.7)
+                                lineWidth: 0.8)
             }
+            .shadow(color: .black.opacity(0.10), radius: 12, y: 4)
     }
 }
 
@@ -221,12 +236,12 @@ extension ShapeStyle where Self == Color {
 // MARK: - 小胶囊统一规格（第九轮：三布局播放页共用，重点保留优化）
 
 /// 播放页小胶囊（右侧操作列 / 返回圆钮 / 顶部与底部信息胶囊）统一常量：
-/// 实色半透明底 + 发丝描边（第五轮去液态玻璃防卡顿，不退回）、小巧尺寸、
-/// 点击区不小于 44pt、图标居中对齐、阴影描边全 App 一致。
+/// 与扇形外圈同一套清透白玻璃观感（静态底衬+细描边+高光，零采样防卡顿）、
+/// 小巧尺寸、点击区不小于 44pt、图标居中对齐、阴影描边全 App 一致。
 enum DDCapsule {
-    static let fillOpacity: Double = 0.38
-    static let strokeOpacity: Double = 0.18
-    static let strokeWidth: CGFloat = 0.5
+    static let fillOpacity: Double = 0.80
+    static let strokeOpacity: Double = 0.14
+    static let strokeWidth: CGFloat = 0.8
     /// 胶囊本体宽（右侧操作列）；列宽含两侧留白，图标中线对齐
     static let width: CGFloat = 44
     static let columnWidth: CGFloat = 54
@@ -245,32 +260,60 @@ enum DDPlayerChrome {
     static let topBarHeight: CGFloat = 44
 }
 
-// MARK: - 媒体圆按钮/胶囊底（实色半透明，见 ddGlassCircle 说明）
+// MARK: - 媒体圆按钮/胶囊底（与扇形外圈同款清透白玻璃，静态零采样）
 
-extension View {
-    /// 圆底：实色半透明黑 + 发丝描边；传入 tint 表示选中态（点赞红 / 收藏黄），叠一层 22% 的 tint。
-    // 实测液态玻璃盖在播放中视频上每帧重采样：下滑切视频、点三点开菜单都异常卡顿
-    // （截图里菜单整块大模糊）。改实色半透明底 + 发丝描边，观感接近，GPU 零采样。
-    func ddGlassCircle(_ tint: Color? = nil) -> some View {
-        self
-            .foregroundStyle(DDPalette.onMedia)
-            .background {
-                Circle().fill(Color.black.opacity(DDCapsule.fillOpacity))
-                if let tint { Circle().fill(tint.opacity(0.22)) }
-                Circle().strokeBorder(Color.white.opacity(DDCapsule.strokeOpacity), lineWidth: DDCapsule.strokeWidth)
-            }
-    }
+extension EnvironmentValues {
+    /// 内容正坐在清透白玻璃上：图标/数字改走 textPrimary/textSecondary 高对比，
+    /// 不再用压视频的白字（白字压白玻璃看不清，洋洋强调不许影响看字）。
+    @Entry var dyOnSystemGlass = false
 }
 
 extension View {
-    /// 竖向胶囊底板（小红书式右侧栏，实色半透明）
-    func ddGlassCapsule() -> some View {
-        self.foregroundStyle(DDPalette.onMedia)
+    /// 静态版系统玻璃：和 ddLiquidGlass 同配方（glassBacking 底衬 + 细描边渐变
+    /// 高光 + 悬浮软阴影），但不走 glassEffect 采样——盖在播放中视频上的常驻
+    /// 控件用它，观感与扇形外圈一致、GPU 零采样保流畅（第五轮实测真玻璃盖
+    /// 视频每帧重采样，下滑切条拖帧）。前景统一 textPrimary 高对比。
+    func ddSystemGlassStatic<S: Shape>(in shape: S, tintOverlay: Color? = nil) -> some View {
+        self
+            .environment(\.dyOnSystemGlass, true)
+            .foregroundStyle(DDPalette.textPrimary)
             .background {
-                Capsule().fill(Color.black.opacity(DDCapsule.fillOpacity))
-                Capsule().strokeBorder(Color.white.opacity(DDCapsule.strokeOpacity), lineWidth: DDCapsule.strokeWidth)
+                shape.fill(DDPalette.glassBacking)
+                if let tintOverlay { shape.fill(tintOverlay.opacity(0.22)) }
+                shape.stroke(LinearGradient(colors: [DDPalette.glassHighlight, DDPalette.glassStroke],
+                                            startPoint: .top, endPoint: .bottom),
+                             lineWidth: DDCapsule.strokeWidth)
             }
+            .shadow(color: .black.opacity(0.10), radius: 12, y: 4)
     }
+
+    /// 圆底：清透白玻璃；传入 tint 表示选中态（点赞红 / 收藏黄），叠一层 22% 的 tint。
+    func ddGlassCircle(_ tint: Color? = nil) -> some View {
+        ddSystemGlassStatic(in: .circle, tintOverlay: tint)
+    }
+
+    /// 竖向胶囊底板：清透白玻璃，与扇形外圈/悬浮胶囊同口径。
+    func ddGlassCapsule() -> some View {
+        ddSystemGlassStatic(in: .capsule)
+    }
+}
+
+/// 全局按钮功能区同款玻璃（第二十二轮追加：所有按钮同步外圈效果）：
+/// 文字按钮统一清透玻璃胶囊+高对比字，禁用态自动变淡。
+struct DDGlassButtonModifier: ViewModifier {
+    @Environment(\.isEnabled) private var isEnabled
+    func body(content: Content) -> some View {
+        content
+            .buttonStyle(.plain)
+            .foregroundStyle(DDPalette.textPrimary)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 10)
+            .ddSystemGlassStatic(in: .capsule)
+            .opacity(isEnabled ? 1 : 0.45)
+    }
+}
+extension View {
+    func ddGlassButton() -> some View { modifier(DDGlassButtonModifier()) }
 }
 
 // 媒体控件不再强制深色：全 App 跟随系统，浅全浅、深全深（第十七轮追加）。

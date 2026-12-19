@@ -29,19 +29,19 @@ struct DYProductPill: View {
                 }
                 Text(product.title)
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(foreground)
+                    .foregroundStyle(DDPalette.textPrimary)
                     .lineLimit(1)
                 if let sales = product.sales, sales > 0 {
                     Text("已售\(DYProductPill.salesText(sales))")
                         .font(.caption2)
-                        .foregroundStyle(foreground.opacity(0.7))
+                        .foregroundStyle(DDPalette.textSecondary)
                         .lineLimit(1)
                         .fixedSize()
                 }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
-            .background(Capsule().fill(.black.opacity(0.38)))
+            .ddSystemGlassStatic(in: .capsule)
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)

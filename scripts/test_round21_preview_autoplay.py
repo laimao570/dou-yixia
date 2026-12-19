@@ -9,9 +9,9 @@ checks = [
      and "AVQueuePlayer" in home and "AVPlayerLooper" in home),
     ("静音自动播放循环", home.count("player.isMuted = true") >= 3
      and "player.volume = 0" in home and "player.play()" in home),
-    ("低码率优先保流畅", "[item.playFast, item.playSaver, item.play, item.playAlt]" in home
+    ("低码率优先保流畅", "[item.playSaver, item.play, item.playFast, item.playAlt]" in home
      and "preferredForwardBufferDuration = 4" in home),
-    ("图文直播不建播放器", "guard item.live == nil else { return nil }" in home),
+    ("图文直播不建播放器", "guard item.live == nil else { return [] }" in home),
     ("只播选中一条", "selectedPreviewID" in home and "syncPreviewPlayback" in home
      and home.count("DDNetflixPreviewPlayer()") == 1),
     ("切选先停旧条", "stop()\n        currentID = item.id" in home),
@@ -28,7 +28,7 @@ checks = [
      and "previewPlayer.ready && previewPlayer.currentID == item.id" in home),
     ("静音预览标识", "静音预览" in home and "speaker.slash.fill" in home),
     ("滑回恢复滑走停", ".onAppear { syncPreviewPlayback() }" in home),
-    ("CDN带头防403", "DYMedia.asset(url)" in home),
+    ("CDN带头防403", "DYMedia.asset(candidates[candidateIndex])" in home),
 ]
 failed = [n for n, ok in checks if not ok]
 for n, ok in checks:

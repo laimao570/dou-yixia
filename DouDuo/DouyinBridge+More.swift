@@ -47,6 +47,15 @@ struct DYNotice: Identifiable, Codable, Equatable {
     /// 赞通知合并的人数（「等 N 人」）；>1 时可点开看全部点赞的人
     var diggCount: Int? = nil
     var isFollowRequest: Bool { type == 98 }
+    /// 列表文案：action 与 detail 相同或互相包含时只显示一遍
+    /// （系统通知曾显示「赞了你推荐的作品 · 赞了你推荐的作品」重复两遍）
+    var displayText: String {
+        let a = action.trimmingCharacters(in: .whitespacesAndNewlines)
+        let d = detail.trimmingCharacters(in: .whitespacesAndNewlines)
+        if d.isEmpty || d == a || a.contains(d) { return a }
+        if d.contains(a) { return d }
+        return "\(a) · \(d)"
+    }
 
     var isComment: Bool { type == 31 && (cid?.isEmpty == false) && (awemeID?.isEmpty == false) }
     /// @我的（type 45）：评论里 @ 时带 cid，点开定位到那条评论；不给回复入口（拿不到一级评论 id，回错楼会挂空）
@@ -438,7 +447,14 @@ extension DouyinBridge {
         action = gn.title || '通知';
       }
       // 各类型通用兜底层级：interactive/general 通知自带图、顶层 image_url/cover
-      covers.push(...urlsOf(inn.image_url), ...urlsOf(inn.cover_url), ...urlsOf(gn.image_url), ...urlsOf(gn.cover_url), ...urlsOf(n.image_url), ...urlsOf(n.cover));
+      covers.push(...urlsOf(inn.image_url), ...urlsOf(inn.cover_url), ...urlsOf(gn.image_url), ...urlsOf(gn.cover_url), ...urlsOf(n.image_url), ...urlsOf(n.cover),
+                  ...coverListOf(n.aweme), ...coverListOf(gn.aweme), ...urlsOf(inn.thumbnail), ...urlsOf(gn.thumbnail));
+      // awemeID 兜底：各层级 aweme_id / schema_url 里的 aweme_id，拿到才能按详情补封面、点开视频
+      if (!awemeID) {
+        const cand = inn.aweme_id || gn.aweme_id || (inn.aweme && inn.aweme.aweme_id) || (gn.aweme && gn.aweme.aweme_id) || (n.aweme && n.aweme.aweme_id);
+        const m2 = String(inn.schema_url || gn.schema_url || n.schema_url || '').match(/aweme_id=(\d+)/);
+        awemeID = cand ? String(cand) : (m2 ? m2[1] : null);
+      }
       covers = [...new Set(covers)].slice(0, 8);
       // 系统通知的字段类型不固定（标题/内容/作者可能是对象、时间可能是字符串）：一律压成 App 要的类型，
       // 否则一条不合格整页解码失败（「系统」进不去：The data couldn't be read…）

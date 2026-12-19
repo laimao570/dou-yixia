@@ -160,9 +160,9 @@ struct DYLiveLandscapeButton: View {
             Image(systemName: isLandscape ? "rectangle.portrait.arrowtriangle.2.inward"
                                           : "rectangle.landscape.rotate")
                 .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(tint)
+                .foregroundStyle(DDPalette.textPrimary)
                 .frame(width: 34, height: 34)
-                .background(Circle().fill(.black.opacity(0.28)))
+                .ddSystemGlassStatic(in: .circle)
                 .frame(width: 40, height: 44)
                 .contentShape(Rectangle())
         }

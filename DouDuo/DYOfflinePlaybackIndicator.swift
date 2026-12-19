@@ -42,10 +42,10 @@ struct DYPlaybackBadge: View {
             }
         }
         .fixedSize()
-        .foregroundStyle(DDPalette.onMedia)
+        .foregroundStyle(DDPalette.textPrimary)
         .padding(.horizontal, 9)
         .padding(.vertical, 5)
-        .background(.black.opacity(0.45), in: .capsule)
+        .ddSystemGlassStatic(in: .capsule)
     }
 
     @ViewBuilder private var titleContent: some View {
@@ -65,6 +65,7 @@ struct DYPlaybackBadge: View {
 extension View {
     func dyPlaybackHintStyle() -> some View {
         padding(12)
+            .foregroundStyle(DDPalette.textPrimary)
             .ddLiquidGlassCard(cornerRadius: 16)
             .allowsHitTesting(false)
     }

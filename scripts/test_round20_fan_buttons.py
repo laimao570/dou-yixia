@@ -21,7 +21,7 @@ checks = [
     ("视频扇形不遮挡", 2 * 124 * math.sin(math.radians(15)) > 56),
     ("消息展开点内圈回收", "if showCategoryFan {\n            collapseCategoryFan()\n            return" in msgs),
     ("消息收起轻点搜索", "openMessageSearch()" in msgs and "closeMessageSearch()" in msgs),
-    ("消息簇命中范围", ".frame(width: 408, height: 408)" in msgs and ".padding(-175)" in msgs),
+    ("消息簇命中范围", ".frame(width: 408, height: 408)" in msgs and ".position(x: geo.size.width - 43" in msgs and ".padding(-175)" not in msgs),
     ("消息外圈常驻回弹", "DYFanItemModifier(expanded: showCategoryFan" in msgs and "radius: 174" in msgs),
     ("消息外圈玻璃在标签内", ".ddLiquidGlassFan(expanded: showCategoryFan)\n            .contentShape(Circle())" in msgs),
     ("搜索聚焦延后", ".milliseconds(240)" in msgs and "messageSearchFocused = true" in msgs),

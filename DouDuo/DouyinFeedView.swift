@@ -2255,9 +2255,9 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
                 recommendArea
             }
             if let t = feed.toast {
-                Text(t).font(.footnote.weight(.medium)).foregroundStyle(DDPalette.onMedia)
+                Text(t).font(.footnote.weight(.medium)).foregroundStyle(DDPalette.textPrimary)
                     .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(Capsule().fill(.black.opacity(0.62)))
+                    .ddSystemGlassStatic(in: .capsule)
                     .frame(maxHeight: .infinity, alignment: .center)
                     .transition(.opacity)
                     .allowsHitTesting(false)
@@ -2318,9 +2318,11 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
                 Button { showDiscover = false } label: {
                     Image(systemName: "chevron.backward")
                         .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(DDPalette.textPrimary)
                         .frame(width: 44, height: 44).contentShape(Circle())
                 }
                 .buttonStyle(.plain)
+                .ddSystemGlassStatic(in: .circle)
                 .padding(.leading, 8).padding(.top, 4)
                 .accessibilityLabel("返回")
                 .accessibilityIdentifier("douyin.discover.back")
@@ -2459,7 +2461,7 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
                 Button { DYOrientationLock.set(.auto) } label: {
                     Image(systemName: "lock.rotation")
                         .font(.system(size: 17, weight: .semibold, design: .rounded))
-                        .foregroundStyle(theme.media.onMedia.color(for: scheme))
+                        .foregroundStyle(DDPalette.textPrimary)
                         .frame(width: DYRailCapsule.width, height: DYRailCapsule.width)
                         .contentShape(Circle())
                         .ddMediaGlassCircle()
@@ -2769,11 +2771,11 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
                             .foregroundStyle(DDPalette.textSecondary)
                         HStack {
                             Button("重试") { Task { await retryEmptyRecommendations() } }
-                                .buttonStyle(.borderedProminent)
+                                .ddGlassButton()
                             Button("打开网页版") { web = DYWebTarget(url: DouyinWeb.home) }
-                                .buttonStyle(.bordered)
+                                .ddGlassButton()
                         }
-                        DYHashtagFilterButton(tags: []).buttonStyle(.bordered)
+                        DYHashtagFilterButton(tags: []).ddGlassButton()
                     } else {
                         ProgressView().tint(DDPalette.textPrimary)
                     }
@@ -3396,7 +3398,6 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
     @State private var showAppLogin = false
     @State private var showSettings = false
     /// 第十九轮：经典底栏搜索圆钮长按调出的频道菜单
-    @State private var showChannelMenu = false
     @State private var settingsCoverID = UUID()
     @State var tab: DYTab = {
         let e = ProcessInfo.processInfo.environment
@@ -3932,20 +3933,21 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
                                    // 第十四轮追加：顶栏搜索已去掉，底栏可拖动搜索圆钮保留（消息页有自己的，不重复）
                                    showsSearch: true,
                                    onSearch: { openSearch() },
-                                   onSearchLongPress: { showChannelMenu = true },
+                                   onChannelFanSelect: { index in
+                                       // 第二十二轮追加：经典底栏搜索扇形（展开点选/拖动释放同路）
+                                       switch index {
+                                       case 0: mainTab = .home; tapChannel(.recommend)
+                                       case 1: mainTab = .home; tapChannel(.follow)
+                                       case 2: mainTab = .home; tapChannel(.live)
+                                       default: openSearch()
+                                       }
+                                   },
                                    onSettings: { showSettings = true },
                                    onImmersive: {
                                        if mainTab != .home { mainTab = .home }
                                        cleanScreen.toggle()
                                    }) { moreExtrasMenu }
             }
-        }
-        // 第十九轮：搜索圆钮长按 = 频道二级菜单
-        .confirmationDialog("频道", isPresented: $showChannelMenu, titleVisibility: .visible) {
-            Button("推荐") { mainTab = .home; tapChannel(.recommend) }
-            Button("朋友") { mainTab = .home; tapChannel(.follow) }
-            Button("直播") { mainTab = .home; tapChannel(.live) }
-            Button("取消", role: .cancel) {}
         }
         // 第十五轮追加：底部 120pt 内上滑同时识别兜底唤出（概念胶囊常显/清屏/整栏隐藏时不唤出）
         .modifier(DYBottomRevealSwipe(enabled: !conceptMode
@@ -4219,9 +4221,9 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
                 if width > 1 { channelWidth = width }
             }
             if let t = feed.toast {
-                Text(t).font(.footnote.weight(.medium)).foregroundStyle(DDPalette.onMedia)
+                Text(t).font(.footnote.weight(.medium)).foregroundStyle(DDPalette.textPrimary)
                     .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(Capsule().fill(.black.opacity(0.62)))
+                    .ddSystemGlassStatic(in: .capsule)
                     .frame(maxHeight: .infinity, alignment: .center)
                     .transition(.opacity)
                     .allowsHitTesting(false)
@@ -4355,11 +4357,11 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
                             .foregroundStyle(DDPalette.textSecondary)
                         HStack {
                             Button("重试") { Task { await retryEmptyRecommendations() } }
-                                .buttonStyle(.borderedProminent)
+                                .ddGlassButton()
                             Button("打开网页版") { web = DYWebTarget(url: DouyinWeb.home) }
-                                .buttonStyle(.bordered)
+                                .ddGlassButton()
                         }
-                        DYHashtagFilterButton(tags: []).buttonStyle(.bordered)
+                        DYHashtagFilterButton(tags: []).ddGlassButton()
                     } else {
                         ProgressView().tint(DDPalette.textPrimary)
                     }
@@ -4524,6 +4526,11 @@ struct DYUpstreamVideoPage: View {
     @State private var heart = false
     /// 第十四轮：右侧功能区统一并入搜索圆钮——默认只剩右下角搜索圆钮（原三个点位），点开纵向向上展开，再点/点空白收起
     @State private var railExpanded = false
+    /// 第二十二轮追加（全界面拖动释放）：视频扇形滑选高亮/释放特效/是否滑出内圈
+    @State private var railHighlightIndex: Int? = nil
+    @State private var railBurstIndex: Int? = nil
+    @State private var railBurstToken = 0
+    @State private var railScrubMovedOut = false
     /// 第二十轮追加：扇形不管拖到哪都按右下方口径朝左上展开，不再按位置镜像
     @State private var shareCoversOfflineVideo = false
     /// 概念简洁：转发对话框开着没有、分享键在屏幕上的位置（对话框的尖角指着它）
@@ -4755,7 +4762,7 @@ struct DYUpstreamVideoPage: View {
             dm.showInput = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { danmakuFocused = true }
         } label: {
-            Text("弹").font(.system(size: 15, weight: .bold)).foregroundStyle(fg)
+            Text("弹").font(.system(size: 15, weight: .bold)).foregroundStyle(DDPalette.textPrimary)
                 .frame(width: 34, height: 34).ddMediaGlassCircle()
         }
         .buttonStyle(.plain)
@@ -4811,7 +4818,7 @@ struct DYUpstreamVideoPage: View {
             if !item.music.isEmpty {
                 Label(item.music, systemImage: "music.note")
                     .font(.caption).lineLimit(1)
-                    .foregroundStyle(theme.media.onMediaSecondary.color(for: scheme))
+                    .foregroundStyle(DDPalette.textSecondary)
             }
         }
         .themeShadow(.mediaLabel)
@@ -4845,12 +4852,12 @@ struct DYUpstreamVideoPage: View {
             Button(action: onBack) {
                 Image(systemName: "chevron.backward")
                     .font(.title2.weight(.medium))
-                    .foregroundStyle(fg)
+                    .foregroundStyle(DDPalette.textPrimary)
                     .frame(width: DDRailMetrics.entryDiameter, height: DDRailMetrics.entryDiameter)
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .ddMediaGlassCircle()   // 亮色模式下视频上的玻璃控件仍保持暗色
+            .ddMediaGlassCircle()   // 清透白玻璃，与扇形外圈同口径
             if chromeMode.usesRail && !usesOfflineFile {
                 DDRailProgressRing(show: isCurrent, fg: fg)
             }
@@ -4890,8 +4897,58 @@ struct DYUpstreamVideoPage: View {
     }
 
     private func collapseRail() {
+        railHighlightIndex = nil
         guard railExpanded else { return }
         withAnimation(DYFanMotion.collapse) { railExpanded = false }
+    }
+
+    /// 第二十二轮追加：视频扇形拖动释放（原展开点击保留）——按住展开，
+    /// 拖到点赞/收藏/评论/转发高亮放大震动，松开释放触发+扩散环特效；
+    /// 没滑出内圈就松手保持展开继续点选，滑出又滑回中心/空白松手回收。
+    private static let railFanAngles: [Double] = [180, 150, 120, 90]
+    private static let railFanRadius: CGFloat = 142
+
+    private func railScrubBegan() {
+        guard !boost.blocksTap else { return }
+        railHighlightIndex = nil
+        railScrubMovedOut = false
+        withAnimation(DYFanMotion.expand) { railExpanded = true }
+    }
+
+    private func railScrubChanged(_ offset: CGSize) {
+        if hypot(offset.width, offset.height) > 64 { railScrubMovedOut = true }
+        let hit = DYFanScrub.hitIndex(offset: offset, angles: Self.railFanAngles,
+                                      radius: Self.railFanRadius, inner: 64, maxDistance: 64)
+        guard hit != railHighlightIndex else { return }
+        railHighlightIndex = hit
+        if hit != nil { UISelectionFeedbackGenerator().selectionChanged() }
+    }
+
+    private func railScrubEnded(_ offset: CGSize) {
+        let hit = DYFanScrub.hitIndex(offset: offset, angles: Self.railFanAngles,
+                                      radius: Self.railFanRadius, inner: 64, maxDistance: 64)
+        railHighlightIndex = nil
+        guard let hit else {
+            if railScrubMovedOut { collapseRail() }
+            return
+        }
+        railBurstIndex = hit
+        railBurstToken += 1
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(300))
+            switch hit {
+            case 0: onLike() // 点赞/收藏释放后保持展开（与点选同口径）
+            case 1: onCollect()
+            case 2:
+                collapseRail()
+                onComments()
+            case 3:
+                collapseRail()
+                DYForwardBubblePresentation.set($showForwardBubble, true)
+            default: break
+            }
+        }
     }
 
     private func railMainTap() {
@@ -4913,22 +4970,22 @@ struct DYUpstreamVideoPage: View {
                 // 第二十一轮追加：去掉 GlassEffectContainer 融合，每颗独立清透
                 // 玻璃（图一口径），半径拉开不糊成一团；收起切 identity 不采样。
                 ZStack {
-                    railFanItem(fg, index: 0, angle: 180, id: "douyin.like", name: "点赞",
+                    railFanItem(DDPalette.textPrimary, index: 0, angle: 180, id: "douyin.like", name: "点赞",
                                 icon: liked ? "heart.fill" : "heart",
-                                tint: liked ? theme.status.danger.color(for: scheme) : fg,
+                                tint: liked ? theme.status.danger.color(for: scheme) : DDPalette.textPrimary,
                                 count: item.stats.digg + (liked ? 1 : 0)) { onLike() }
-                    railFanItem(fg, index: 1, angle: 150, id: "douyin.collect", name: "收藏",
+                    railFanItem(DDPalette.textPrimary, index: 1, angle: 150, id: "douyin.collect", name: "收藏",
                                 icon: collected ? "star.fill" : "star",
-                                tint: collected ? theme.status.warning.color(for: scheme) : fg,
+                                tint: collected ? theme.status.warning.color(for: scheme) : DDPalette.textPrimary,
                                 count: item.stats.collect + (collected ? 1 : 0)) { onCollect() }
-                    railFanItem(fg, index: 2, angle: 120, id: "douyin.comments", name: "评论",
-                                icon: "ellipsis.bubble", tint: fg,
+                    railFanItem(DDPalette.textPrimary, index: 2, angle: 120, id: "douyin.comments", name: "评论",
+                                icon: "ellipsis.bubble", tint: DDPalette.textPrimary,
                                 count: item.stats.comment) {
                         collapseRail()
                         onComments()
                     }
-                    railFanItem(fg, index: 3, angle: 90, id: "douyin.share", name: "转发",
-                                icon: "arrowshape.turn.up.right.fill", tint: fg,
+                    railFanItem(DDPalette.textPrimary, index: 3, angle: 90, id: "douyin.share", name: "转发",
+                                icon: "arrowshape.turn.up.right.fill", tint: DDPalette.textPrimary,
                                 count: item.stats.share) {
                         collapseRail()
                         DYForwardBubblePresentation.set($showForwardBubble, true)
@@ -4936,15 +4993,16 @@ struct DYUpstreamVideoPage: View {
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { shareAnchor = $0 }
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 23, weight: .semibold, design: .rounded))
-                        .foregroundStyle(fg)
+                        .foregroundStyle(DDPalette.textPrimary)
                         .frame(width: 58, height: 58)
                         .contentShape(Circle())
                         // 内圈收起态静态材质（常驻压视频不采样），展开转真玻璃
                         .ddLiquidGlassFan(expanded: railExpanded)
+                        .onTapGesture { railMainTap() }
                         .scaleEffect(railExpanded ? 1.06 : 1)
                         .animation(DYFanMotion.expand, value: railExpanded)
                         .accessibilityAddTraits(.isButton)
-                        .accessibilityHint(railExpanded ? "轻点回收功能区" : "轻点搜索，长按展开功能区，短按拖动移动")
+                        .accessibilityHint(railExpanded ? "轻点回收功能区" : "轻点搜索，按住拖到外围松开触发，短按拖动移动")
                         .accessibilityAction { railMainTap() }
                         .accessibilityLabel(railExpanded ? "收起功能区" : "搜索")
                         .accessibilityIdentifier("douyin.rail.searchToggle")
@@ -4956,7 +5014,11 @@ struct DYUpstreamVideoPage: View {
                 .modifier(DYDraggableSearchButton(
                     storageKey: DYFloatingSearch.immersiveKey, diameter: 58,
                     onTap: railMainTap,
-                    onLongPress: toggleRail, onDragStart: { collapseRail() }))
+                    onDragStart: { collapseRail() },
+                    fanExpanded: railExpanded,
+                    onFanScrubBegan: railScrubBegan,
+                    onFanScrubChanged: railScrubChanged,
+                    onFanScrubEnded: railScrubEnded))
                 .padding(-141)
             }
         }
@@ -4978,17 +5040,24 @@ struct DYUpstreamVideoPage: View {
                     .foregroundStyle(tint)
                 Text(DYFormat.count(count))
                     .font(.system(size: 10, weight: .medium).monospacedDigit())
-                    .foregroundStyle(theme.media.onMediaSecondary.color(for: scheme))
+                    .foregroundStyle(DDPalette.textSecondary)
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
             .frame(width: 56, height: 56)
             .contentShape(Circle())
             .ddLiquidGlassFan(expanded: railExpanded)
+            .overlay {
+                if railHighlightIndex == index {
+                    Circle().stroke(DDPalette.accent, lineWidth: 3)
+                }
+            }
         }
         .buttonStyle(DYFanPressStyle())
         .modifier(DYHoldBoost(control: boost))
         .modifier(DYFanItemModifier(expanded: railExpanded, index: index, angle: angle,
-                                    radius: 142, expandsLeft: true, expandsUp: true))
+                                    radius: 142, expandsLeft: true, expandsUp: true,
+                                    highlighted: railHighlightIndex == index,
+                                    burstToken: railBurstIndex == index ? railBurstToken : 0))
         .accessibilityLabel(name)
         .accessibilityValue(DYFormat.count(count))
         .accessibilityIdentifier(id)
@@ -5011,13 +5080,15 @@ struct DYUpstreamVideoPage: View {
         return VStack(spacing: l.spacing) {
             DYConceptRailButton(icon: "heart.fill", text: DYFormat.count(item.stats.digg + (liked ? 1 : 0)),
                                 tint: liked ? theme.status.danger.color(for: scheme) : fg, id: "douyin.like", name: "点赞",
-                                scale: l.glyph, number: l.number, blocksTap: { boost.blocksTap }, action: likeWithHUD)
+                                scale: l.glyph, number: l.number, tintIsActive: liked,
+                                blocksTap: { boost.blocksTap }, action: likeWithHUD)
             DYConceptRailButton(icon: "ellipsis.bubble.fill", text: DYFormat.count(item.stats.comment), tint: fg,
                                 id: "douyin.comments", name: "评论", scale: l.glyph, number: l.number,
                                 blocksTap: { boost.blocksTap }, action: onComments)
             DYConceptRailButton(icon: "star.fill", text: DYFormat.count(item.stats.collect + (collected ? 1 : 0)),
                                 tint: collected ? theme.status.warning.color(for: scheme) : fg, id: "douyin.collect", name: "收藏",
-                                scale: l.glyph, number: l.number, blocksTap: { boost.blocksTap }, action: collectWithHUD)
+                                scale: l.glyph, number: l.number, tintIsActive: collected,
+                                blocksTap: { boost.blocksTap }, action: collectWithHUD)
             // 分享键就是转发：从这里弹出漫画对话框（朋友 / 复制链接 / 下载 / 其他分享）
             DYConceptRailButton(icon: "arrowshape.turn.up.right.fill", text: DYFormat.count(item.stats.share), tint: fg,
                                 id: "douyin.share", name: "转发", scale: l.glyph, number: l.number,
@@ -5044,10 +5115,10 @@ struct DYUpstreamVideoPage: View {
     private func railSlots(_ fg: Color) -> [DYRailSlot] {
         var out = [
             DYRailSlot(id: "douyin.like", icon: liked ? "heart.fill" : "heart", text: DYFormat.count(item.stats.digg + (liked ? 1 : 0)),
-                       tint: liked ? theme.status.danger.color(for: scheme) : fg, action: onLike),
+                       tint: liked ? theme.status.danger.color(for: scheme) : fg, tintIsActive: liked, action: onLike),
             DYRailSlot(id: "douyin.comments", icon: "ellipsis.bubble", text: DYFormat.count(item.stats.comment), tint: fg, action: onComments),
             DYRailSlot(id: "douyin.collect", icon: collected ? "star.fill" : "star", text: DYFormat.count(item.stats.collect + (collected ? 1 : 0)),
-                       tint: collected ? theme.status.warning.color(for: scheme) : fg, action: onCollect),
+                       tint: collected ? theme.status.warning.color(for: scheme) : fg, tintIsActive: collected, action: onCollect),
         ]
         if !chromeMode.usesRail { out.append(DYRailSlot(id: "douyin.search", icon: "magnifyingglass", tint: fg, action: onSearch)) }
         if item.images.isEmpty {
@@ -5137,7 +5208,7 @@ struct DYUpstreamVideoPage: View {
                 // 展开胶囊末尾的「更多」：三个点图标，与功能项同宽，不再单独一颗圆钮
                 Image(systemName: "ellipsis")
                     .font(.system(size: theme.media.moreGlyphSize, weight: .regular, design: .rounded))
-                    .foregroundStyle(fg)
+                    .foregroundStyle(DDPalette.textPrimary)
                     .frame(width: DYRailCapsule.width, height: 36)
                     .contentShape(Rectangle())
                     .accessibilityLabel("更多")
@@ -5416,7 +5487,7 @@ struct DYClassicVideoPage: View {
         .preference(key: DYActiveVideoActionsKey.self,
                     value: systemBars && isCurrent && !inlineNavigation ? toolbarActions(fg) : nil)
         .preference(key: DYTouchpadActionsKey.self,
-                    value: isCurrent && !inlineNavigation ? DYTouchpadActions(id: item.id, view: AnyView(actions(fg).padding(.vertical, 8).ddMediaGlassCapsule())) : nil)
+                    value: isCurrent && !inlineNavigation ? DYTouchpadActions(id: item.id, view: AnyView(actions(DDPalette.textPrimary).padding(.vertical, 8).ddMediaGlassCapsule())) : nil)
         .overlay(alignment: .bottom) {
             if dm.showInput { DYDanmakuBar(model: dm, focused: $danmakuFocused, onSend: sendDanmaku).padding(.bottom, max(insets.bottom, 0) + 4) }
         }
@@ -5540,7 +5611,8 @@ struct DYClassicVideoPage: View {
     }
 
     private func actionCapsule(_ foreground: Color) -> some View {
-        actions(foreground)
+        // 胶囊是清透白玻璃：图标数字走 textPrimary/textSecondary，不用压视频白字
+        actions(DDPalette.textPrimary)
             .padding(.vertical, 8)
             .frame(width: DYRailCapsule.width)
             .ddMediaGlassCapsule()
@@ -5553,11 +5625,11 @@ struct DYClassicVideoPage: View {
             avatarImage: authorImage, authorName: item.author.name,
             onAuthor: guardedAuthor, follow: followBadge,
             like: AnyView(railItem(liked ? "heart.fill" : "heart", DYFormat.count(item.stats.digg + (liked ? 1 : 0)),
-                                  tint: liked ? theme.status.danger.color(for: scheme) : fg, "douyin.like", onLike)),
-            comments: AnyView(railItem("ellipsis.bubble", DYFormat.count(item.stats.comment), tint: fg, "douyin.comments", onComments)),
+                                  tint: liked ? theme.status.danger.color(for: scheme) : DDPalette.textPrimary, "douyin.like", onLike)),
+            comments: AnyView(railItem("ellipsis.bubble", DYFormat.count(item.stats.comment), tint: DDPalette.textPrimary, "douyin.comments", onComments)),
             collect: AnyView(railItem(collected ? "star.fill" : "star", DYFormat.count(item.stats.collect + (collected ? 1 : 0)),
-                                     tint: collected ? theme.status.warning.color(for: scheme) : fg, "douyin.collect", onCollect)),
-            share: AnyView(railItem("arrowshape.turn.up.right", DYFormat.count(item.stats.share), tint: fg, "douyin.share") { showShare = true }),
+                                     tint: collected ? theme.status.warning.color(for: scheme) : DDPalette.textPrimary, "douyin.collect", onCollect)),
+            share: AnyView(railItem("arrowshape.turn.up.right", DYFormat.count(item.stats.share), tint: DDPalette.textPrimary, "douyin.share") { showShare = true }),
             boost: item.images.isEmpty ? boost : nil
         )
     }
@@ -5625,7 +5697,7 @@ struct DYClassicVideoPage: View {
                     .foregroundStyle(tint)
                     .frame(width: 34 * k, height: 34 * k)
                 Text(text).font(.system(size: l.number, weight: .medium)).monospacedDigit()
-                    .foregroundStyle(theme.media.onMediaSecondary.color(for: scheme))
+                    .foregroundStyle(DDPalette.textSecondary)
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
             .frame(width: DYRailCapsule.width, height: l.rowHeight, alignment: .top)
@@ -5674,7 +5746,7 @@ struct DYClassicVideoPage: View {
                     .frame(width: 34, height: 34)
                 if !text.isEmpty {
                     Text(text).font(.caption2.weight(.medium)).monospacedDigit()
-                        .foregroundStyle(theme.media.onMediaSecondary.color(for: scheme))
+                        .foregroundStyle(DDPalette.textSecondary)
                         .lineLimit(1).minimumScaleFactor(0.7)
                 }
             }
@@ -6260,7 +6332,9 @@ struct DYCommentPanel: View {
                     .onChange(of: inputFocused) { _, on in if on { DYCommentTiming.composeBegan() } }
                     .padding(.horizontal, 12).padding(.vertical, 8)
                     .frame(minHeight: usesClassicComments ? 44 : nil)
-                    .background(Capsule().fill(Color.primary.opacity(0.08)))
+                    .foregroundStyle(DDPalette.textPrimary)
+                    .background(Capsule().fill(DDPalette.glassBacking))
+                    .overlay(Capsule().stroke(DDPalette.glassStroke, lineWidth: 0.8))
                     .accessibilityIdentifier("douyin.comment.input")
                 if inputFocused {
                     Button { inputFocused = false } label: {
@@ -6970,8 +7044,8 @@ struct DYCommentMedia: View {
                     thumb(img, maxSide: pics.count == 1 ? 160 : 96)
                         .overlay(alignment: .bottomTrailing) {
                             if i == 2, pics.count > 3 {
-                                Text("+\(pics.count - 3)").font(.caption.weight(.bold)).foregroundStyle(DDPalette.onMedia)
-                                    .padding(4).background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 4))
+                                Text("+\(pics.count - 3)").font(.caption.weight(.bold)).foregroundStyle(DDPalette.textPrimary)
+                                    .padding(.horizontal, 7).padding(.vertical, 4).ddSystemGlassStatic(in: .capsule)
                                     .padding(4)
                             }
                         }
@@ -7019,8 +7093,8 @@ struct DYCommentImageViewer: View {
             .ignoresSafeArea()
             .onTapGesture { dismiss() }
             Button { dismiss() } label: {
-                Image(systemName: "xmark").font(.headline.weight(.semibold)).foregroundStyle(DDPalette.onMedia)
-                    .frame(width: 44, height: 44).background(Circle().fill(.black.opacity(0.4)))
+                Image(systemName: "xmark").font(.headline.weight(.semibold)).foregroundStyle(DDPalette.textPrimary)
+                    .frame(width: 44, height: 44).ddSystemGlassStatic(in: .circle)
             }
             .padding(16)
             .accessibilityIdentifier("douyin.comment.viewer.close")

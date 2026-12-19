@@ -292,10 +292,9 @@ struct DYFeedLivePage: View {
                 Text(failed ? "直播加载失败，点击进入直播间" : (live.viewers.isEmpty ? "点击进入直播间" : "点击进入直播间 · \(live.viewers)人在看"))
             }
             .font(.subheadline)
-            .foregroundStyle(fg)
+            .foregroundStyle(DDPalette.textPrimary)
             .padding(.horizontal, 16).padding(.vertical, 8)
-            .background(Capsule().fill(.black.opacity(0.28)))
-            .overlay(Capsule().stroke(fg.opacity(0.25), lineWidth: 0.5))
+            .ddSystemGlassStatic(in: .capsule)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("douyin.feed.live.enter")

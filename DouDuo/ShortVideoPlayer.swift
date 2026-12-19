@@ -695,7 +695,13 @@ struct PlayerPage: View {
                                                                videoAspect: videoAspect, fills: fillsVideoPlane,
                                                                raisesFit: !showsVideoAboveComments))
                         if !cleanScreen && isActive && !isPlaying && (player != nil || vlc != nil) && !seeking {
-                            Image(systemName: "play.fill").font(.system(size: 52 * ui)).foregroundStyle(DDPalette.onMedia.opacity(0.75))
+                            // 暂停/播放钮：外圈同款清透玻璃圆钮，图标高对比清晰（第二十二轮）
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 30 * ui, weight: .semibold))
+                                .foregroundStyle(DDPalette.textPrimary)
+                                .offset(x: 3 * ui)
+                                .frame(width: 72 * ui, height: 72 * ui)
+                                .ddSystemGlassStatic(in: .circle)
                         }
                     }
                     .frame(width: geometry.size.width, height: geometry.size.height)
@@ -778,8 +784,13 @@ struct PlayerPage: View {
                 }
             }
             if !usesClassicVideoLayout && !cleanScreen && isActive && !isPlaying && (player != nil || vlc != nil) && !seeking {
-                Image(systemName: "play.fill").font(.system(size: 52 * ui)).foregroundStyle(DDPalette.onMedia.opacity(0.9))
-                    .themeShadow(.mediaLabel)
+                // 暂停/播放钮：外圈同款清透玻璃圆钮，图标高对比清晰（第二十二轮）
+                Image(systemName: "play.fill")
+                    .font(.system(size: 30 * ui, weight: .semibold))
+                    .foregroundStyle(DDPalette.textPrimary)
+                    .offset(x: 3 * ui)
+                    .frame(width: 72 * ui, height: 72 * ui)
+                    .ddSystemGlassStatic(in: .circle)
                     .allowsHitTesting(false)
             }
         }
@@ -1178,10 +1189,10 @@ struct PlayerPage: View {
         Button(action: cycleRate) {
             Label(rateText(effectiveRate), systemImage: "speedometer")
                 .font(.caption.weight(.bold)).monospacedDigit()
-                .foregroundStyle(DDPalette.onMedia)
+                .foregroundStyle(DDPalette.textPrimary)
                 .padding(.horizontal, 10)
                 .frame(minHeight: 32)
-                .background(.black.opacity(0.45), in: .capsule)
+                .ddSystemGlassStatic(in: .capsule)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1391,7 +1402,6 @@ struct PlayerPage: View {
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(seekDelta >= 0 ? Color.green : Color.orange)
             }
-            .foregroundStyle(DDPalette.onMedia)
         }
         .dyPlaybackHintStyle()
     }

@@ -38,7 +38,8 @@ struct DYChatComposer: View {
                         }
                         .foregroundStyle(DDPalette.textSecondary)
                         .padding(.horizontal, 9).frame(height: 32)
-                        .background(Capsule().fill(Color.white.opacity(0.12)))
+                        .background(Capsule().fill(DDPalette.glassSelected))
+                        .overlay(Capsule().stroke(DDPalette.glassStroke, lineWidth: 0.8))
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
@@ -228,12 +229,12 @@ private struct DYChatPhotoConfirm: View {
                 .clipShape(.rect(cornerRadius: 12))
             HStack(spacing: 12) {
                 Button(role: .cancel, action: onCancel) { Text("取消").frame(maxWidth: .infinity) }
-                    .buttonStyle(.bordered).controlSize(.large)
+                    .ddGlassButton().controlSize(.large)
                     .disabled(sending)
                 Button(action: onSend) {
                     Group { if sending { ProgressView() } else { Text("发送") } }.frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent).controlSize(.large)
+                .ddGlassButton()
                 .disabled(sending)
                 .accessibilityIdentifier("douyin.messages.photo.send")
             }

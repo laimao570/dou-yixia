@@ -104,9 +104,9 @@ struct DouyinWebScreen: View {
                     Button { dismiss() } label: {
                         Label("返回", systemImage: "chevron.backward")
                             .font(.system(size: theme.typography.pointSize(.headline), weight: .semibold))
-                            .foregroundStyle(theme.media.onMedia.color(for: scheme))
+                            .foregroundStyle(DDPalette.textPrimary)
                             .padding(.horizontal, 14).frame(height: 40)
-                            .background(Capsule().fill(theme.media.chromeFill.color(for: scheme)))
+                            .ddSystemGlassStatic(in: .capsule)
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("douyin.web.back")
@@ -144,9 +144,9 @@ struct DouyinWebScreen: View {
         } label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: theme.typography.pointSize(.headline), weight: .semibold))
-                .foregroundStyle(theme.media.onMedia.color(for: scheme))
+                .foregroundStyle(DDPalette.textPrimary)
                 .frame(width: 40, height: 40)
-                .background(Circle().fill(theme.media.chromeFill.color(for: scheme)))
+                .ddSystemGlassStatic(in: .circle)
         }
         .accessibilityLabel("抖音菜单")
     }

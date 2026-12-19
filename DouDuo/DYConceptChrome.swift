@@ -2,7 +2,7 @@ import SwiftUI
 
 /// 概念模式：交互沿用经典（系统 Tab、左右滑切频道、经典评论/分享面板），只换首页外壳——
 /// 顶栏同经典（关注 / 推荐 / 直播 / 搜索）；右缘：上面一列互动按钮（只有图标，没有底板、没有头像），
-/// 下面是导航胶囊（浅黑玻璃：信息 / 我的 / 更多）。概念简洁的导航胶囊仍是 推荐 / 直播 / 信息 / 我的 / 更多。
+/// 下面是导航胶囊（清透白玻璃，与扇形外圈同口径：信息 / 我的 / 更多）。概念简洁的导航胶囊仍是 推荐 / 直播 / 信息 / 我的 / 更多。
 /// 手指按住导航胶囊：胶囊放大，指下那一格弹出放大镜 + 文字，滑动跟手，松手落在哪格就去哪格。
 enum DYConceptMetrics {
     /// 概念简洁转发对话框的显示比例：原尺寸的 0.9
@@ -35,8 +35,7 @@ enum DYConceptMetrics {
     static func centeredRailBottom(screenHeight h: CGFloat, railHeight: CGFloat) -> CGFloat {
         max(railBottom(items: 5), (h - railHeight) / 2)
     }
-    /// 导航胶囊的黑色玻璃着色（调浅一点，背后画面能透出来）
-    static let navTint: Double = 0.45
+    /// 导航胶囊与扇形外圈同款清透白玻璃（静态底衬，见 ddSystemGlassStatic）
     /// 设置「按钮胶囊」：关掉时右侧按钮列只留图标，不画玻璃胶囊底（导航胶囊不受影响）
     static let railGlassKey = "douyin_concept_rail_glass_v1"
     /// 简介文字、进度条给右侧这一列让出的宽度
@@ -272,7 +271,7 @@ struct DYConceptNavCapsule: View {
             }
             Group {
                 if immersive {
-                    DYImmersiveExitButton(tint: theme.media.onMedia.color(for: scheme), action: onImmersive)
+                    DYImmersiveExitButton(tint: DDPalette.textPrimary, action: onImmersive)
                 } else {
                     // 面板在胶囊左边，像漫画对话框一样从「更多」那格引出来；胶囊本身不被挡
                     HStack(alignment: .bottom, spacing: 4) {
@@ -314,11 +313,11 @@ struct DYConceptNavCapsule: View {
         let rows = stride(from: 0, to: items.count, by: 3).map { Array(items[$0..<min($0 + 3, items.count)]) }
         return VStack(alignment: .trailing, spacing: 10) {
             HStack {
-                Text("更多").font(.headline).foregroundStyle(theme.media.onMedia.color(for: scheme))
+                Text("更多").font(.headline).foregroundStyle(DDPalette.textPrimary)
                 Spacer()
                 Button { setMore(false) } label: {
                     Image(systemName: "xmark").font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(theme.media.onMediaSecondary.color(for: scheme))
+                        .foregroundStyle(DDPalette.textSecondary)
                         .frame(width: 30, height: 30).contentShape(Circle())
                 }
                 .buttonStyle(.plain)
@@ -342,13 +341,9 @@ struct DYConceptNavCapsule: View {
         .padding(14)
         .padding(.trailing, DYConceptMetrics.bubbleTail)
         .frame(width: DYConceptMetrics.moreTile * 3 + 6 * 2 + 28 + DYConceptMetrics.bubbleTail)
-        .background {
-            // 实色底替代液态玻璃：玻璃盖在播放中视频上每帧重采样，点三点异常卡顿
-            DYSpeechBubble(radius: 26, tail: DYConceptMetrics.bubbleTail, tailBottom: DYConceptMetrics.bubbleTailBottom)
-                .fill(Color.black.opacity(0.92))
-            DYSpeechBubble(radius: 26, tail: DYConceptMetrics.bubbleTail, tailBottom: DYConceptMetrics.bubbleTailBottom)
-                .stroke(Color.white.opacity(0.14), lineWidth: 0.5)
-        }
+        // 清透白玻璃静态版：与扇形外圈同配方、零采样（真玻璃盖视频每帧重采样卡顿）
+        .ddSystemGlassStatic(in: DYSpeechBubble(radius: 26, tail: DYConceptMetrics.bubbleTail,
+                                                tailBottom: DYConceptMetrics.bubbleTailBottom))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("douyin.concept.morePanel")
     }
@@ -366,12 +361,12 @@ struct DYConceptNavCapsule: View {
             VStack(spacing: 6) {
                 Image(systemName: item.icon)
                     .font(.system(size: 20, weight: .medium, design: .rounded))
-                    .foregroundStyle(on ? accent : theme.media.onMedia.color(for: scheme))
+                    .foregroundStyle(on ? accent : DDPalette.textPrimary)
                     .frame(width: 46, height: 46)
-                    .background(Circle().fill(on ? accent.opacity(0.22) : Color.white.opacity(0.1)))
+                    .background(Circle().fill(on ? accent.opacity(0.22) : DDPalette.glassSelected))
                 Text(item.title)
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(theme.media.onMedia.color(for: scheme).opacity(on ? 1 : 0.85))
+                    .foregroundStyle(on ? DDPalette.textPrimary : DDPalette.textSecondary)
                     .lineLimit(1).minimumScaleFactor(0.8)
             }
             .frame(width: DYConceptMetrics.moreTile, height: 74)
@@ -391,11 +386,8 @@ struct DYConceptNavCapsule: View {
         }
         .padding(.vertical, DYConceptMetrics.navPadding)
         .frame(width: DYConceptMetrics.width)
-        // 浅黑玻璃：和上面的按钮列区分开
-        .background {
-            Capsule().fill(Color.black.opacity(0.55))
-            Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.5)
-        }
+        // 清透白玻璃：与扇形外圈/悬浮胶囊同口径，静态零采样
+        .ddSystemGlassStatic(in: .capsule)
         .overlay {
             if progressRing { DYConceptProgressRing().padding(-DYConceptProgressRing.outset) }
         }
@@ -425,7 +417,7 @@ struct DYConceptNavCapsule: View {
     private func cell(_ e: Entry, index i: Int) -> some View {
         let glyph = Image(systemName: e.icon)
             .font(.system(size: 19, weight: e.selected ? .semibold : .regular, design: .rounded))
-            .foregroundStyle(Color.white.opacity(e.selected ? 1 : 0.62))
+            .foregroundStyle(e.selected ? DDPalette.textPrimary : DDPalette.textSecondary)
             .overlay(alignment: .topTrailing) {
                 if e.id == "messages" && unread > 0 {
                     Text(unreadText)
@@ -460,16 +452,15 @@ struct DYConceptNavCapsule: View {
             HStack(spacing: 6) {
                 Text(e.title)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(DDPalette.onMedia)
+                    .foregroundStyle(DDPalette.textPrimary)
                     .fixedSize()
                     .padding(.horizontal, 12).frame(height: 32)
-                    .background(Capsule().fill(Color.black.opacity(0.85)))
+                    .ddSystemGlassStatic(in: .capsule)
                 Image(systemName: e.icon)
                     .font(.system(size: 30, weight: .semibold, design: .rounded))
-                    .foregroundStyle(DDPalette.onMedia)
+                    .foregroundStyle(DDPalette.textPrimary)
                     .frame(width: d, height: d)
-                    .background(Circle().fill(Color.black.opacity(0.85)))
-                    .overlay(Circle().strokeBorder(Color.white.opacity(0.45), lineWidth: 1))
+                    .ddSystemGlassStatic(in: .circle)
             }
             .offset(x: (d - DYConceptMetrics.width) / 2 - 2,
                     y: DYConceptMetrics.navPadding + DYConceptMetrics.navItemHeight * (CGFloat(t.current) + 0.5) - d / 2)
@@ -524,17 +515,22 @@ struct DYConceptRailLabel: View {
     var number: CGFloat = 10
     /// 宽图标（两个人、眼睛）按点赞心形的宽度收一点，视觉上一样大
     var iconScale: CGFloat = 1
+    /// tint 是功能色（点赞红/收藏黄/选中强调）时保留；普通白图标坐在
+    /// 清透白玻璃上换 textPrimary，数字换 textSecondary，保证看得清。
+    var tintIsActive = false
     @Environment(\.appTheme) private var theme
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.dyOnSystemGlass) private var onGlass
     var body: some View {
         let k = scale
         VStack(spacing: 1) {
             Image(systemName: icon)
                 .font(.system(size: theme.media.actionGlyphSize * k * iconScale, weight: .regular, design: .rounded))
-                .foregroundStyle(tint)
+                .foregroundStyle(onGlass && !tintIsActive ? DDPalette.textPrimary : tint)
                 .frame(width: 34 * k, height: 34 * k)
             Text(text).font(.system(size: number, weight: .medium)).monospacedDigit()
-                .foregroundStyle(theme.media.onMediaSecondary.color(for: scheme))
+                .foregroundStyle(onGlass ? DDPalette.textSecondary
+                                          : theme.media.onMediaSecondary.color(for: scheme))
                 .lineLimit(1).minimumScaleFactor(0.7)
         }
         .frame(width: DYRailCapsule.width, height: 50 * k, alignment: .top)
@@ -551,11 +547,13 @@ struct DYConceptRailButton: View {
     var scale: CGFloat = DYConceptMetrics.railGlyphScale
     var number: CGFloat = 10
     var iconScale: CGFloat = 1
+    var tintIsActive = false
     var blocksTap: () -> Bool = { false }
     let action: () -> Void
     var body: some View {
         Button(action: { if !blocksTap() { action() } }) {
-            DYConceptRailLabel(icon: icon, text: text, tint: tint, scale: scale, number: number, iconScale: iconScale)
+            DYConceptRailLabel(icon: icon, text: text, tint: tint, scale: scale, number: number,
+                               iconScale: iconScale, tintIsActive: tintIsActive)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(name + "，" + text)
@@ -812,12 +810,7 @@ struct DYConceptShareBubble: View {
                     .accessibilityHidden(true)
                 panel
                     .padding(.trailing, tail)
-                    .background {
-                        DYSpeechBubble(radius: 26, tail: tail, tailBottom: tailBottom)
-                            .fill(Color.black.opacity(0.92))
-                        DYSpeechBubble(radius: 26, tail: tail, tailBottom: tailBottom)
-                            .stroke(Color.white.opacity(0.14), lineWidth: 0.5)
-                    }
+                    .ddSystemGlassStatic(in: DYSpeechBubble(radius: 26, tail: tail, tailBottom: tailBottom))
                     .scaleEffect(DYConceptMetrics.forwardBubbleScale, anchor: UnitPoint(x: 1, y: 1))
                     .padding(.trailing, max(0, geo.size.width - a.minX + 2))
                     .padding(.bottom, max(8, geo.size.height - (a.midY + tailBottom)))
@@ -829,7 +822,7 @@ struct DYConceptShareBubble: View {
     }
 
     private var panel: some View {
-        let fg = theme.media.onMedia.color(for: scheme)
+        let fg = DDPalette.textPrimary
         return VStack(alignment: .leading, spacing: 14) {
             Text(title).font(.headline).foregroundStyle(fg)
             HStack(spacing: 18) {
@@ -853,8 +846,8 @@ struct DYConceptShareBubble: View {
         VStack(spacing: 8) {
             Image(systemName: icon).font(.system(size: 20, weight: .semibold)).foregroundStyle(fg)
                 .frame(width: 52, height: 52)
-                .background(Circle().fill(Color.white.opacity(0.12)))
-            Text(label).font(.caption).foregroundStyle(fg.opacity(0.9))
+                .background(Circle().fill(DDPalette.glassSelected))
+            Text(label).font(.caption).foregroundStyle(DDPalette.textSecondary)
         }
     }
 }

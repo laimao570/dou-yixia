@@ -70,7 +70,7 @@ struct DYVideoOptionsPanel: View {
                                             .font(.subheadline.weight(abs(playbackRate - rate) < 0.01 ? .semibold : .regular))
                                             .foregroundStyle(DDPalette.textPrimary)
                                             .frame(maxWidth: .infinity, minHeight: 44)
-                                            .background(.black.opacity(abs(playbackRate - rate) < 0.01 ? 0.30 : 0.12), in: .capsule)
+                                            .ddSystemGlassStatic(in: .capsule, tintOverlay: abs(playbackRate - rate) < 0.01 ? DDPalette.accent : nil)
                                             .contentShape(Rectangle())
                                     }
                                     .accessibilityLabel(rate == 1 ? "正常速度" : "\(rate.formatted()) 倍速")
@@ -144,7 +144,7 @@ struct DYVideoOptionsPanel: View {
             }
             .foregroundStyle(DDPalette.textPrimary)
             .frame(maxWidth: .infinity, minHeight: 64)
-            .background(.black.opacity(selected ? 0.30 : 0.12), in: RoundedRectangle(cornerRadius: 18))
+            .ddSystemGlassStatic(in: RoundedRectangle(cornerRadius: 18), tintOverlay: selected ? DDPalette.accent : nil)
             .padding(.horizontal, 3)
             .contentShape(Rectangle())
         }
@@ -156,6 +156,6 @@ struct DYVideoOptionsPanel: View {
 
 private extension View {
     func optionGroup() -> some View {
-        background(.black.opacity(0.10), in: RoundedRectangle(cornerRadius: 24))
+        ddSystemGlassStatic(in: RoundedRectangle(cornerRadius: 24))
     }
 }

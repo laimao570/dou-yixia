@@ -527,7 +527,7 @@ struct DYDMBannerCard: View {
                         .lineLimit(1)
                     Text(message)
                         .font(.footnote)
-                        .foregroundStyle(DDPalette.onMedia.opacity(0.78))
+                        .foregroundStyle(DDPalette.textSecondary)
                         .lineLimit(1)
                 }
                 Spacer(minLength: 0)
@@ -535,11 +535,11 @@ struct DYDMBannerCard: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 12)
             .frame(maxWidth: 340)
-            .ddLiquidGlass(in: .rect(cornerRadius: 18), interactive: true, tint: Color.black.opacity(0.45))
+            .ddLiquidGlassCard(cornerRadius: 18, interactive: true)
             .shadow(color: .black.opacity(reduceMotion ? 0 : 0.28), radius: reduceMotion ? 0 : 16, y: 8)
         }
         .buttonStyle(.plain)
-        .foregroundStyle(DDPalette.onMedia)
+        .foregroundStyle(DDPalette.textPrimary)
         .accessibilityIdentifier(identifier)
         .accessibilityLabel(title)
         .accessibilityValue(message)

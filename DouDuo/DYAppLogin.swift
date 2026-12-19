@@ -160,7 +160,7 @@ struct DYAppLoginScreen: View {
                 Group { if smsBusy { ProgressView() } else { Text("登录").bold() } }
                     .frame(maxWidth: .infinity).padding(.vertical, 6)
             }
-            .buttonStyle(.borderedProminent)
+            .ddGlassButton()
             .disabled(digits(phone).count != 11 || digits(code).count < 4 || smsBusy)
             .accessibilityIdentifier("douyin.login.submit")
         }
@@ -184,7 +184,7 @@ struct DYAppLoginScreen: View {
                     .font(.footnote).foregroundStyle(DDPalette.textSecondary).multilineTextAlignment(.center)
                     .accessibilityIdentifier("douyin.login.qr.hint")
                 Button("刷新二维码", systemImage: "arrow.clockwise") { page.showQR(refresh: true) }
-                    .buttonStyle(.bordered)
+                    .ddGlassButton()
             } else {
                 ProgressView("正在取二维码…").frame(height: 240)
             }
@@ -201,7 +201,7 @@ struct DYAppLoginScreen: View {
             case .failed(let why):
                 Text(why).font(.footnote).foregroundStyle(theme.status.danger.color(for: scheme))
                 Button("重试", systemImage: "arrow.clockwise") { Task { await nativeLogin.start() } }
-                    .buttonStyle(.bordered)
+                    .ddGlassButton()
             case .idle:
                 ProgressView("正在准备…").frame(height: 240)
             case .loading:
@@ -232,7 +232,7 @@ struct DYAppLoginScreen: View {
                         Group { if nativeLogin.mfaBusy { ProgressView() } else { Text("确认验证").bold() } }
                             .frame(maxWidth: .infinity).padding(.vertical, 6)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .ddGlassButton()
                     .disabled(mfaCode.filter(\.isNumber).count < 4 || nativeLogin.mfaBusy)
                     .accessibilityIdentifier("douyin.login.mfa.submit")
                 }

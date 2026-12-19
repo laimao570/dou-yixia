@@ -2672,7 +2672,7 @@ private struct DYLiveEmojiPanel: View {
         }
         .frame(height: 168)
         .overlay { if store.names.isEmpty { ProgressView() } }
-        .background(RoundedRectangle(cornerRadius: 16).fill(.black.opacity(0.55)))
+        .ddSystemGlassStatic(in: RoundedRectangle(cornerRadius: 16))
         .accessibilityIdentifier("live.chat.emojiPanel")
     }
 }
@@ -2834,7 +2834,7 @@ private struct DYLiveRoomPage: View {
                     VStack(spacing: 10) {
                         if let error = model.playbackError {
                             Text(error).font(.footnote).multilineTextAlignment(.center)
-                            Button("重试", action: model.retry).buttonStyle(.bordered)
+                            Button("重试", action: model.retry).ddGlassButton()
                         } else {
                             ProgressView().tint(foreground)
                             // 已经垫着这一间的真实画面时不再写「连接直播…」，看起来就是马上要动的画面
@@ -2982,9 +2982,9 @@ private struct DYLiveRoomPage: View {
                                 Text(room.viewers.isEmpty ? "点击进入直播间" : "点击进入直播间 · \(room.viewers)人在看")
                             }
                             .font(.subheadline)
+                            .foregroundStyle(DDPalette.textPrimary)
                             .padding(.horizontal, 16).padding(.vertical, 8)
-                            .background(Capsule().fill(.black.opacity(0.28)))
-                            .overlay(Capsule().stroke(foreground.opacity(0.25), lineWidth: 0.5))
+                            .ddSystemGlassStatic(in: .capsule)
                         }
                         .buttonStyle(.plain)
                         .frame(maxWidth: .infinity)
@@ -3057,8 +3057,9 @@ private struct DYLiveRoomPage: View {
                             // 弱网还没收到在线人数消息时，退回列表页带来的「xx 在看」
                             Text("\(room.viewers)人在看")
                                 .font(.footnote.weight(.semibold)).monospacedDigit()
+                                .foregroundStyle(DDPalette.textPrimary)
                                 .padding(.horizontal, 10).frame(height: 30)
-                                .background(Capsule().fill(.black.opacity(0.28)))
+                                .ddSystemGlassStatic(in: .capsule)
                         }
                     }
                     .padding(.leading, 18 + geo.safeAreaInsets.leading)
@@ -3081,9 +3082,9 @@ private struct DYLiveRoomPage: View {
             .overlay(alignment: .top) {
                 if let likeToast {
                     Text(likeToast)
-                        .font(.footnote.weight(.medium)).foregroundStyle(DDPalette.onMedia)
+                        .font(.footnote.weight(.medium)).foregroundStyle(DDPalette.textPrimary)
                         .padding(.horizontal, 14).padding(.vertical, 8)
-                        .background(Capsule().fill(.black.opacity(0.6)))
+                        .ddSystemGlassStatic(in: .capsule)
                         .padding(.top, topInsetForToast(geo))
                         .transition(.opacity)
                         .allowsHitTesting(false)
@@ -3223,8 +3224,9 @@ private struct DYLiveRoomPage: View {
                 Text(DYLiveRoomStats.short(n))
                     .font(.footnote.weight(.semibold)).monospacedDigit()
                     .contentTransition(.numericText())
+                    .foregroundStyle(DDPalette.textPrimary)
                     .padding(.horizontal, 10).frame(height: 30)
-                    .background(Capsule().fill(.black.opacity(0.28)))
+                    .ddSystemGlassStatic(in: .capsule)
                     .accessibilityLabel("\(n) 人在线")
                     .accessibilityIdentifier("live.room.online")
             }
@@ -3242,9 +3244,9 @@ private struct DYLiveRoomPage: View {
         Button { withAnimation(.easeInOut(duration: 0.2)) { model.fillScreen.toggle() } } label: {
             Image(systemName: model.fillScreen ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
                 .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(theme.media.onMedia.color(for: scheme))
+                .foregroundStyle(DDPalette.textPrimary)
                 .frame(width: 34, height: 34)
-                .background(Circle().fill(.black.opacity(0.28)))
+                .ddSystemGlassStatic(in: .circle)
                 .frame(width: 40, height: 44)
                 .contentShape(Rectangle())
         }
@@ -3258,9 +3260,9 @@ private struct DYLiveRoomPage: View {
         Button(action: action) {
             Image(systemName: "xmark")
                 .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(theme.media.onMedia.color(for: scheme))
+                .foregroundStyle(DDPalette.textPrimary)
                 .frame(width: 34, height: 34)
-                .background(Circle().fill(.black.opacity(0.28)))
+                .ddSystemGlassStatic(in: .circle)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -3942,7 +3944,7 @@ private struct DYFollowLiveSheet: View {
         VStack(spacing: 16) {
             Text(text).font(.footnote).multilineTextAlignment(.center).accessibilityIdentifier(id)
             Button(action, action: run)
-                .buttonStyle(.bordered)
+                .ddGlassButton()
                 .accessibilityIdentifier(actionID ?? "\(id).action")
         }
         .padding(24)

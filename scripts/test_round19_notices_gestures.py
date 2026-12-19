@@ -40,7 +40,7 @@ assert 'diameter / 2 + 8' in dock
 # 短按拖动过 8pt、长按/拖动压住轻点、松手续压
 assert 'hypot(t.x, t.y) > 8' in dock
 assert 'guard !dragging, !longPressed, Date() > suppressTapUntil' in dock
-assert dock.count('suppressTapUntil = Date().addingTimeInterval(0.35)') >= 2
+assert dock.count('suppressTapUntil = Date().addingTimeInterval(0.12)') >= 2
 
 # 3) 逐界面：轻点任何界面=搜索，长按=本界面二级菜单
 # 卡片主页：轻点搜索（长按分类菜单第二十一轮随分类删除）
@@ -49,16 +49,17 @@ assert 'searchSession = DYSearchSession()' in home
 assert 'showCategoryMenu' not in home
 assert 'confirmationDialog("分类"' not in home
 # 经典底栏：轻点搜索 / 长按频道菜单
-assert 'onSearchLongPress' in dock
-assert 'onSearchLongPress: { showChannelMenu = true }' in feed
-assert 'confirmationDialog("频道"' in feed
+# 第二十二轮追加：经典底栏频道菜单改扇形展开点选+拖动释放
+assert 'onChannelFanSelect' in dock and 'channelFanCluster' in dock
+assert 'onChannelFanSelect: { index in' in feed
+assert 'confirmationDialog("频道"' not in feed  # 第二十二轮扇形替代弹窗
 for ch in ['tapChannel(.recommend)', 'tapChannel(.follow)', 'tapChannel(.live)']:
     assert ch in feed, ch
 # 视频沉浸：轻点搜索 / 长按展开功能区
 assert 'onTap: railMainTap' in feed  # 第二十轮：展开点内圈回收，收起轻点搜索
-assert 'onLongPress: toggleRail' in feed
+assert 'onFanScrubBegan: railScrubBegan' in feed
 # 消息页：轻点会话搜索 / 长按扇形五项
-assert 'onTap: fanMainTap' in msgs and 'onLongPress: fanMainLongPress' in msgs
+assert 'onTap: fanMainTap' in msgs and 'onFanScrubBegan: fanScrubBegan' in msgs
 assert 'showMessageSearch = true' in msgs
 assert 'showCategoryFan = true' in msgs
 # 无障碍提示口径统一

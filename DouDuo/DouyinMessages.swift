@@ -816,6 +816,12 @@ struct DYMessagesScreen: View {
     /// 第十三轮追加：互动/粉丝/系统/陌生人合并进右下搜索圆钮，
     /// 默认只显示搜索图标（带四类未读汇总角标），点开扇形展开五项。
     @State private var showCategoryFan = false
+    /// 第二十二轮追加：跟手释放滑选当前高亮的外圈项（0互动 1粉丝 2系统 3陌生人 4搜索）
+    @State private var fanHighlightIndex: Int? = nil
+    /// 第二十二轮追加（全界面拖动释放）：释放特效触发项 + 本次滑选是否滑出过内圈
+    @State private var fanBurstIndex: Int? = nil
+    @State private var fanBurstToken = 0
+    @State private var fanScrubMovedOut = false
     /// 第十四轮追加：搜索圆钮长按拖动后的偏移（与 DYDraggableSearchButton 同一份存储），
     /// 扇形展开方向按拖到的位置自适应，不超出屏幕
     @AppStorage(DYFloatingSearch.messagesKey + "_x") private var fanOffsetX = 0.0
@@ -974,7 +980,7 @@ struct DYMessagesScreen: View {
                     .background {
                         GeometryReader { _ in
                             if sidebarVisible {
-                                Rectangle().fill(DDPalette.glassTint).overlay(theme.messages.sidebarTint)
+                                Rectangle().fill(DDPalette.glassBacking).overlay(theme.messages.sidebarTint)
                                     .frame(width: sidebarWidth)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .ignoresSafeArea(.all, edges: [.top, .bottom])
@@ -1490,7 +1496,7 @@ struct DYMessagesScreen: View {
         let tint = selected ? theme.accent.color(for: scheme) : theme.media.onMedia.color(for: scheme)
         return Button(action: action) {
             DYConceptRailLabel(icon: icon.hasSuffix(".fill") || icon == "ellipsis" ? icon : icon + ".fill", text: title, tint: tint,
-                               scale: l.glyph, number: l.number)
+                               scale: l.glyph, number: l.number, tintIsActive: selected)
                 .overlay(alignment: .topTrailing) {
                     if badge > 0 {
                         Text(badge > 99 ? "99+" : String(badge))
@@ -2457,9 +2463,9 @@ struct DYMessagesScreen: View {
         }
         .overlay(alignment: .center) {
             if let tip = videoTip {
-                Text(tip).font(.footnote.weight(.medium)).foregroundStyle(DDPalette.onMedia)
+                Text(tip).font(.footnote.weight(.medium)).foregroundStyle(DDPalette.textPrimary)
                     .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(Capsule().fill(.black.opacity(0.7)))
+                    .ddLiquidGlassCapsule(interactive: false)
                     .allowsHitTesting(false)
             }
         }
@@ -2573,8 +2579,17 @@ struct DYMessagesScreen: View {
                     .accessibilityIdentifier("douyin.messages.close")
                 }
                 Text("消息").font(compactSidebar ? .headline : .title2.weight(.semibold))
-                Spacer(minLength: 0)
+                    .fixedSize()
+                // 第二十二轮追加（洋洋）：点开搜索后搜索框移到最上方「消息」
+                // 标题旁边同行，不再浮在列表中间挡会话。
+                if floatingCategories && showMessageSearch {
+                    messageSearchField
+                        .transition(.move(edge: .trailing).combined(with: .opacity))
+                } else {
+                    Spacer(minLength: 0)
+                }
             }
+            .animation(.spring(response: 0.34, dampingFraction: 0.78), value: showMessageSearch)
             .padding(.horizontal, 16)
             .frame(height: theme.messages.headerHeight)
             .padding(.top, messageTopInset)
@@ -2610,7 +2625,7 @@ struct DYMessagesScreen: View {
                     if let error, recent.isEmpty {
                         VStack(spacing: 10) {
                             Text(error).font(.footnote).foregroundStyle(DDPalette.textPrimary.opacity(0.7)).multilineTextAlignment(.center)
-                            Button("重试") { Task { await loadRoot() } }.buttonStyle(.bordered)
+                            Button("重试") { Task { await loadRoot() } }.ddGlassButton()
                         }
                         .padding(24)
                     }
@@ -2690,6 +2705,35 @@ struct DYMessagesScreen: View {
         }
     }
 
+    /// 标题同行搜索框（外圈同款静态玻璃，零采样不拖列表帧率；字高对比）。
+    private var messageSearchField: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(DDPalette.textSecondary)
+            TextField("搜索会话", text: $messageSearchText)
+                .textFieldStyle(.plain).autocorrectionDisabled()
+                .focused($messageSearchFocused)
+                .submitLabel(.search)
+            if !messageSearchText.isEmpty {
+                Button { messageSearchText = "" } label: {
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(DDPalette.textSecondary)
+                }.buttonStyle(.plain).accessibilityLabel("清除搜索")
+            }
+            Button { closeMessageSearch() } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(DDPalette.textPrimary)
+                    .frame(width: 26, height: 26).contentShape(Circle())
+            }.buttonStyle(.plain).accessibilityLabel("关闭搜索")
+        }
+        .padding(.leading, 12).padding(.trailing, 5)
+        .frame(height: 40)
+        .frame(maxWidth: .infinity)
+        .ddSystemGlassStatic(in: .capsule)
+        .accessibilityIdentifier("douyin.messages.search")
+    }
+
     private func openMessageSearch() {
         withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) { showMessageSearch = true }
         messageSearchFocusTask?.cancel()
@@ -2711,14 +2755,58 @@ struct DYMessagesScreen: View {
         }
     }
 
-    /// 长按圆钮 = 二级菜单（互动/粉丝/系统/陌生人/搜索扇形展开/回收）
-    private func fanMainLongPress() {
-        if showCategoryFan {
-            collapseCategoryFan()
-        } else {
-            if showMessageSearch { closeMessageSearch() }
-            withAnimation(DYFanMotion.expand) { showCategoryFan = true }
+    /// 第二十二轮追加（洋洋：消息页悬浮按钮统一成视频内按钮方式，改跟手释放）：
+    /// 按住圆钮扇形跟手展开，手指滑到外圈项高亮（放大+描边+震动），
+    /// 松手释放触发该项；滑回中心/空白处松手回收。轻点搜索、短按拖动移位不变。
+    private static let fanAngles: [Double] = [180, 157.5, 135, 112.5, 90]
+    private static let fanRadius: CGFloat = 174
+
+    private func fanScrubBegan() {
+        if showMessageSearch { closeMessageSearch() }
+        fanHighlightIndex = nil
+        fanScrubMovedOut = false
+        withAnimation(DYFanMotion.expand) { showCategoryFan = true }
+    }
+
+    private func fanScrubChanged(_ offset: CGSize) {
+        if hypot(offset.width, offset.height) > 72 { fanScrubMovedOut = true }
+        let hit = Self.fanHitIndex(offset)
+        guard hit != fanHighlightIndex else { return }
+        fanHighlightIndex = hit
+        if hit != nil { UISelectionFeedbackGenerator().selectionChanged() }
+    }
+
+    private func fanScrubEnded(_ offset: CGSize) {
+        let hit = Self.fanHitIndex(offset)
+        fanHighlightIndex = nil
+        guard let hit else {
+            // 滑出又滑回中心/空白松手：只回收；没滑出内圈就松手保持展开，
+            // 继续原展开点击点选（洋洋：展开点击基础上加拖动释放）
+            if fanScrubMovedOut { collapseCategoryFan() }
+            return
         }
+        // 释放交互特效：触发项扩散环+成功震动，稍后回收并触发
+        fanBurstIndex = hit
+        fanBurstToken += 1
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(300))
+            collapseCategoryFan()
+            switch hit {
+            case 0: selectCategory(.interactive)
+            case 1: selectCategory(.fans)
+            case 2: selectCategory(.system)
+            case 3: selectCategory(.stranger)
+            case 4: openMessageSearch()
+            default: break
+            }
+        }
+    }
+
+    /// 手指偏移 → 外圈项：离中心太近（内圈区）不高亮；否则取最近的外圈圆心，
+    /// 距离过远（空白处）不高亮。
+    private static func fanHitIndex(_ offset: CGSize) -> Int? {
+        DYFanScrub.hitIndex(offset: offset, angles: fanAngles, radius: fanRadius)
     }
 
     /// 第十三轮追加：原整排悬浮胶囊（互动/粉丝/系统/陌生人）合并进右方搜索圆钮。
@@ -2727,6 +2815,12 @@ struct DYMessagesScreen: View {
     /// 点一项进入对应页（搜索展开会话搜索框）并收起，点空白/再点圆钮收起。
     /// 消息列表底部只剩主底栏 + 右下圆钮。圆钮在主底栏上方右侧，不重叠。
     private var floatingCategoryFan: some View {
+        // 第二十二轮追加修复外围点击无效：旧写法 408 簇靠负 padding(-175) 把占位
+        // 收回 58pt，外圈五项落在父容器（58pt）布局边界外，真机点按被父级命中
+        // 范围挡掉、点了无反应（只剩跟手滑选能触发）。改 GeometryReader 全屏定位：
+        // 408 簇以 position 把内圈中心钉在右下原位，外圈五项全在簇 bounds 内、
+        // 簇全在全屏 bounds 内，展开后逐项点得开；不新增按钮，只修现有五项命中。
+        GeometryReader { geo in
         ZStack(alignment: .bottomTrailing) {
             if showCategoryFan {
                 Color.black.opacity(0.10)
@@ -2735,33 +2829,6 @@ struct DYMessagesScreen: View {
                     .transition(.opacity)
                     .accessibilityHidden(true)
             }
-            VStack(alignment: .trailing, spacing: 10) {
-                if showMessageSearch {
-                    HStack(spacing: 8) {
-                        Image(systemName: "magnifyingglass").foregroundStyle(DDPalette.textSecondary)
-                        TextField("搜索会话", text: $messageSearchText)
-                            .textFieldStyle(.plain).autocorrectionDisabled()
-                            .focused($messageSearchFocused)
-                        if !messageSearchText.isEmpty {
-                            Button { messageSearchText = "" } label: {
-                                Image(systemName: "xmark.circle.fill").foregroundStyle(DDPalette.textSecondary)
-                            }.buttonStyle(.plain)
-                        }
-                    }
-                    .padding(.horizontal, 16).frame(height: 48)
-                    .frame(maxWidth: 600)
-                    // 实色底不用液态玻璃：盖在滚动列表上逐帧重采样是点搜索卡顿来源之一
-                    .background(DDPalette.elevated, in: .capsule)
-                    .overlay(Capsule().stroke(DDPalette.separator, lineWidth: 0.5))
-                    .shadow(color: .black.opacity(0.12), radius: 10, y: 4)
-                    .accessibilityIdentifier("douyin.messages.search")
-                    .transition(.scale(scale: 0.86, anchor: .bottomTrailing).combined(with: .opacity))
-                }
-                // 第二十轮追加：簇给足显式 frame，外圈五项都在命中范围内
-                // （此前外圈 offset 到 58pt 父容器外，真机点按无反应）；负 padding 把
-                // 布局占位收回 58pt，内圈位置不变。外圈常驻、从中心回弹展开/回收。
-                // 第二十一轮追加：去掉 GlassEffectContainer 融合，每颗独立清透
-                // 玻璃（图一口径），半径拉开不糊成一团；收起切 identity 不采样。
                 ZStack {
                     fanCategory(.interactive, title: "互动", icon: "heart.fill", tint: .pink,
                                 badge: DYMessageCache.interactiveBadge(counts), index: 0, angle: 180)
@@ -2782,12 +2849,15 @@ struct DYMessagesScreen: View {
                 .frame(width: 408, height: 408)
                 .modifier(DYDraggableSearchButton(storageKey: DYFloatingSearch.messagesKey, diameter: 58,
                                                   onTap: fanMainTap,
-                                                  onLongPress: fanMainLongPress,
-                                                  onDragStart: { collapseCategoryFan() }))
-                .padding(-175)
-            }
-            .padding(.horizontal, 14)
-            .padding(.bottom, bottomContentInset - 6) // 主底栏顶上方，不重叠
+                                                  onDragStart: { collapseCategoryFan() },
+                                                  fanExpanded: showCategoryFan,
+                                                  onFanScrubBegan: fanScrubBegan,
+                                                  onFanScrubChanged: fanScrubChanged,
+                                                  onFanScrubEnded: fanScrubEnded))
+                // 内圈中心原位：右距 14+29、底距主底栏顶上方 (bottomContentInset-6)+29
+                .position(x: geo.size.width - 43,
+                          y: geo.size.height - (bottomContentInset - 6) - 29)
+        }
         }
         .animation(DYFanMotion.expand, value: showCategoryFan)
         .animation(.spring(response: 0.34, dampingFraction: 0.78), value: showMessageSearch)
@@ -2796,11 +2866,12 @@ struct DYMessagesScreen: View {
     }
 
     private func collapseCategoryFan() {
+        fanHighlightIndex = nil
         withAnimation(DYFanMotion.collapse) { showCategoryFan = false }
     }
 
     /// 默认态搜索圆钮：扇形展开/搜索框打开时变 ×。
-    /// 轻点搜索、长按扇形、短按拖动由整簇的 DYDraggableSearchButton 接管，这里只画样子
+    /// 轻点搜索、按住跟手滑选、短按拖动由整簇的 DYDraggableSearchButton 接管，这里只画样子
     private var fanMainButton: some View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 21, weight: .semibold))
@@ -2819,10 +2890,11 @@ struct DYMessagesScreen: View {
                     }
                 }
         .ddLiquidGlassCircle()
+        .onTapGesture { fanMainTap() }
         .scaleEffect(showCategoryFan ? 1.06 : 1)
         .animation(DYFanMotion.expand, value: showCategoryFan)
         .accessibilityAddTraits(.isButton)
-        .accessibilityHint(showCategoryFan ? "轻点回收分类菜单" : "轻点搜索，长按分类菜单，短按拖动移动")
+        .accessibilityHint(showCategoryFan ? "轻点回收分类菜单" : "轻点搜索，按住滑选分类松手打开，短按拖动移动")
         .accessibilityAction { fanMainTap() }
         .accessibilityLabel(showCategoryFan ? "收起分类菜单" : showMessageSearch ? "关闭搜索" : "搜索")
         .accessibilityIdentifier("douyin.messages.search.toggle")
@@ -2860,7 +2932,12 @@ struct DYMessagesScreen: View {
             .ddLiquidGlassFan(expanded: showCategoryFan)
             .contentShape(Circle())
             .overlay {
-                if selected { Circle().stroke(tint, lineWidth: 2) }
+                // 跟手滑选高亮：描边加粗；选中态描边保留
+                if fanHighlightIndex == index {
+                    Circle().stroke(tint, lineWidth: 3)
+                } else if selected {
+                    Circle().stroke(tint, lineWidth: 2)
+                }
             }
             .overlay(alignment: .topTrailing) {
                 if badge > 0 {
@@ -2878,7 +2955,10 @@ struct DYMessagesScreen: View {
         // 展开方向自适应：默认朝左上，拖到左/上半屏后镜像朝右/下，不超出屏幕。
         // 共用包围扇形动效：从内圈中心逐项回弹弹出/回收（半径 174）。
         .modifier(DYFanItemModifier(expanded: showCategoryFan, index: index, angle: angle,
-                                    radius: 174, expandsLeft: fanExpandsLeft, expandsUp: fanExpandsUp))
+                                    radius: 174, expandsLeft: fanExpandsLeft, expandsUp: fanExpandsUp,
+                                    highlighted: fanHighlightIndex == index,
+                                    burstToken: fanBurstIndex == index ? fanBurstToken : 0,
+                                    burstColor: tint))
         .accessibilityLabel(label ?? title)
         .accessibilityValue(value)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -3364,9 +3444,9 @@ struct DYNoticeListScreen: View {
         }
         .overlay(alignment: .bottom) {
             if let t = toast {
-                Text(t).font(.footnote.weight(.medium)).foregroundStyle(DDPalette.onMedia)
+                Text(t).font(.footnote.weight(.medium)).foregroundStyle(DDPalette.textPrimary)
                     .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(Capsule().fill(.black.opacity(0.7)))
+                    .ddSystemGlassStatic(in: .capsule)
                     .padding(.bottom, replying == nil ? 40 : 120)
                     .allowsHitTesting(false)
             }
@@ -3483,7 +3563,7 @@ struct DYNoticeListScreen: View {
             }
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
-        .background(DDPalette.glassTint)
+        .background(DDPalette.glassBacking)
 
     }
 
@@ -3573,12 +3653,18 @@ struct DYNoticeListScreen: View {
         if let error, items.isEmpty {
             VStack(spacing: 12) {
                 Text(error).font(.footnote).foregroundStyle(DDPalette.textPrimary.opacity(0.75)).multilineTextAlignment(.center)
-                Button("重试") { Task { await reload(reset: true) } }.buttonStyle(.bordered)
+                Button("重试") { Task { await reload(reset: true) } }.ddGlassButton()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding()
         } else if items.isEmpty && loading {
             ProgressView().tint(DDPalette.textPrimary).frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if visibleItems.isEmpty && hasMore {
+            // 本页被本地过滤（互动只留互动类/隐藏偏好）滤空但服务端还有下一页：
+            // 自动续拉下一页，不停在空白页（点开无显示修复）
+            ProgressView().tint(DDPalette.textPrimary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .task(id: items.count) { if !loading { await reload(reset: false) } }
         } else if visibleItems.isEmpty && !hasMore {
             Text("暂无消息").font(.footnote).foregroundStyle(DDPalette.textPrimary.opacity(0.5))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -3697,7 +3783,7 @@ struct DYNoticeListScreen: View {
                         .fixedSize(horizontal: false, vertical: true)
                     }
                 } else {
-                    emojiStore.rich(n.detail.isEmpty ? n.action : "\(n.action) · \(n.detail)")
+                    emojiStore.rich(n.displayText)
                         .font(.footnote).foregroundStyle(DDPalette.textPrimary.opacity(0.75)).lineLimit(2)
                 }
                 // 评论配图：最多显示 3 张缩略图
@@ -3793,7 +3879,7 @@ struct DYNoticeListScreen: View {
                         } catch { showToast("没通过：" + error.localizedDescription) }
                     }
                 }
-                .buttonStyle(.borderedProminent).tint(.pink)
+                .ddGlassButton().tint(.pink)
                 .accessibilityIdentifier("douyin.notice.approve")
                 Button("拒绝") {
                     Task {
@@ -3806,7 +3892,7 @@ struct DYNoticeListScreen: View {
                         } catch { showToast("没拒绝：" + error.localizedDescription) }
                     }
                 }
-                .buttonStyle(.bordered)
+                .ddGlassButton()
                 .accessibilityIdentifier("douyin.notice.reject")
             }
             Spacer(minLength: 0)
@@ -4847,7 +4933,7 @@ struct DYForwardScreen: View {
                                 showContacts = false
                                 selectRecipient(contact)
                             }
-                            .buttonStyle(.borderedProminent)
+                            .ddGlassButton()
                             .tint(theme.status.danger.color(for: scheme))
                             .accessibilityIdentifier("douyin.forward.search.send.\(contact.id)")
                         }
@@ -6306,9 +6392,9 @@ private struct DYChatWorkPlayer: View {
                          loadOlder: { await loadOlderCards() },
                          onAuthor: { _ in }, hardStopOnDismiss: true, presentsAuthor: true)
             if let toast {
-                Text(toast).font(.footnote.weight(.medium)).foregroundStyle(DDPalette.onMedia)
+                Text(toast).font(.footnote.weight(.medium)).foregroundStyle(DDPalette.textPrimary)
                     .padding(.horizontal, 14).padding(.vertical, 8)
-                    .background(Capsule().fill(.black.opacity(0.62)))
+                    .ddSystemGlassStatic(in: .capsule)
                     .padding(.top, 60)
                     .allowsHitTesting(false)
             }

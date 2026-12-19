@@ -27,7 +27,7 @@ struct DYHashtagFilterScreen: View {
                             .accessibilityIdentifier("douyin.hashtags.input")
                         Button("添加") { add(input) }
                             .font(.subheadline.weight(.semibold))
-                            .buttonStyle(.borderedProminent)
+                            .ddGlassButton()
                             .frame(minWidth: 44, minHeight: 44)
                             .fixedSize()
                             .disabled(input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

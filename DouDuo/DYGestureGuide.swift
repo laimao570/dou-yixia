@@ -100,9 +100,8 @@ private struct DYGestureGuideCard: View {
                         .font(.headline)
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(DDPalette.onMedia.opacity(0.92))
-                .foregroundStyle(.black)
+                .ddGlassButton()
+
                 .accessibilityIdentifier("douyin.gestureGuide.done")
             }
             .padding(22)

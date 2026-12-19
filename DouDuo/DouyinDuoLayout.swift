@@ -984,9 +984,10 @@ extension View {
         if #available(iOS 27.1, *) { self.toolbarVerticalBehavior(.disabled) }
         else { self }
     }
-    /// 面板玻璃统一走 DDLiquidGlass 口径（发热/低电量自动静态材质降级）。
+    /// 面板玻璃统一走 DDLiquidGlass 口径（第二十二轮：清透底衬+细描边，
+    /// 评论/分享/选项面板压深色视频也不灰蒙、字看得清；发热/低电量静态降级）。
     func dyPanelGlass<S: Shape>(in shape: S) -> some View {
-        ddLiquidGlass(in: shape, interactive: false, tint: nil)
+        ddLiquidGlass(in: shape, interactive: false)
     }
 }
 

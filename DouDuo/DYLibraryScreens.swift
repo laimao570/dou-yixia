@@ -133,7 +133,7 @@ struct DYCollectsFoldersScreen: View {
                         Label("创建收藏夹", systemImage: "plus").font(.subheadline.weight(.semibold))
                             .frame(maxWidth: .infinity).padding(.vertical, 6)
                     }
-                    .buttonStyle(.bordered)
+                    .ddGlassButton()
                     .accessibilityIdentifier("douyin.folders.new")
                     .listRowSeparator(.hidden)
                 }
@@ -407,7 +407,7 @@ struct DYCollectedMixesScreen: View {
             .safeAreaInset(edge: .bottom) {
                 if managing {
                     Button("取消收藏（\(picked.count)）", role: .destructive) { confirm = true }
-                        .buttonStyle(.bordered).disabled(picked.isEmpty)
+                        .ddGlassButton().disabled(picked.isEmpty)
                         .frame(maxWidth: .infinity).padding(.vertical, 10).background(.bar)
                 }
             }
@@ -648,7 +648,7 @@ struct DYCollectPromptHost: ViewModifier {
                     }
                     .padding(.horizontal, 16).frame(height: 48)
                     .frame(maxWidth: 520)
-                    .background(DDPalette.glassTint, in: RoundedRectangle(cornerRadius: 14))
+                    .ddLiquidGlassCard(cornerRadius: 14)
                     .padding(.horizontal, 20).padding(.bottom, 90)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .accessibilityIdentifier("douyin.collect.prompt")

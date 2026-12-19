@@ -333,7 +333,7 @@ struct DYImmersiveExitButton: View {
         Button(action: action) {
             Image(systemName: "arrow.down.right.and.arrow.up.left")
                 .font(.system(size: theme.media.moreGlyphSize * 0.8, weight: .semibold, design: .rounded))
-                .foregroundStyle(tint)
+                .foregroundStyle(DDPalette.textPrimary)
                 .frame(width: DYRailCapsule.width, height: DYRailCapsule.width)
                 .contentShape(Circle())
                 .ddMediaGlassCircle()
@@ -385,10 +385,22 @@ struct DYDraggableSearchButton: ViewModifier {
     /// 长按：调出本界面的二级菜单
     var onLongPress: () -> Void = {}
     var onDragStart: () -> Void = {}
+    /// 第二十二轮追加（消息页跟手释放）：给了这组回调后，长按不再是
+    /// 「展开后松手点选」，而是按住扇形跟手展开、滑到外圈项高亮、
+    /// 松手释放触发（偏移为手指相对圆钮中心的位置）；滑回中心/空白松手回收。
+    /// 轻点搜索、短按拖动移位口径不变（短按先动过阈值仍是移位，不进扇形）。
+    /// 扇形展开态：内圈落点穿透给 SwiftUI 内圈按钮的轻点（点内圈回收），
+    /// 不再经 UIKit tap——展开后点搜索收不回的根因修复（消息/视频两页）。
+    var fanExpanded: Bool = false
+    var onFanScrubBegan: (() -> Void)? = nil
+    var onFanScrubChanged: ((CGSize) -> Void)? = nil
+    var onFanScrubEnded: ((CGSize) -> Void)? = nil
     @AppStorage private var storedX: Double
     @AppStorage private var storedY: Double
     @State private var dragTranslation: CGSize = .zero
     @State private var dragging = false
+    /// 第二十二轮追加（全界面拖动释放）：跟手滑选进行中，内圈放大+扩散环动效
+    @State private var scrubbingVisual = false
     @State private var baseCenter: CGPoint?
     @State private var contentSize: CGSize = .zero
     @State private var windowSize: CGSize = UIScreen.main.bounds.size
@@ -396,12 +408,20 @@ struct DYDraggableSearchButton: ViewModifier {
 
     init(storageKey: String, diameter: CGFloat, anchor: Anchor = .center,
          onTap: @escaping () -> Void, onLongPress: @escaping () -> Void = {},
-         onDragStart: @escaping () -> Void = {}) {
+         onDragStart: @escaping () -> Void = {},
+         fanExpanded: Bool = false,
+         onFanScrubBegan: (() -> Void)? = nil,
+         onFanScrubChanged: ((CGSize) -> Void)? = nil,
+         onFanScrubEnded: ((CGSize) -> Void)? = nil) {
         self.diameter = diameter
         self.anchor = anchor
         self.onTap = onTap
         self.onLongPress = onLongPress
         self.onDragStart = onDragStart
+        self.fanExpanded = fanExpanded
+        self.onFanScrubBegan = onFanScrubBegan
+        self.onFanScrubChanged = onFanScrubChanged
+        self.onFanScrubEnded = onFanScrubEnded
         _storedX = AppStorage(wrappedValue: 0.0, storageKey + "_x")
         _storedY = AppStorage(wrappedValue: 0.0, storageKey + "_y")
     }
@@ -438,23 +458,55 @@ struct DYDraggableSearchButton: ViewModifier {
                         dragging = true
                         onDragStart()
                     },
-                    onDragChanged: { dragTranslation = $0 },
+                    onDragChanged: { t in
+                        // 跟手但不逐事件整簇重绘：位移变化 <1pt 不写状态（120Hz 事件合并）
+                        if abs(t.width - dragTranslation.width) >= 1
+                            || abs(t.height - dragTranslation.height) >= 1 {
+                            dragTranslation = t
+                        }
+                    },
                     onDragEnded: {
                         let final = appliedOffset
                         storedX = Double(final.width)
                         storedY = Double(final.height)
                         dragTranslation = .zero
                         dragging = false
+                    },
+                    fanExpanded: fanExpanded,
+                    onFanScrubBegan: onFanScrubBegan.map { began in
+                        { scrubbingVisual = true; began() }
+                    },
+                    onFanScrubChanged: onFanScrubChanged,
+                    onFanScrubEnded: onFanScrubEnded.map { ended in
+                        { offset in scrubbingVisual = false; ended(offset) }
                     })
             }
-            .scaleEffect(dragging ? 1.12 : 1, anchor: UnitPoint(
+            // 拖动动效：滑选时内圈外扩散环（跟手高亮在外圈项上，见 DYFanItemModifier）
+            .overlay {
+                if scrubbingVisual {
+                    Circle()
+                        .stroke(DDPalette.accent.opacity(0.55), lineWidth: 2.5)
+                        .frame(width: diameter, height: diameter)
+                        .scaleEffect(1.45)
+                        .opacity(0.35)
+                        .offset(x: buttonCenter.x - contentSize.width / 2,
+                                y: buttonCenter.y - contentSize.height / 2)
+                        .allowsHitTesting(false)
+                        .transition(.scale(scale: 0.8).combined(with: .opacity))
+                }
+            }
+            .animation(.spring(response: 0.32, dampingFraction: 0.6), value: scrubbingVisual)
+            .scaleEffect(dragging || scrubbingVisual ? 1.12 : 1, anchor: UnitPoint(
                 x: contentSize.width > 0 ? buttonCenter.x / contentSize.width : 0.5,
                 y: contentSize.height > 0 ? buttonCenter.y / contentSize.height : 0.5))
-            .shadow(color: .black.opacity(dragging ? 0.25 : 0), radius: dragging ? 10 : 0, y: dragging ? 4 : 0)
+            // 拖动中不挂动态阴影：压视频逐帧重算阴影是拖动卡顿来源之一，放大已足够反馈
             .offset(appliedOffset)
-            .zIndex(dragging ? 50 : 5)
+            .zIndex(dragging || scrubbingVisual ? 50 : 5)
             .animation(.spring(response: 0.3, dampingFraction: 0.8), value: dragging)
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+                // 拖动/滑选途中不处理几何回调：原位拖前已量好，途中查窗口/写状态
+                // 会逐帧失效整簇，是拖动卡顿来源之一
+                guard !dragging, !scrubbingVisual else { return }
                 if frame.size != contentSize { contentSize = frame.size }
                 // frame 是布局坐标（不含 .offset 渲染位移）：圆钮布局原位 = frame 原点 + 簇内中心
                 let base = CGPoint(x: frame.minX + buttonCenter.x,
@@ -482,6 +534,10 @@ private struct DYSearchGestureOverlay: UIViewRepresentable {
     var onDragBegan: () -> Void
     var onDragChanged: (CGSize) -> Void
     var onDragEnded: () -> Void
+    var fanExpanded: Bool = false
+    var onFanScrubBegan: (() -> Void)? = nil
+    var onFanScrubChanged: ((CGSize) -> Void)? = nil
+    var onFanScrubEnded: ((CGSize) -> Void)? = nil
 
     func makeUIView(context: Context) -> DYSearchGestureView {
         let v = DYSearchGestureView()
@@ -501,6 +557,10 @@ private struct DYSearchGestureOverlay: UIViewRepresentable {
         v.onDragBegan = onDragBegan
         v.onDragChanged = onDragChanged
         v.onDragEnded = onDragEnded
+        v.fanExpanded = fanExpanded
+        v.onFanScrubBegan = onFanScrubBegan
+        v.onFanScrubChanged = onFanScrubChanged
+        v.onFanScrubEnded = onFanScrubEnded
     }
 }
 
@@ -512,9 +572,15 @@ private final class DYSearchGestureView: UIView, UIGestureRecognizerDelegate {
     var onDragBegan: () -> Void = {}
     var onDragChanged: (CGSize) -> Void = { _ in }
     var onDragEnded: () -> Void = {}
+    var fanExpanded: Bool = false
+    var onFanScrubBegan: (() -> Void)? = nil
+    var onFanScrubChanged: ((CGSize) -> Void)? = nil
+    var onFanScrubEnded: ((CGSize) -> Void)? = nil
 
     private var dragging = false
     private var longPressed = false
+    private var scrubbing = false
+    private var scrubOffset: CGSize = .zero
     private var suppressTapUntil = Date.distantPast
 
     override init(frame: CGRect) {
@@ -524,6 +590,11 @@ private final class DYSearchGestureView: UIView, UIGestureRecognizerDelegate {
         let press = UILongPressGestureRecognizer(target: self, action: #selector(handlePress(_:)))
         press.minimumPressDuration = 0.45
         press.allowableMovement = 8
+        // 拖动/长按一旦认领就取消下层触摸，视频分页/缩放不再跟着动
+        pan.cancelsTouchesInView = true
+        press.cancelsTouchesInView = true
+        pan.delaysTouchesBegan = false
+        press.delaysTouchesBegan = false
         for g in [tap, pan, press] {
             g.delegate = self
             addGestureRecognizer(g)
@@ -533,18 +604,46 @@ private final class DYSearchGestureView: UIView, UIGestureRecognizerDelegate {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    /// 只吃圆钮范围内的触摸；展开区按钮等圆外落点穿透下去
-    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        let c: CGPoint = switch anchor {
+    private var buttonCenter: CGPoint {
+        switch anchor {
         case .center: CGPoint(x: bounds.midX, y: bounds.midY)
         case .topCenter: CGPoint(x: bounds.midX, y: diameter / 2)
         case .bottomCenter: CGPoint(x: bounds.midX, y: bounds.height - diameter / 2)
         }
+    }
+
+    /// 手指相对圆钮中心的偏移（跟手滑选判定用）
+    private func offsetFromCenter(_ g: UIGestureRecognizer) -> CGSize {
+        let p = g.location(in: self), c = buttonCenter
+        return CGSize(width: p.x - c.x, height: p.y - c.y)
+    }
+
+    /// 只吃圆钮范围内的触摸；展开区按钮等圆外落点穿透下去
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        // 展开态整簇穿透：内圈轻点由 SwiftUI 内圈按钮接（回收），外圈按钮照常点；
+        // 收起态才由本层接轻点搜索/短按拖动/长按展开。
+        if fanExpanded { return nil }
+        let c = buttonCenter
         return hypot(point.x - c.x, point.y - c.y) <= diameter / 2 + 8 ? self : nil
     }
 
+    /// 只与本层三个识别器同时识别（手动分类）；与视频分页 ScrollView、
+    /// 缩放/横滑等外层手势绝不同时识别——以前无条件 true，短按拖按钮时
+    /// 分页滚动也认领同一触摸，视频画面跟着按钮一起移动。
     func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
-                           shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
+                           shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        other.view === self
+    }
+
+    /// 圆钮上的拖动/长按优先：外层手势（分页滚动/缩放）必须等本层拖动/
+    /// 长按失败后才能认领，落点在圆钮内时只动按钮、不带动视频。
+    /// 轻点不要求外层等待，点按搜索不受影响。
+    func gestureRecognizer(_ gestureRecognizer: UIGestureRecognizer,
+                           shouldRequireFailureOf other: UIGestureRecognizer) -> Bool {
+        guard other.view !== self else { return false }
+        return gestureRecognizer is UIPanGestureRecognizer
+            || gestureRecognizer is UILongPressGestureRecognizer
+    }
 
     @objc private func handleTap() {
         guard !dragging, !longPressed, Date() > suppressTapUntil else { return }
@@ -558,9 +657,30 @@ private final class DYSearchGestureView: UIView, UIGestureRecognizerDelegate {
             longPressed = true
             suppressTapUntil = Date().addingTimeInterval(10)
             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
-            onLongPress()
+            if let onFanScrubBegan {
+                // 跟手释放：按住展开，之后手指滑动由 pan/press changed 跟踪，
+                // 松手（ended/cancelled）释放触发。放宽 allowableMovement，
+                // 免得滑向外圈时长按被判失败；短按先拖过阈值已进移位，不会到这里。
+                scrubbing = true
+                g.allowableMovement = .greatestFiniteMagnitude
+                scrubOffset = offsetFromCenter(g)
+                onFanScrubBegan()
+                onFanScrubChanged?(scrubOffset)
+            } else {
+                onLongPress()
+            }
+        case .changed:
+            guard scrubbing else { return }
+            scrubOffset = offsetFromCenter(g)
+            onFanScrubChanged?(scrubOffset)
         case .ended, .cancelled, .failed:
-            if longPressed { suppressTapUntil = Date().addingTimeInterval(0.35) }
+            if scrubbing {
+                scrubbing = false
+                g.allowableMovement = 8
+                onFanScrubEnded?(scrubOffset)
+                scrubOffset = .zero
+            }
+            if longPressed { suppressTapUntil = Date().addingTimeInterval(0.12) }
             longPressed = false
         default:
             break
@@ -571,6 +691,11 @@ private final class DYSearchGestureView: UIView, UIGestureRecognizerDelegate {
         let t = g.translation(in: self)
         switch g.state {
         case .changed:
+            if scrubbing {
+                scrubOffset = offsetFromCenter(g)
+                onFanScrubChanged?(scrubOffset)
+                return
+            }
             guard !longPressed else { return }
             if !dragging {
                 // 位移过 8pt 才算拖动，轻点/长按不误入
@@ -584,7 +709,7 @@ private final class DYSearchGestureView: UIView, UIGestureRecognizerDelegate {
         case .ended, .cancelled, .failed:
             guard dragging else { return }
             dragging = false
-            suppressTapUntil = Date().addingTimeInterval(0.35)
+            suppressTapUntil = Date().addingTimeInterval(0.12)
             UIImpactFeedbackGenerator(style: .light).impactOccurred()
             onDragEnded()
         default:
@@ -602,6 +727,26 @@ enum DYFanMotion {
     static let collapse = Animation.spring(response: 0.34, dampingFraction: 0.78)
 }
 
+/// 第二十二轮追加（全界面拖动释放统一口径）：手指偏移 → 外圈项。
+/// 离中心太近（内圈区）不高亮；否则取最近的外圈圆心，过远（空白）不高亮。
+/// 视频/消息/主页/经典底栏四处扇形共用同一判定。
+enum DYFanScrub {
+    static func hitIndex(offset: CGSize, angles: [Double], radius: CGFloat,
+                         inner: CGFloat = 72, maxDistance: CGFloat = 72) -> Int? {
+        guard hypot(offset.width, offset.height) > inner else { return nil }
+        var best: (index: Int, dist: CGFloat)? = nil
+        for (i, angle) in angles.enumerated() {
+            let rad = angle * Double.pi / 180
+            let cx = CGFloat(cos(rad)) * radius
+            let cy = CGFloat(-sin(rad)) * radius
+            let d = hypot(offset.width - cx, offset.height - cy)
+            if best == nil || d < best!.dist { best = (i, d) }
+        }
+        guard let best, best.dist <= maxDistance else { return nil }
+        return best.index
+    }
+}
+
 struct DYFanItemModifier: ViewModifier {
     let expanded: Bool
     let index: Int
@@ -609,19 +754,45 @@ struct DYFanItemModifier: ViewModifier {
     let radius: CGFloat
     let expandsLeft: Bool
     let expandsUp: Bool
+    /// 拖动动效：手指滑到本项时高亮放大回弹（描边由各页在标签内画）
+    var highlighted: Bool = false
+    /// 释放特效：松手触发本项时 burstToken 变化，扩散环炸开再回收
+    var burstToken: Int = 0
+    var burstColor: Color = DDPalette.accent
+    @State private var burstScale: CGFloat = 1
+    @State private var burstOpacity: Double = 0
 
     func body(content: Content) -> some View {
         let rad = angle * Double.pi / 180
         let target = CGSize(width: CGFloat(cos(rad) * Double(radius)) * (expandsLeft ? 1 : -1),
                             height: CGFloat(-sin(rad) * Double(radius)) * (expandsUp ? 1 : -1))
         content
-            .scaleEffect(expanded ? 1 : 0.25)
+            .overlay {
+                // 释放交互特效：触发项扩散环
+                Circle()
+                    .stroke(burstColor, lineWidth: 3)
+                    .scaleEffect(burstScale)
+                    .opacity(burstOpacity)
+                    .allowsHitTesting(false)
+            }
+            .scaleEffect(expanded ? (highlighted ? 1.22 : 1) : 0.25)
+            .shadow(color: .black.opacity(highlighted ? 0.28 : 0),
+                    radius: highlighted ? 12 : 0, y: highlighted ? 5 : 0)
             .opacity(expanded ? 1 : 0)
             .offset(expanded ? target : .zero)
             .allowsHitTesting(expanded)
             .accessibilityHidden(!expanded)
             .animation((expanded ? DYFanMotion.expand : DYFanMotion.collapse)
                 .delay(Double(index) * 0.035), value: expanded)
+            .animation(.spring(response: 0.28, dampingFraction: 0.55), value: highlighted)
+            .onChange(of: burstToken) { _, _ in
+                burstScale = 1
+                burstOpacity = 0.9
+                withAnimation(.easeOut(duration: 0.42)) {
+                    burstScale = 2.1
+                    burstOpacity = 0
+                }
+            }
     }
 }
 
@@ -646,8 +817,9 @@ struct DYClassicBottomBar<More: View>: View {
     var onDiscover: () -> Void = {}
     var showsSearch = true
     var onSearch: () -> Void = {}
-    /// 第十九轮：搜索圆钮长按调出二级菜单（频道菜单）
-    var onSearchLongPress: () -> Void = {}
+    /// 第二十二轮追加：搜索圆钮扇形外圈选择（0推荐 1朋友 2直播 3搜索），
+    /// 原展开点击（长按展开后点选）+拖动到外围松开释放，两条路都走这里
+    var onChannelFanSelect: (Int) -> Void = { _ in }
     /// 第十八轮修正：胶囊「设置」项（我的后面）点开原设置页
     var onSettings: () -> Void = {}
     let onImmersive: () -> Void
@@ -660,8 +832,18 @@ struct DYClassicBottomBar<More: View>: View {
     private var discoverSelected: Bool {
         tab == .discover || (tab == .home && channel != nil && channel != .recommend)
     }
-    private var ink: Color { overVideo ? .white : Color.primary }
-    private var subInk: Color { ink.opacity(0.62) }
+    // 第二十二轮：胶囊清透底衬跟随系统（浅近白/深深蓝），字图标同跟系统高对比，
+    // 不再压视频就白字（浅色玻璃上白字看不清）
+    private var ink: Color { DDPalette.textPrimary }
+    private var subInk: Color { DDPalette.textSecondary }
+    /// 第二十二轮追加：经典底栏搜索扇形（推荐/朋友/直播/搜索）展开/高亮/释放特效
+    @State private var channelFanExpanded = false
+    @State private var channelFanHighlight: Int? = nil
+    @State private var channelFanBurstIndex: Int? = nil
+    @State private var channelFanBurstToken = 0
+    @State private var channelFanMovedOut = false
+    private static let channelFanAngles: [Double] = [180, 150, 120, 90]
+    private static let channelFanRadius: CGFloat = 142
 
     var body: some View {
         Group {
@@ -713,23 +895,10 @@ struct DYClassicBottomBar<More: View>: View {
                     .accessibilityIdentifier("douyin.more")
                     .frame(maxWidth: .infinity)
                     if tab != .messages, showsSearch {
-                        // 第十四轮追加：主页搜索圆钮短按可拖动，位置记住（与卡片主页共用一份）
-                        Image(systemName: "magnifyingglass")
-                            .font(.system(size: 22, weight: .semibold))
-                            .foregroundStyle(ink)
-                            .frame(width: 62, height: 62).contentShape(Circle())
-                            .ddLiquidGlassCircle()
-                            .modifier(DYDraggableSearchButton(storageKey: DYFloatingSearch.homeKey,
-                                                              diameter: 62, onTap: {
-                                DYBottomBarReveal.shared.hide(); onSearch()
-                            }, onLongPress: {
-                                DYBottomBarReveal.shared.hide(); onSearchLongPress()
-                            }))
-                            .accessibilityAddTraits(.isButton)
-                            .accessibilityHint("轻点搜索，长按菜单，短按拖动移动")
-                            .accessibilityAction { DYBottomBarReveal.shared.hide(); onSearch() }
-                            .accessibilityLabel("搜索")
-                            .accessibilityIdentifier("douyin.home.search")
+                        // 第二十二轮追加：经典底栏右下搜索钮统一扇形交互——
+                        // 长按展开后点选（原展开点击）或按住拖到外围松开释放，
+                        // 外圈推荐/朋友/直播/搜索；轻点搜索、短按拖动移位不变。
+                        channelFanCluster
                             .padding(.bottom, barShown ? 74 : 0)
                             .frame(maxWidth: .infinity, alignment: .trailing)
                             .animation(.spring(response: 0.45, dampingFraction: 0.82), value: barShown)
@@ -745,6 +914,123 @@ struct DYClassicBottomBar<More: View>: View {
         .animation(.easeOut(duration: 0.2), value: immersive)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("douyin.bottomBar")
+    }
+
+    private func channelFanMainTap() {
+        if channelFanExpanded {
+            collapseChannelFan()
+        } else {
+            DYBottomBarReveal.shared.hide(); onSearch()
+        }
+    }
+
+    private func collapseChannelFan() {
+        channelFanHighlight = nil
+        withAnimation(DYFanMotion.collapse) { channelFanExpanded = false }
+    }
+
+    private func channelFanSelect(_ index: Int, burst: Bool) {
+        DYBottomBarReveal.shared.hide()
+        if burst {
+            channelFanBurstIndex = index
+            channelFanBurstToken += 1
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(300))
+                collapseChannelFan()
+                onChannelFanSelect(index)
+            }
+        } else {
+            collapseChannelFan()
+            onChannelFanSelect(index)
+        }
+    }
+
+    private func channelFanScrubBegan() {
+        channelFanMovedOut = false
+        channelFanHighlight = nil
+        withAnimation(DYFanMotion.expand) { channelFanExpanded = true }
+    }
+
+    private func channelFanScrubChanged(_ offset: CGSize) {
+        if hypot(offset.width, offset.height) > 64 { channelFanMovedOut = true }
+        let hit = DYFanScrub.hitIndex(offset: offset, angles: Self.channelFanAngles,
+                                      radius: Self.channelFanRadius, inner: 64, maxDistance: 64)
+        guard hit != channelFanHighlight else { return }
+        channelFanHighlight = hit
+        if hit != nil { UISelectionFeedbackGenerator().selectionChanged() }
+    }
+
+    private func channelFanScrubEnded(_ offset: CGSize) {
+        let hit = DYFanScrub.hitIndex(offset: offset, angles: Self.channelFanAngles,
+                                      radius: Self.channelFanRadius, inner: 64, maxDistance: 64)
+        channelFanHighlight = nil
+        if let hit {
+            channelFanSelect(hit, burst: true) // 拖到外围松开释放触发
+        } else if channelFanMovedOut {
+            collapseChannelFan() // 滑出又滑回中心/空白松手：只回收
+        }
+        // 没滑出内圈就松手：保持展开，继续原展开点击点选
+    }
+
+    private var channelFanCluster: some View {
+        ZStack {
+            channelFanItem(title: "推荐", icon: "house.fill", index: 0)
+            channelFanItem(title: "朋友", icon: "person.2.fill", index: 1)
+            channelFanItem(title: "直播", icon: "dot.radiowaves.left.and.right", index: 2)
+            channelFanItem(title: "搜索", icon: "magnifyingglass", index: 3)
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(ink)
+                .frame(width: 62, height: 62).contentShape(Circle())
+                .ddLiquidGlassCircle()
+                .onTapGesture { channelFanMainTap() }
+                .scaleEffect(channelFanExpanded ? 1.06 : 1)
+                .animation(DYFanMotion.expand, value: channelFanExpanded)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint(channelFanExpanded ? "轻点回收频道菜单" : "轻点搜索，按住拖到外围松开选频道，短按拖动移动")
+                .accessibilityAction { channelFanMainTap() }
+                .accessibilityLabel(channelFanExpanded ? "收起频道菜单" : "搜索")
+                .accessibilityIdentifier("douyin.home.search")
+        }
+        .frame(width: 340, height: 340)
+        .modifier(DYDraggableSearchButton(storageKey: DYFloatingSearch.homeKey, diameter: 62,
+                                          onTap: channelFanMainTap,
+                                          onDragStart: { collapseChannelFan() },
+                                          fanExpanded: channelFanExpanded,
+                                          onFanScrubBegan: channelFanScrubBegan,
+                                          onFanScrubChanged: channelFanScrubChanged,
+                                          onFanScrubEnded: channelFanScrubEnded))
+        .padding(-139)
+    }
+
+    private func channelFanItem(title: String, icon: String, index: Int) -> some View {
+        Button { channelFanSelect(index, burst: false) } label: {
+            VStack(spacing: 1) {
+                Image(systemName: icon)
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(ink)
+                Text(title)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(DDPalette.textPrimary)
+            }
+            .frame(width: 56, height: 56)
+            .contentShape(Circle())
+            .ddLiquidGlassFan(expanded: channelFanExpanded)
+            .overlay {
+                if channelFanHighlight == index {
+                    Circle().stroke(DDPalette.accent, lineWidth: 3)
+                }
+            }
+        }
+        .buttonStyle(DYFanPressStyle())
+        .modifier(DYFanItemModifier(expanded: channelFanExpanded, index: index,
+                                    angle: Self.channelFanAngles[index],
+                                    radius: Self.channelFanRadius, expandsLeft: true, expandsUp: true,
+                                    highlighted: channelFanHighlight == index,
+                                    burstToken: channelFanBurstIndex == index ? channelFanBurstToken : 0))
+        .accessibilityLabel(title)
+        .accessibilityIdentifier("douyin.channelFan.\(index)")
     }
 
     private func item(_ title: String, symbol: String, selected: Bool, badge: Int = 0, index: Int = 0,
@@ -769,7 +1055,7 @@ struct DYClassicBottomBar<More: View>: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 7)
             .background {
-                if selected { Capsule().fill(ink.opacity(0.14)).padding(.horizontal, 2) }
+                if selected { Capsule().fill(DDPalette.glassSelected).padding(.horizontal, 2) }
             }
             .contentShape(.rect)
         }
@@ -842,7 +1128,7 @@ struct DYNativeVideoActions: View {
         Button(action: { if actions?.boost?.blocksTap != true { onToggleClean() } }) {
             Image(systemName: isClean ? "eye" : "eye.slash")
                 .font(.title3)
-                .foregroundStyle(DDPalette.onMedia)
+                .foregroundStyle(DDPalette.textPrimary)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -854,7 +1140,7 @@ struct DYNativeVideoActions: View {
     private func backButton(_ onBack: @escaping () -> Void) -> some View {
         Button("返回", systemImage: "chevron.backward", action: { if actions?.boost?.blocksTap != true { onBack() } })
             .labelStyle(.iconOnly)
-            .foregroundStyle(DDPalette.onMedia)
+            .foregroundStyle(DDPalette.textPrimary)
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
             .accessibilityIdentifier(backIdentifier)
@@ -872,7 +1158,7 @@ struct DYNativeVideoActions: View {
             if verticalEdge == nil, let onBack {
                 standaloneControls(onBack)
                     .buttonStyle(.plain)
-                    .background { Capsule().fill(Color.black.opacity(0.45)); Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.5) } // 实色底：玻璃下滑每帧重采样视频拖帧率
+                    .ddSystemGlassStatic(in: .capsule) // 清透白玻璃静态版：同扇形外圈配方，零采样不拖帧
                     .padding(.leading, 8)
                     .padding(.top, 8)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -913,7 +1199,7 @@ struct DYNativeVideoActions: View {
                         actions.share
                     }
                     .padding(.vertical, 5)
-                    .background { Capsule().fill(Color.black.opacity(0.45)); Capsule().strokeBorder(Color.white.opacity(0.16), lineWidth: 0.5) } // 实色底：玻璃下滑每帧重采样视频拖帧率
+                    .ddSystemGlassStatic(in: .capsule) // 清透白玻璃静态版：同扇形外圈配方，零采样不拖帧
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("douyin.video.actions")
                     .padding(.bottom, standaloneBottomClearance)
@@ -1049,7 +1335,7 @@ struct DYClassicBottomBarHost<More: View>: View {
     var onDiscover: () -> Void = {}
     var showsSearch = true
     var onSearch: () -> Void = {}
-    var onSearchLongPress: () -> Void = {}
+    var onChannelFanSelect: (Int) -> Void = { _ in }
     var onSettings: () -> Void = {}
     let onImmersive: () -> Void
     @ViewBuilder let more: () -> More
@@ -1061,7 +1347,7 @@ struct DYClassicBottomBarHost<More: View>: View {
                     DYBottomEdgeRevealArea(shown: DYBottomBarReveal.shared.shown)
                 }
                 DYClassicBottomBar(tab: tab, channel: channel, unread: unread, immersive: immersive, onSelect: onSelect,
-                                   onDiscover: onDiscover, showsSearch: showsSearch, onSearch: onSearch, onSearchLongPress: onSearchLongPress, onSettings: onSettings,
+                                   onDiscover: onDiscover, showsSearch: showsSearch, onSearch: onSearch, onChannelFanSelect: onChannelFanSelect, onSettings: onSettings,
                                    onImmersive: onImmersive, more: more)
                     .padding(.leading, g.safeAreaInsets.leading)
                     .frame(width: g.size.width + g.safeAreaInsets.leading + g.safeAreaInsets.trailing)

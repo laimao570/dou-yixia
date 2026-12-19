@@ -1401,9 +1401,9 @@ struct DYGrid: View {
                 if a.id == focusID {
                     Text("刚刚看过")
                         .font(.caption2.weight(.bold))
-                        .foregroundStyle(DDPalette.onMedia)
+                        .foregroundStyle(DDPalette.textPrimary)
                         .padding(.horizontal, 6).padding(.vertical, 3)
-                        .background(Color.black.opacity(0.6), in: .rect(cornerRadius: 4))
+                        .ddSystemGlassStatic(in: .capsule)
                         .padding(5)
                         .accessibilityIdentifier("douyin.grid.recent")
                 }
@@ -1417,20 +1417,24 @@ struct DYGrid: View {
             .overlay(alignment: .bottomLeading) {
                 VStack(alignment: .leading, spacing: 2) {
                     // 标题区预留两行等高：短标题/无标题的格子底部信息也对齐
-                    Text(a.desc.isEmpty ? " " : a.desc).font(.caption2).lineLimit(2, reservesSpace: true)
+                    Text(a.desc.isEmpty ? " " : a.desc).font(.caption2).multilineTextAlignment(.leading).lineLimit(2, reservesSpace: true).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .topLeading)
                     // 第十八轮追加：作品格原播放量位置改官方收藏量/转发量
                     // （statistics.collect_count/share_count），拿不到隐藏不显示 0
                     if showsCollectShare {
                         if a.stats.collect > 0 || a.stats.share > 0 {
+                            // 一行排布，收藏/转发数字不截断不遮挡（窄格等比缩小）
                             HStack(spacing: 8) {
                                 if a.stats.collect > 0 {
                                     Label(DYFormat.count(a.stats.collect), systemImage: "star.fill")
+                                        .lineLimit(1).fixedSize()
                                 }
                                 if a.stats.share > 0 {
                                     Label(DYFormat.count(a.stats.share), systemImage: "arrowshape.turn.up.right.fill")
+                                        .lineLimit(1).fixedSize()
                                 }
                             }
                             .font(.caption2.weight(.semibold))
+                            .lineLimit(1).minimumScaleFactor(0.7)
                             .accessibilityLabel("收藏量 \(a.stats.collect)，转发量 \(a.stats.share)")
                             .accessibilityIdentifier("douyin.grid.collectShareCount")
                         }
@@ -1613,9 +1617,9 @@ struct DYListPlayer: View {
                 Color.ddBackground.ignoresSafeArea()
                 pager(insets)
                 if let t = toast {
-                    Text(t).font(.footnote.weight(.medium)).foregroundStyle(DDPalette.onMedia)
+                    Text(t).font(.footnote.weight(.medium)).foregroundStyle(DDPalette.textPrimary)
                         .padding(.horizontal, 14).padding(.vertical, 8)
-                        .background(Capsule().fill(.black.opacity(0.62)))
+                        .ddSystemGlassStatic(in: .capsule)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .allowsHitTesting(false)
                 }
@@ -2259,7 +2263,7 @@ struct DYSearchScreen: View {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").foregroundStyle(DDPalette.textPrimary.opacity(0.6))
                         .fixedSize().accessibilityHidden(true)
-                    TextField("", text: $state.keyword, prompt: Text(state.hint ?? "搜索视频").foregroundStyle(DDPalette.textPrimary.opacity(0.45)))
+                    TextField("", text: $state.keyword, prompt: Text(state.hint ?? "搜索视频").foregroundStyle(DDPalette.textSecondary))
                         .foregroundStyle(DDPalette.textPrimary)
                         .focused($focused)
                         .submitLabel(.search)
@@ -2275,7 +2279,8 @@ struct DYSearchScreen: View {
                     }
                 }
                 .padding(.horizontal, 12).frame(height: 38)
-                .background(Capsule().fill(Color.primary.opacity(0.12)))
+                .background(Capsule().fill(DDPalette.glassBacking))
+                .overlay(Capsule().stroke(DDPalette.glassStroke, lineWidth: 0.8))
                 Button("搜索") { submit() }.foregroundStyle(DDPalette.textPrimary).font(.subheadline.weight(.semibold))
                     .accessibilityIdentifier("douyin.search.submit")
                     .fixedSize(horizontal: true, vertical: false)
@@ -2584,7 +2589,8 @@ struct FlowTags: View {
                 Button { onTap(t) } label: {
                     Text(t).font(.subheadline).foregroundStyle(DDPalette.textPrimary)
                         .padding(.horizontal, 12).padding(.vertical, 6)
-                        .background(Capsule().fill(Color.primary.opacity(0.12)))
+                        .background(Capsule().fill(DDPalette.glassBacking))
+                .overlay(Capsule().stroke(DDPalette.glassStroke, lineWidth: 0.8))
                 }
                 .buttonStyle(.plain)
             }
@@ -2781,13 +2787,17 @@ struct DYMineScreen: View {
             }
             header.padding(.horizontal, 16).padding(.bottom, 12)
             if user != nil {
+                // 第二十二轮追加（洋洋）：发布作品改外圈同款清透玻璃，不再粉底；
+                // 静态同配方零采样，图标文字走 textPrimary 高对比看得清
                 Button { showUpload = true } label: {
                     Label("发布作品", systemImage: "plus.circle.fill")
                         .font(.subheadline.weight(.semibold))
-                        .frame(maxWidth: .infinity)
+                        .foregroundStyle(DDPalette.textPrimary)
+                        .frame(maxWidth: .infinity, minHeight: 48)
+                        .ddSystemGlassStatic(in: .capsule)
+                        .contentShape(Capsule())
                 }
-                .buttonStyle(.bordered)
-                .tint(.pink)
+                .buttonStyle(.plain)
                 .padding(.horizontal, 16).padding(.bottom, 10)
                 .accessibilityIdentifier("douyin.mine.upload")
             }
@@ -3091,7 +3101,7 @@ struct DYMineScreen: View {
             }
         }
         .font(.subheadline.weight(.semibold))
-        .buttonStyle(.bordered)
+        .ddGlassButton()
         .disabled(ids.isEmpty || batchBusy)
         .overlay { if batchBusy { ProgressView() } }
         .frame(maxWidth: .infinity)
@@ -3186,7 +3196,7 @@ struct DYMineScreen: View {
         } else if let e = userErr {
             VStack(spacing: 10) {
                 Text(e.contains("未登录") ? "还没登录抖音" : e).foregroundStyle(DDPalette.textPrimary.opacity(0.8)).font(.subheadline)
-                Button("去登录") { showLogin = true }.buttonStyle(.borderedProminent).tint(.pink)
+                Button("去登录") { showLogin = true }.ddGlassButton().tint(.pink)
                     .accessibilityIdentifier("douyin.mine.login")
             }
             .frame(maxWidth: .infinity).padding(.vertical, 12)
@@ -3276,11 +3286,13 @@ struct DYUserHeader: View {
                         Button(action: onAccounts) {
                             HStack(spacing: 8) {
                                 Text(user.name).font(.title3.weight(.bold)).foregroundStyle(DDPalette.textPrimary)
+                                // 换账号箭头同外圈清透玻璃圆钮，箭头高对比
                                 Image(systemName: "arrowtriangle.down.fill")
-                                    .font(.system(size: 8, weight: .bold))
-                                    .foregroundStyle(DDPalette.textPrimary.opacity(0.7))
-                                    .frame(width: 20, height: 20)
-                                    .background(Color.primary.opacity(0.1), in: Circle())
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(DDPalette.textPrimary)
+                                    .frame(width: 26, height: 26)
+                                    .ddSystemGlassStatic(in: .circle)
+                                    .contentShape(Circle())
                             }
                             .contentShape(Rectangle())
                         }
@@ -3562,8 +3574,9 @@ struct DYAuthorScreen: View {
                 Label("发布作品", systemImage: "plus.circle.fill")
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(DDPalette.textPrimary)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(Color.pink.opacity(0.22), in: .rect(cornerRadius: 14))
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .ddSystemGlassStatic(in: .capsule)
+                    .contentShape(Capsule())
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("douyin.author.publish")
@@ -3938,8 +3951,8 @@ struct DYFollowFeed: View {
                                     currentID.wrappedValue = DYFollowFeedSelection.restored(preserved: nil, ids: m.items.map(\.id))
                                 }
                             }
-                                .buttonStyle(.borderedProminent)
-                            Button("登录") { onLogin() }.buttonStyle(.bordered)
+                                .ddGlassButton()
+                            Button("登录") { onLogin() }.ddGlassButton()
                         }
                     } else if m.loading || m.hasMore {
                         ProgressView().tint(DDPalette.textPrimary)
