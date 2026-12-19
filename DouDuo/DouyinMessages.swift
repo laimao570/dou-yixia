@@ -4864,7 +4864,7 @@ struct DYForwardScreen: View {
                         GeometryReader { p in Color.clear.preference(key: DYForwardBubbleHeightKey.self, value: p.size.height) }
                     }
                     .ddLiquidGlass(in: DYSpeechBubble(radius: 26, tail: tail, tailBottom: tailBottom),
-                                   interactive: false, tint: Color.black.opacity(0.6))
+                                   interactive: false)
                     // 弹出：从分享键那里过冲回弹；收回：快速缩回分享键
                     .scaleEffect((bubbleShown ? 1 : 0.1) * k, anchor: UnitPoint(x: 1, y: h > 0 ? min(1, max(0, 1 - tailBottom / h)) : 1))
                     .opacity(bubbleShown ? 1 : 0)

@@ -22,5 +22,6 @@ ck("静态入口不再零采样", "sampling: false" not in theme and "零采样"
 ck("扇形收起停采样", "sampling: expanded" in theme)
 ck("播放钮同口径", "ddSystemGlassStatic(in: .circle)" in (root/"DouDuo/ShortVideoPlayer.swift").read_text())
 ck("底部胶囊同入口", "ddLiquidGlassCapsule()" in (root/"DouDuo/DYNavigationDock.swift").read_text())
-print(f"\n{15-len(fails)}/15 passed" if not fails else f"\nFAILED {fails}")
+ck("无旧tint参数调用", not re.search(r"ddLiquidGlass\([^)]*tint:", allswift, re.S))
+print(f"\n{16-len(fails)}/16 passed" if not fails else f"\nFAILED {fails}")
 sys.exit(1 if fails else 0)
