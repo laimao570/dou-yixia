@@ -278,11 +278,15 @@ extension View {
             .environment(\.dyOnSystemGlass, true)
             .foregroundStyle(DDPalette.textPrimary)
             .background {
-                shape.fill(DDPalette.glassBacking)
-                if let tintOverlay { shape.fill(tintOverlay.opacity(0.22)) }
-                shape.stroke(LinearGradient(colors: [DDPalette.glassHighlight, DDPalette.glassStroke],
-                                            startPoint: .top, endPoint: .bottom),
-                             lineWidth: DDCapsule.strokeWidth)
+                ZStack {
+                    shape.fill(DDPalette.glassBacking)
+                    if let tintOverlay {
+                        shape.fill(tintOverlay.opacity(0.22))
+                    }
+                    shape.stroke(LinearGradient(colors: [DDPalette.glassHighlight, DDPalette.glassStroke],
+                                                startPoint: .top, endPoint: .bottom),
+                                 lineWidth: DDCapsule.strokeWidth)
+                }
             }
             .shadow(color: .black.opacity(0.10), radius: 12, y: 4)
     }
