@@ -11,17 +11,17 @@
       "name": "dou一下",
       "bundleIdentifier": "com.douyixia.app",
       "type": "1",
-      "version": "1.2.8",
+      "version": "1.2.9",
       "versionDate": "2026-12-19T00:00:00+00:00",
-      "versionDescription": "dou一下 1.2.8\n修复：滑动卡顿优化，所有界面材质布局下更跟手；混合和透明材质文字看不清，已加深底衬和描边；视频悬浮菜单点按、滑动卡顿已优化。\n优化：玻璃真采样收紧，只剩底部胶囊逐帧采样，其余静态底衬；删除冗余无用代码约一千行。\n新增：视频悬浮菜单半包围，长按展开拖到点赞/评论/收藏/转发松手打开，中间作者头像点按进主页；画面样式小画面居中/全屏大画面可选，进度条紧贴画幅下端。\n未签名 IPA，需要自行签名安装。非抖音官方，仅供个人学习交流。",
+      "versionDescription": "dou一下 1.2.9\n修复：横滑快进/快退恢复原版，整屏横滑、中间预览卡片显示时间与秒数，频道改点顶部标签切换；三布局卡片错位、标题重叠、封面大面积空白已修复，标题点哪个滚哪个、作者名不滚。\n优化：删掉发现页，底栏只剩首页/消息/我的；去掉首页右下搜索胶囊。\n新增：视频进度改到右下悬浮菜单外圈彩虹进度环，删掉底部进度条；Netflix 大海报下改为全部/推荐/朋友/直播四页签，统一缩略图网格；消息页按参考样式重排，右下菜单与视频统一，搜索为内圈，外圈系统/粉丝/互动/陌生人；聊天界面改微信式效果：绿/白气泡、背景图、按住说话转文字、表情与加号面板、玻璃底栏。\n未签名 IPA，需要自行签名安装。非抖音官方，仅供个人学习交流。",
       "subtitle": "多种方式刷抖音 · Netflix / Bilibili / YouTube 三布局",
       "localizedDescription": "dou一下：多种方式刷抖音。Netflix、Bilibili、YouTube 三种首页布局，液态玻璃界面，真实官方数据。安装包为未签名 IPA，需要用自己的证书签名后安装。非抖音官方，仅供个人学习交流。",
       "lock": "0",
-      "downloadURL": "https://github.com/laimao570/dou-yixia/releases/download/v1.2.8/dou-yixia-1.2.8-unsigned.ipa",
+      "downloadURL": "https://github.com/laimao570/dou-yixia/releases/download/v1.2.9/dou-yixia-1.2.9-unsigned.ipa",
       "isLanZouCloud": "0",
       "iconURL": "https://raw.githubusercontent.com/laimao570/dou-yixia/main/dou-yixia/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "tintColor": "1677FF",
-      "size": "21506844"
+      "size": "21507781"
     }
   ]
 }
