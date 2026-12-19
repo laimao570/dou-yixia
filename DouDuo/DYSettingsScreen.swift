@@ -437,7 +437,7 @@ struct DDSettingRow<Trailing: View>: View {
             Image(systemName: icon)
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(DDPalette.onMedia)
-                .frame(width: 34, height: 22)
+                .frame(width: 29, height: 29)
                 .background(tint.gradient, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.body).foregroundStyle(DDPalette.textPrimary).layoutPriority(1)
@@ -518,7 +518,7 @@ private struct DYTwoFingerSettingRow: View {
 }
 
 
-/// 核心亮点横滑卡：图标压扁成宽胶囊，内容精简，一行左右滑。
+/// 核心亮点横滑卡：图标正常比例，内容精简，一行左右滑。
 private struct DDHighlightCard: View {
     let icon: String
     let title: String
@@ -528,7 +528,7 @@ private struct DDHighlightCard: View {
             Image(systemName: icon)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(DDPalette.onMedia)
-                .frame(width: 36, height: 22)
+                .frame(width: 29, height: 29)
                 .background(DDSettingTint.blue.gradient, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             Text(title).font(.footnote.weight(.semibold)).foregroundStyle(DDPalette.textPrimary).lineLimit(1)
             Text(subtitle).font(.caption2).foregroundStyle(DDPalette.textSecondary).lineLimit(1)
@@ -551,7 +551,7 @@ struct DDAboutScreen: View {
                 VStack(spacing: 6) {
                     Image(systemName: "music.note")
                         .font(.system(size: 30, weight: .bold)).foregroundStyle(DDPalette.onMedia)
-                        .frame(width: 96, height: 52)
+                        .frame(width: 72, height: 72)
                         .background(Color(red: 0.10, green: 0.43, blue: 0.88),
                                     in: .rect(cornerRadius: 16, style: .continuous))
                     Text("dou一下").font(.title2.weight(.bold))

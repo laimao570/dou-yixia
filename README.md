@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="DouDuo/Assets.xcassets/AppIcon.appiconset/icon-1024.png" width="176" height="76" alt="dou一下图标">
+  <img src="DouDuo/Assets.xcassets/AppIcon.appiconset/icon-1024.png" width="120" height="120" alt="dou一下图标">
 </p>
 
 <h1 align="center">dou一下</h1>
