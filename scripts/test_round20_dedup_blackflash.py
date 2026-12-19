@@ -2,13 +2,13 @@
 """第二十轮：主页全局去重 + 退出重进黑闪 + 通知页只留 dou一下 更新。"""
 import pathlib
 root = pathlib.Path(__file__).resolve().parent.parent
-home = (root / "DouDuo/DDHomeLayouts.swift").read_text()
-app = (root / "DouDuo/DouDuoApp.swift").read_text()
-appearance = (root / "DouDuo/DDAppearance.swift").read_text()
-notices = (root / "DouDuo/ODNotices.swift").read_text()
-settings = (root / "DouDuo/DYSettingsScreen.swift").read_text()
+home = (root / "dou-yixia/DDHomeLayouts.swift").read_text()
+app = (root / "dou-yixia/DouYixiaApp.swift").read_text()
+appearance = (root / "dou-yixia/DDAppearance.swift").read_text()
+notices = (root / "dou-yixia/ODNotices.swift").read_text()
+settings = (root / "dou-yixia/DYSettingsScreen.swift").read_text()
 project = (root / "project.yml").read_text()
-plist = (root / "DouDuo/Info.plist").read_text()
+plist = (root / "dou-yixia/Info.plist").read_text()
 
 # --- 去重逻辑模拟（与 Swift claim/claimCategories 同口径） ---
 def simulate(feed, daily_candidates, candidates):

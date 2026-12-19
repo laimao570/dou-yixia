@@ -2,9 +2,9 @@
 """第十四轮追加：底栏 首页/消息/发现/我的 + 顶栏只留模式按钮 + 朋友/直播并入发现。"""
 import pathlib
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-dock = (ROOT / 'DouDuo/DYNavigationDock.swift').read_text()
-home = (ROOT / 'DouDuo/DDHomeLayouts.swift').read_text()
-feed = (ROOT / 'DouDuo/DouyinFeedView.swift').read_text()
+dock = (ROOT / 'dou-yixia/DYNavigationDock.swift').read_text()
+home = (ROOT / 'dou-yixia/DDHomeLayouts.swift').read_text()
+feed = (ROOT / 'dou-yixia/DouyinFeedView.swift').read_text()
 
 # 主 tab 新增发现，顺序 首页/消息/发现/我的
 assert 'case home = "首页", messages = "消息", discover = "发现", mine = "我的"' in dock

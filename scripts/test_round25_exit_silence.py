@@ -2,9 +2,9 @@
 """第二十五轮追加：退出视频声音仍在——除视频页外无声音。"""
 import pathlib, sys
 root = pathlib.Path(__file__).resolve().parent.parent
-sp = (root/"DouDuo/ShortVideoPlayer.swift").read_text()
-feed = (root/"DouDuo/DouyinFeedView.swift").read_text()
-home = (root/"DouDuo/DDHomeLayouts.swift").read_text()
+sp = (root/"dou-yixia/ShortVideoPlayer.swift").read_text()
+feed = (root/"dou-yixia/DouyinFeedView.swift").read_text()
+home = (root/"dou-yixia/DDHomeLayouts.swift").read_text()
 fails=[]
 def chk(name, cond):
     print(("PASS " if cond else "FAIL ")+name)
@@ -23,7 +23,7 @@ chk("preview stops on cover", "previewPlayer.stop()   // Netflix 预览一并停
 chk("preview muted+volume0", "player.isMuted = true" in home and "player.volume = 0" in home)
 chk("preview active requires home+active scene", "mainTab == .home" in home and "scenePhase == .active" in home)
 chk("onDisappear teardown", "DDPlayback.shared.unregister(playbackID)" in sp and "teardown()" in sp)
-chk("background pauseAll", "case .pause: DDPlayback.shared.pauseAll()" in (root/"DouDuo/DouDuoApp.swift").read_text())
+chk("background pauseAll", "case .pause: DDPlayback.shared.pauseAll()" in (root/"dou-yixia/DouYixiaApp.swift").read_text())
 
 # 模拟：旧逻辑消息->我的->发现->首页 计数泄漏；新逻辑恒成对
 def simulate(seq, new):

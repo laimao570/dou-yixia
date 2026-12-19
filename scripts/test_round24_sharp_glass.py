@@ -1,7 +1,7 @@
 import pathlib,sys
-theme=pathlib.Path('DouDuo/Theme.swift').read_text()
-layout=pathlib.Path('DouDuo/DouyinDuoLayout.swift').read_text()
-rel=pathlib.Path('DouDuo/DouyinRelations.swift').read_text()
+theme=pathlib.Path('dou-yixia/Theme.swift').read_text()
+layout=pathlib.Path('dou-yixia/DouyinDuoLayout.swift').read_text()
+rel=pathlib.Path('dou-yixia/DouyinRelations.swift').read_text()
 def lum(c):
     f=lambda x: x/12.92 if x<=0.03928 else ((x+0.055)/1.055)**2.4
     return .2126*f(c[0])+.7152*f(c[1])+.0722*f(c[2])

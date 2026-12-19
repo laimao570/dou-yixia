@@ -2,7 +2,7 @@
   "name": "dou一下软件源",
   "identifier": "me.rrmm.douduo.source",
   "sourceURL": "https://raw.githubusercontent.com/laimao570/dou-yixia/main/docs/source/douduo.json",
-  "sourceicon": "https://raw.githubusercontent.com/laimao570/dou-yixia/main/DouDuo/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
+  "sourceicon": "https://raw.githubusercontent.com/laimao570/dou-yixia/main/dou-yixia/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
   "message": "欢迎使用 dou一下软件源。安装包来自本仓库 Releases，为未签名 IPA，需要自备证书签名后安装。非抖音官方，仅供个人学习交流。",
   "payURL": "",
   "unlockURL": "",
@@ -19,7 +19,7 @@
       "lock": "0",
       "downloadURL": "https://github.com/laimao570/dou-yixia/releases/download/v1.2.4/dou-yixia-1.2.4-unsigned.ipa",
       "isLanZouCloud": "0",
-      "iconURL": "https://raw.githubusercontent.com/laimao570/dou-yixia/main/DouDuo/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
+      "iconURL": "https://raw.githubusercontent.com/laimao570/dou-yixia/main/dou-yixia/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "tintColor": "1677FF",
       "size": "0"
     }

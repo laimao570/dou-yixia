@@ -2,10 +2,10 @@
 """第二十五轮追加：扇形往回收一点（展开半径缩小，四处一致，命中同步）。"""
 import math, pathlib, sys
 root=pathlib.Path(__file__).resolve().parent.parent
-dock=(root/"DouDuo/DYNavigationDock.swift").read_text()
-home=(root/"DouDuo/DDHomeLayouts.swift").read_text()
-feed=(root/"DouDuo/DouyinFeedView.swift").read_text()
-msgs=(root/"DouDuo/DouyinMessages.swift").read_text()
+dock=(root/"dou-yixia/DYNavigationDock.swift").read_text()
+home=(root/"dou-yixia/DDHomeLayouts.swift").read_text()
+feed=(root/"dou-yixia/DouyinFeedView.swift").read_text()
+msgs=(root/"dou-yixia/DouyinMessages.swift").read_text()
 fails=[]
 def ck(n,c):
  print(("PASS " if c else "FAIL ")+n)

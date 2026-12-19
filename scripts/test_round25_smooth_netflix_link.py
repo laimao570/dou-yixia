@@ -2,8 +2,8 @@
 """第二十五轮追加：扇形丝滑优化 + Netflix 联动。"""
 import pathlib,sys
 root=pathlib.Path(__file__).resolve().parent.parent
-theme=(root/"DouDuo/Theme.swift").read_text(); dock=(root/"DouDuo/DYNavigationDock.swift").read_text()
-home=(root/"DouDuo/DDHomeLayouts.swift").read_text(); feed=(root/"DouDuo/DouyinFeedView.swift").read_text(); msgs=(root/"DouDuo/DouyinMessages.swift").read_text()
+theme=(root/"dou-yixia/Theme.swift").read_text(); dock=(root/"dou-yixia/DYNavigationDock.swift").read_text()
+home=(root/"dou-yixia/DDHomeLayouts.swift").read_text(); feed=(root/"dou-yixia/DouyinFeedView.swift").read_text(); msgs=(root/"dou-yixia/DouyinMessages.swift").read_text()
 edge=theme.split("struct DDGlassRefractionEdge")[1].split("struct DDLiquidGlassModifier")[0]
 fails=[]
 def ck(n,c):

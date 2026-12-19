@@ -6,10 +6,10 @@ import subprocess
 import tempfile
 
 root = pathlib.Path(__file__).resolve().parents[1]
-gallery = (root / "DouDuo/DYGalleryMusic.swift").read_text()
-player = (root / "DouDuo/ShortVideoPlayer.swift").read_text()
-extras = (root / "DouDuo/DouyinExtras.swift").read_text()
-messages = (root / "DouDuo/DouyinMessages.swift").read_text()
+gallery = (root / "dou-yixia/DYGalleryMusic.swift").read_text()
+player = (root / "dou-yixia/ShortVideoPlayer.swift").read_text()
+extras = (root / "dou-yixia/DouyinExtras.swift").read_text()
+messages = (root / "dou-yixia/DouyinMessages.swift").read_text()
 
 start = gallery.index("// BEGIN DYGalleryAudioGate")
 end = gallery.index("// END DYGalleryAudioGate")

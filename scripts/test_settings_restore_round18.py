@@ -2,11 +2,11 @@
 """第十八轮设置恢复 + 第二十一轮追加：胶囊去设置四项居中，右上齿轮进设置。"""
 import pathlib, sys
 root = pathlib.Path(__file__).resolve().parent.parent
-settings = (root/"DouDuo/DYSettingsScreen.swift").read_text()
-extras = (root/"DouDuo/DouyinExtras.swift").read_text()
-home = (root/"DouDuo/DDHomeLayouts.swift").read_text()
-dock = (root/"DouDuo/DYNavigationDock.swift").read_text()
-feed = (root/"DouDuo/DouyinFeedView.swift").read_text()
+settings = (root/"dou-yixia/DYSettingsScreen.swift").read_text()
+extras = (root/"dou-yixia/DouyinExtras.swift").read_text()
+home = (root/"dou-yixia/DDHomeLayouts.swift").read_text()
+dock = (root/"dou-yixia/DYNavigationDock.swift").read_text()
+feed = (root/"dou-yixia/DouyinFeedView.swift").read_text()
 checks = []
 def chk(name, cond): checks.append((name, bool(cond)))
 for item in ["外观","界面模式","Wi-Fi 清晰度","蜂窝数据清晰度","黑边填充","省电帧率",
@@ -24,7 +24,7 @@ for name, src, fn in [("卡片主页", home, "bottomTab"), ("经典底栏", dock
     chk(f"{name}胶囊四项居中 maxWidth288", "frame(maxWidth: 288)" in src and "ZStack(alignment: .bottom)" in src)
     chk(f"{name}胶囊无设置项", "douyin.bottomBar.settings" not in src)
 chk("右上角齿轮保留", "douyin.mine.settings\"" in extras)
-for f in ["DouDuo/DYSettingsScreen.swift","DouDuo/DouDuoApp.swift","DouDuo/DDAppearanceProbe.swift"]:
+for f in ["dou-yixia/DYSettingsScreen.swift","dou-yixia/DouYixiaApp.swift","dou-yixia/DDAppearanceProbe.swift"]:
     chk(f"{f} 外观默认跟随系统", "DDAppearance.system.rawValue" in (root/f).read_text())
 failed=[n for n,ok in checks if not ok]
 print(f"{len(checks)-len(failed)}/{len(checks)} 通过")

@@ -2,9 +2,9 @@
 """第十七轮：主页/沉浸卡顿优化静态断言。"""
 import pathlib
 root = pathlib.Path(__file__).resolve().parent.parent
-home = (root / "DouDuo/DDHomeLayouts.swift").read_text()
-feed = (root / "DouDuo/DouyinFeedView.swift").read_text()
-cache = (root / "DouDuo/CachedAsyncImage.swift").read_text()
+home = (root / "dou-yixia/DDHomeLayouts.swift").read_text()
+feed = (root / "dou-yixia/DouyinFeedView.swift").read_text()
+cache = (root / "dou-yixia/CachedAsyncImage.swift").read_text()
 checks = [
     ("分区懒加载", "LazyVStack(alignment: .leading, spacing: 16)" in home),  # 第二十一轮缩略图重排
     ("分类结果缓存", "DDHomeRowCache" in home and "rowSignature" in home),

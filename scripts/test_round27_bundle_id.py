@@ -3,12 +3,12 @@
 import json, pathlib, sys
 root = pathlib.Path(__file__).resolve().parent.parent
 yml = (root / "project.yml").read_text()
-pbx = (root / "DouDuo.xcodeproj/project.pbxproj").read_text()
-info = (root / "DouDuo/Info.plist").read_text()
+pbx = (root / "dou-yixia.xcodeproj/project.pbxproj").read_text()
+info = (root / "dou-yixia/Info.plist").read_text()
 pkg = (root / "scripts/package_unsigned.py").read_text()
 src1 = json.loads((root / "docs/source/douduo.json").read_text())
 src2 = json.loads((root / "docs/source/douduo-github.json").read_text())
-accounts = (root / "DouDuo/DYAccounts.swift").read_text()
+accounts = (root / "dou-yixia/DYAccounts.swift").read_text()
 fails = []
 def ck(n, c):
     print(("PASS " if c else "FAIL ") + n)

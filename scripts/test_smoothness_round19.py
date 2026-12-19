@@ -2,12 +2,12 @@
 """第十九轮追加：上滑切视频/退出应用流畅度静态断言。"""
 import pathlib
 root = pathlib.Path(__file__).resolve().parent.parent
-ranker = (root / "DouDuo/DDRecommendRanker.swift").read_text()
-host = (root / "DouDuo/DYRecommendFeedHost.swift").read_text()
-feed = (root / "DouDuo/DouyinFeedView.swift").read_text()
-pre = (root / "DouDuo/DYPreloader.swift").read_text()
-player = (root / "DouDuo/ShortVideoPlayer.swift").read_text()
-cache = (root / "DouDuo/DYCacheLimit.swift").read_text()
+ranker = (root / "dou-yixia/DDRecommendRanker.swift").read_text()
+host = (root / "dou-yixia/DYRecommendFeedHost.swift").read_text()
+feed = (root / "dou-yixia/DouyinFeedView.swift").read_text()
+pre = (root / "dou-yixia/DYPreloader.swift").read_text()
+player = (root / "dou-yixia/ShortVideoPlayer.swift").read_text()
+cache = (root / "dou-yixia/DYCacheLimit.swift").read_text()
 checks = [
     ("画像衰减限频1小时", "now - updatedAt > 3600" in ranker),
     ("画像剪枝只超上限", "authorWeights.count > 360" in ranker and "topicWeights.count > 360" in ranker),

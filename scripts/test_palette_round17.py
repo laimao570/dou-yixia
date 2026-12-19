@@ -7,16 +7,16 @@ def check(name, cond):
     print(('PASS' if cond else 'FAIL'), name)
     if not cond: fails.append(name)
 
-theme = (ROOT/'DouDuo/Theme.swift').read_text()
+theme = (ROOT/'dou-yixia/Theme.swift').read_text()
 for token in ['enum DDPalette','static let background','static let card','static let elevated',
               'static let textPrimary','static let textSecondary','static let separator',
               'static let accent','static let glassTint','static let onMedia','static let mediaScrim']:
     check(f'色板含 {token}', token in theme)
 
-appear = (ROOT/'DouDuo/DDAppearance.swift').read_text()
+appear = (ROOT/'dou-yixia/DDAppearance.swift').read_text()
 check('旧别名全部指向色板', appear.count('DDPalette.') >= 7 and 'Color("AppBackground")' not in appear)
 
-allswift = {p.name: p.read_text() for p in (ROOT/'DouDuo').glob('*.swift')}
+allswift = {p.name: p.read_text() for p in (ROOT/'dou-yixia').glob('*.swift')}
 joined = '\n'.join(allswift.values())
 check('无强制深色 environment', 'environment(\\.colorScheme, .dark)' not in joined)
 check('无强制深色 preferred', 'preferredColorScheme(.dark)' not in joined)

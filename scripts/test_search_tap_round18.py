@@ -2,10 +2,10 @@
 """第十八轮追加：搜索圆钮点按修复静态回归（第十九轮手势统一后断言同步）。"""
 import pathlib
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-dock = (ROOT / 'DouDuo/DYNavigationDock.swift').read_text()
-home = (ROOT / 'DouDuo/DDHomeLayouts.swift').read_text()
-msgs = (ROOT / 'DouDuo/DouyinMessages.swift').read_text()
-feed = (ROOT / 'DouDuo/DouyinFeedView.swift').read_text()
+dock = (ROOT / 'dou-yixia/DYNavigationDock.swift').read_text()
+home = (ROOT / 'dou-yixia/DDHomeLayouts.swift').read_text()
+msgs = (ROOT / 'dou-yixia/DouyinMessages.swift').read_text()
+feed = (ROOT / 'dou-yixia/DouyinFeedView.swift').read_text()
 
 # 第十九轮根因修复：UIKit 三识别器（tap/pan/longPress）盖圆钮，SwiftUI 手势不再抢占
 assert 'UITapGestureRecognizer' in dock and 'UIPanGestureRecognizer' in dock
@@ -36,7 +36,7 @@ assert 'onTap: fanMainTap' in msgs and 'onLongPress: fanMainLongPress' in msgs
 for title in ['"互动"', '"粉丝"', '"系统"', '"陌生人"', '"搜索"']:
     assert title in msgs, title
 # 收藏量/转发量：官方 statistics.collect_count/share_count，拿不到隐藏不造假
-extras = (ROOT / 'DouDuo/DouyinExtras.swift').read_text()
+extras = (ROOT / 'dou-yixia/DouyinExtras.swift').read_text()
 assert 'collect: st.collect_count || 0, share: st.share_count || 0' in feed
 assert 'metaLine' in home and 'stats.collect > 0' in home and 'stats.share > 0' in home
 assert '收藏"' not in home and '转发"' not in home  # 卡片收藏/转发只用符号不用文字

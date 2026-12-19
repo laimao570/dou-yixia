@@ -4,8 +4,8 @@ from pathlib import Path
 import re
 
 root = Path(__file__).resolve().parents[1]
-player = (root / "DouDuo/ShortVideoPlayer.swift").read_text()
-mute = (root / "DouDuo/DYSeenHistory.swift").read_text()
+player = (root / "dou-yixia/ShortVideoPlayer.swift").read_text()
+mute = (root / "dou-yixia/DYSeenHistory.swift").read_text()
 
 assert "@State private var rateOverride: Double?" in player, "要有只管当前这条的倍速覆盖值"
 assert "if let rateOverride { return rateOverride }" in player, "实际倍速要优先读覆盖值"

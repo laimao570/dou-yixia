@@ -2,8 +2,8 @@
 """第二十二轮追加：视频内短按拖按钮不带动视频/不卡 + Netflix 上方封面不动。"""
 import pathlib
 root = pathlib.Path(__file__).resolve().parent.parent
-dock = (root / "DouDuo/DYNavigationDock.swift").read_text()
-home = (root / "DouDuo/DDHomeLayouts.swift").read_text()
+dock = (root / "dou-yixia/DYNavigationDock.swift").read_text()
+home = (root / "dou-yixia/DDHomeLayouts.swift").read_text()
 checks = [
     ("不同时识别", "shouldRecognizeSimultaneouslyWith" in dock
      and "shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }" not in dock),

@@ -3,10 +3,10 @@
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-HOST = (ROOT / "DouDuo/DYRecommendFeedHost.swift").read_text()
-FEED = (ROOT / "DouDuo/DouyinFeedView.swift").read_text()
-APP = (ROOT / "DouDuo/DouDuoApp.swift").read_text()
-OFF = (ROOT / "DouDuo/DYOfflineDownloads.swift").read_text()
+HOST = (ROOT / "dou-yixia/DYRecommendFeedHost.swift").read_text()
+FEED = (ROOT / "dou-yixia/DouyinFeedView.swift").read_text()
+APP = (ROOT / "dou-yixia/DouYixiaApp.swift").read_text()
+OFF = (ROOT / "dou-yixia/DYOfflineDownloads.swift").read_text()
 
 assert "func retryEmptyRecommendations(" in HOST
 assert "func recoverStuckEmptyFeed()" in HOST

@@ -10,8 +10,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "DouDuo/DYLiveIM.swift"
-CHAT = ROOT / "DouDuo/DouyinLiveChat.swift"
+SOURCE = ROOT / "dou-yixia/DYLiveIM.swift"
+CHAT = ROOT / "dou-yixia/DouyinLiveChat.swift"
 
 
 class LiveIMTests(unittest.TestCase):

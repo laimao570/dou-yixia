@@ -5,7 +5,7 @@ fails=[]
 def chk(name,cond):
     print(("PASS " if cond else "FAIL ")+name)
     if not cond: fails.append(name)
-lay=read('DouDuo/DDHomeLayouts.swift'); setg=read('DouDuo/DYSettingsScreen.swift'); readme=read('README.md')
+lay=read('dou-yixia/DDHomeLayouts.swift'); setg=read('dou-yixia/DYSettingsScreen.swift'); readme=read('README.md')
 chk("模式菜单标题 Netflix", 'case .douyin: "Netflix"' in lay)
 chk("存储键/case 不变", 'case douyin, bilibili, youtube' in lay and 'douduo_home_layout_v1' in lay)
 chk("设置副标题同步", '默认 Netflix' in setg and '固定 Netflix 模式' in setg)

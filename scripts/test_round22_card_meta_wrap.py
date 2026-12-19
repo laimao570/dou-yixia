@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
-home=(root/'DouDuo/DDHomeLayouts.swift').read_text()
-extras=(root/'DouDuo/DouyinExtras.swift').read_text()
+home=(root/'dou-yixia/DDHomeLayouts.swift').read_text()
+extras=(root/'dou-yixia/DouyinExtras.swift').read_text()
 checks=[]
 def ck(name,cond): checks.append((name,bool(cond)))
 yt=home[home.index('private struct DDYouTubeCard'):home.index('/// 哔哩哔哩')]

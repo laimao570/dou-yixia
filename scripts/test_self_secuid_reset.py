@@ -9,8 +9,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-FEED = ROOT / "DouDuo/DouyinFeedView.swift"
-EXTRAS = ROOT / "DouDuo/DouyinExtras.swift"
+FEED = ROOT / "dou-yixia/DouyinFeedView.swift"
+EXTRAS = ROOT / "dou-yixia/DouyinExtras.swift"
 
 
 def func_body(src: str, signature: str) -> str:

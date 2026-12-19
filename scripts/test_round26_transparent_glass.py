@@ -2,9 +2,9 @@
 """第二十六轮：透明玻璃去白色外罩 + 去掉设为特别关注菜单项。"""
 import pathlib,sys
 root=pathlib.Path(__file__).resolve().parent.parent
-theme=(root/"DouDuo/Theme.swift").read_text()
-allswift="\n".join(p.read_text(errors='ignore') for p in (root/"DouDuo").glob("*.swift"))
-extras=(root/"DouDuo/DouyinExtras.swift").read_text()
+theme=(root/"dou-yixia/Theme.swift").read_text()
+allswift="\n".join(p.read_text(errors='ignore') for p in (root/"dou-yixia").glob("*.swift"))
+extras=(root/"dou-yixia/DouyinExtras.swift").read_text()
 author=extras[extras.index('struct DYAuthorScreen'):]
 fails=[]
 def ck(n,c):

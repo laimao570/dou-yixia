@@ -2,11 +2,11 @@
 """第十九轮：更新内容进通知页 + 搜索圆钮三手势统一静态回归。"""
 import pathlib
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-dock = (ROOT / 'DouDuo/DYNavigationDock.swift').read_text()
-home = (ROOT / 'DouDuo/DDHomeLayouts.swift').read_text()
-msgs = (ROOT / 'DouDuo/DouyinMessages.swift').read_text()
-feed = (ROOT / 'DouDuo/DouyinFeedView.swift').read_text()
-notices = (ROOT / 'DouDuo/ODNotices.swift').read_text()
+dock = (ROOT / 'dou-yixia/DYNavigationDock.swift').read_text()
+home = (ROOT / 'dou-yixia/DDHomeLayouts.swift').read_text()
+msgs = (ROOT / 'dou-yixia/DouyinMessages.swift').read_text()
+feed = (ROOT / 'dou-yixia/DouyinFeedView.swift').read_text()
+notices = (ROOT / 'dou-yixia/ODNotices.swift').read_text()
 
 # 1) 通知页内置历次更新：1.0.0–1.1.5 共 16 条，卡片标题+日期+条目，popup=false 不弹窗
 assert 'enum DDUpdateNotices' in notices
@@ -22,7 +22,7 @@ assert 'Self.merged(remote: [])' in notices and 'notices.json' not in notices
 assert 'od_update_notices_seeded_v1' in notices
 assert 'markRead(DDUpdateNotices.all.map(\\.id))' in notices
 # 设置入口仍在
-settings = (ROOT / 'DouDuo/DYSettingsScreen.swift').read_text()
+settings = (ROOT / 'dou-yixia/DYSettingsScreen.swift').read_text()
 assert 'ODNoticesScreen(accent: accent)' in settings
 
 # 2) 三手势统一：UIKit 三识别器同时识别手动分类，SwiftUI 手势不再抢占吞点按

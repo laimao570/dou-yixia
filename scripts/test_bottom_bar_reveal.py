@@ -6,7 +6,7 @@ def read(p): return (root / p).read_text()
 checks = []
 def ck(name, cond): checks.append((name, cond))
 
-dock = read("DouDuo/DYNavigationDock.swift")
+dock = read("dou-yixia/DYNavigationDock.swift")
 ck("reveal default hidden", "final class DYBottomBarReveal" in dock and "private(set) var shown = false" in dock)
 ck("auto hide 3.5s", "autoHideDelay: Duration = .seconds(3.5)" in dock and "scheduleHide()" in dock)
 ck("spring float in", "spring(response: 0.5, dampingFraction: 0.78)" in dock)
@@ -29,7 +29,7 @@ ck("classic search retained no reveal modifier on search",
 ck("host edge area not in immersive", "if !immersive {\n                    DYBottomEdgeRevealArea" in dock)
 ck("context menu pokes timer", "more().onAppear { DYBottomBarReveal.shared.poke() }" in dock)
 
-home = read("DouDuo/DDHomeLayouts.swift")
+home = read("dou-yixia/DDHomeLayouts.swift")
 ck("card edge area gated by chat", "if !hidesBottomBar {\n                DYBottomEdgeRevealArea" in home)
 ck("card chat open force hide", "if hidden { DYBottomBarReveal.shared.hide() }" in home)
 ck("card capsule reveal modifier", "DYBottomBarCapsuleReveal(shown: barShown)" in home)
@@ -37,7 +37,7 @@ ck("card select hides", "private func selectMainTab(_ tab: DYMainTab) {\n       
 ck("card items stagger index", home.count("index: ") >= 4 and "DYBottomBarItemReveal(index: index" in home)
 ck("card search retained", "DYDraggableSearchButton(storageKey: DYFloatingSearch.homeKey, diameter: 62, onTap:" in home)
 
-feed = read("DouDuo/DouyinFeedView.swift")
+feed = read("dou-yixia/DouyinFeedView.swift")
 ck("classic tab change hides", ".onChange(of: mainTab) { old, selected in\n            DYBottomBarReveal.shared.hide()" in feed)
 ck("card root swipe fallback gated by chat", "DYBottomRevealSwipe(enabled: !hidesBottomBar)" in home)
 ck("classic root swipe fallback gated", "DYBottomRevealSwipe(enabled: !conceptMode" in feed

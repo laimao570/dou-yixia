@@ -2,11 +2,11 @@
 """第二十轮追加：发现改名朋友/直播、朋友/直播真界面、扇形固定右下口径、进度条可拖+预览跟手。"""
 import pathlib
 root = pathlib.Path(__file__).resolve().parent.parent
-home = (root / "DouDuo/DDHomeLayouts.swift").read_text()
-feed = (root / "DouDuo/DouyinFeedView.swift").read_text()
-msgs = (root / "DouDuo/DouyinMessages.swift").read_text()
-dock = (root / "DouDuo/DYNavigationDock.swift").read_text()
-player = (root / "DouDuo/ShortVideoPlayer.swift").read_text()
+home = (root / "dou-yixia/DDHomeLayouts.swift").read_text()
+feed = (root / "dou-yixia/DouyinFeedView.swift").read_text()
+msgs = (root / "dou-yixia/DouyinMessages.swift").read_text()
+dock = (root / "dou-yixia/DYNavigationDock.swift").read_text()
+player = (root / "dou-yixia/ShortVideoPlayer.swift").read_text()
 readme = (root / "README.md").read_text()
 
 checks = [

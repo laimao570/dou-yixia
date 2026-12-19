@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class HashtagTests(unittest.TestCase):
     def test_swift_filter_and_feed_ingress(self):
-        source = (ROOT / 'DouDuo/DouyinFeedView.swift').read_text()
+        source = (ROOT / 'dou-yixia/DouyinFeedView.swift').read_text()
         model = source[source.index('struct DYAweme:'):source.index('/// 点赞/收藏的结果')]
         feed = source[source.index('@MainActor\nfinal class DYFeedModel'):source.index('private struct DYFeedHostFrameKey')]
         stubs = r'''
@@ -119,14 +119,14 @@ private extension Double {
             test = d / 'Verify.swift'
             test.write_text('import Foundation\nimport SwiftUI\nimport Combine\n' + model + stubs + feed + harness)
             subprocess.run(['swiftc', '-parse-as-library', '-module-cache-path', str(d/'modules'),
-                str(ROOT/'DouDuo/DYVideoFit.swift'),
-                str(ROOT/'DouDuo/DYHashtag.swift'), str(ROOT/'DouDuo/DYHashtagFilter.swift'),
+                str(ROOT/'dou-yixia/DYVideoFit.swift'),
+                str(ROOT/'dou-yixia/DYHashtag.swift'), str(ROOT/'dou-yixia/DYHashtagFilter.swift'),
                 str(test), '-o', str(d/'verify')], check=True)
             subprocess.run([str(d/'verify')], check=True)
 
     def test_observed_search_login_response(self):
-        source = (ROOT / 'DouDuo/DouyinExtras.swift').read_text()
-        feed = (ROOT / 'DouDuo/DouyinFeedView.swift').read_text()
+        source = (ROOT / 'dou-yixia/DouyinExtras.swift').read_text()
+        feed = (ROOT / 'dou-yixia/DouyinFeedView.swift').read_text()
         # Use exactly the production decoder and response validation method.
         page = next(line for line in source.splitlines() if line.startswith('private struct DYListPage:'))
         method = source[source.index('    private func list('):source.index('    func selfSecUid()')].replace('private func list', 'func list')
@@ -199,6 +199,6 @@ a.text_extra = undefined; a.cha_list = undefined;
 if (vm.runInNewContext(js+'\nmapA(a)',{a,URLSearchParams}).hashtagNames.length) throw new Error('missing metadata');
 console.log('PASS bridge mapper and absent metadata');
 '''
-        subprocess.run(['node','-e',script,str(ROOT/'DouDuo/DouyinFeedView.swift')],check=True)
+        subprocess.run(['node','-e',script,str(ROOT/'dou-yixia/DouyinFeedView.swift')],check=True)
 
 if __name__ == '__main__': unittest.main()

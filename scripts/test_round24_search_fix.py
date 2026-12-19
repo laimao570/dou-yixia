@@ -2,8 +2,8 @@
 """第二十四轮追加：搜索连接失败修复自查（官方原接口，不胡编）。"""
 import pathlib, re, sys
 root = pathlib.Path(__file__).resolve().parent.parent
-pres = (root / "DouDuo/DYSearchPresentation.swift").read_text()
-extras = (root / "DouDuo/DouyinExtras.swift").read_text()
+pres = (root / "dou-yixia/DYSearchPresentation.swift").read_text()
+extras = (root / "dou-yixia/DouyinExtras.swift").read_text()
 checks = []
 def ck(name, cond): checks.append((name, bool(cond)))
 

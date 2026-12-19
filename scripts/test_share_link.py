@@ -10,8 +10,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PARSE = ROOT / "DouDuo/DYShareLinkParse.swift"
-WATCHER = ROOT / "DouDuo/DYShareLink.swift"
+PARSE = ROOT / "dou-yixia/DYShareLinkParse.swift"
+WATCHER = ROOT / "dou-yixia/DYShareLink.swift"
 
 MAIN = r'''
 import Foundation

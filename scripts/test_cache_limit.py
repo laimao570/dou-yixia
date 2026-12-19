@@ -5,12 +5,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 read = lambda p: (ROOT / p).read_text()
-limit = read("DouDuo/DYCacheLimit.swift")
-screen = read("DouDuo/DYStorageScreen.swift")
-cache = read("DouDuo/DouyinVideoCache.swift")
-files = read("DouDuo/DYStorageFiles.swift")
-stream = read("DouDuo/DYStreamCache.swift")
-app = read("DouDuo/DouDuoApp.swift")
+limit = read("dou-yixia/DYCacheLimit.swift")
+screen = read("dou-yixia/DYStorageScreen.swift")
+cache = read("dou-yixia/DouyinVideoCache.swift")
+files = read("dou-yixia/DYStorageFiles.swift")
+stream = read("dou-yixia/DYStreamCache.swift")
+app = read("dou-yixia/DouYixiaApp.swift")
 fails = []
 
 def check(cond, msg):

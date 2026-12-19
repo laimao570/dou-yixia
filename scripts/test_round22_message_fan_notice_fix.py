@@ -3,8 +3,8 @@
 不新增按钮：只修现有五项命中与内容。"""
 import pathlib, sys
 root = pathlib.Path(__file__).resolve().parent.parent
-msgs = (root/'DouDuo/DouyinMessages.swift').read_text()
-bridge = (root/'DouDuo/DouyinBridge+More.swift').read_text()
+msgs = (root/'dou-yixia/DouyinMessages.swift').read_text()
+bridge = (root/'dou-yixia/DouyinBridge+More.swift').read_text()
 fan = msgs[msgs.index('private var floatingCategoryFan'):msgs.index('private func collapseCategoryFan')]
 checks = []
 def ck(name, cond): checks.append((name, bool(cond)))

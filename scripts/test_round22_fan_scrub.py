@@ -2,9 +2,9 @@
 """第二十二轮追加：消息页跟手释放 + 展开态点内圈回收（消息/视频）。"""
 import math, pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-dock = (ROOT/'DouDuo/DYNavigationDock.swift').read_text()
-msg = (ROOT/'DouDuo/DouyinMessages.swift').read_text()
-feed = (ROOT/'DouDuo/DouyinFeedView.swift').read_text()
+dock = (ROOT/'dou-yixia/DYNavigationDock.swift').read_text()
+msg = (ROOT/'dou-yixia/DouyinMessages.swift').read_text()
+feed = (ROOT/'dou-yixia/DouyinFeedView.swift').read_text()
 fails=[]
 def check(name, cond):
     print(('PASS ' if cond else 'FAIL ')+name)

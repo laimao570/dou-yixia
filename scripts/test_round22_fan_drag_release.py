@@ -6,10 +6,10 @@
 """
 import math, pathlib, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-dock = (ROOT/'DouDuo/DYNavigationDock.swift').read_text()
-msg = (ROOT/'DouDuo/DouyinMessages.swift').read_text()
-feed = (ROOT/'DouDuo/DouyinFeedView.swift').read_text()
-home = (ROOT/'DouDuo/DDHomeLayouts.swift').read_text()
+dock = (ROOT/'dou-yixia/DYNavigationDock.swift').read_text()
+msg = (ROOT/'dou-yixia/DouyinMessages.swift').read_text()
+feed = (ROOT/'dou-yixia/DouyinFeedView.swift').read_text()
+home = (ROOT/'dou-yixia/DDHomeLayouts.swift').read_text()
 fails=[]
 def check(name, cond):
     print(('PASS ' if cond else 'FAIL ')+name)

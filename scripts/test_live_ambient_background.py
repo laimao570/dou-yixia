@@ -9,9 +9,9 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "DouDuo/DouyinLiveAmbientBackground.swift"
-LAYOUT = ROOT / "DouDuo/DouyinLiveAdaptiveLayout.swift"
-ROOM = ROOT / "DouDuo/DouyinLiveRoom.swift"
+SOURCE = ROOT / "dou-yixia/DouyinLiveAmbientBackground.swift"
+LAYOUT = ROOT / "dou-yixia/DouyinLiveAdaptiveLayout.swift"
+ROOM = ROOT / "dou-yixia/DouyinLiveRoom.swift"
 
 HARNESS = r'''
 var failures: [String] = []

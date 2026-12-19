@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="DouDuo/Assets.xcassets/AppIcon.appiconset/icon-1024.png" width="120" height="120" alt="dou一下图标">
+  <img src="dou-yixia/Assets.xcassets/AppIcon.appiconset/icon-1024.png" width="120" height="120" alt="dou一下图标">
 </p>
 
 <h1 align="center">dou一下</h1>
@@ -27,11 +27,15 @@ iPhone / iPad 原生第三方抖音客户端 · iOS 26+ · 开源免费 · 非�
 
 ## 🆕 最新版本更新
 
-### `v1.2.4`
+### `v1.2.5`
 
 **优化**
 
-- bundle ID 改为 `com.douyixia.app`，后续版本都用这个；新身份安装，与旧版并存，需重新签名并重新登录。
+- 工程改名为 dou-yixia，软件功能界面不变；图标恢复正常比例，说明简洁整齐。
+
+**新增**
+
+- 致谢名单，名单内全部为参考。
 
 ---
 
@@ -177,7 +181,7 @@ cd dou-yixia
 xcodegen generate
 
 # 3. 打开工程编译（未签名）
-open DouDuo.xcodeproj
+open dou-yixia.xcodeproj
 ```
 
 云端编译：仓库 Actions 页手动运行 **Build unsigned IPA**（`workflow_dispatch`），产物为未签名 IPA artifact。本地脚本测试在 `scripts/` 下。
@@ -192,12 +196,12 @@ open DouDuo.xcodeproj
 
 ## 四、迭代版本历史
 
-只保留最新版本，完整说明见 [CHANGES-KAI.md](CHANGES-KAI.md) 与 [`docs/releases/v1.2.4.md`](docs/releases/v1.2.4.md)。
+只保留最新版本，完整说明见 [CHANGES-KAI.md](CHANGES-KAI.md) 与 [`docs/releases/v1.2.5.md`](docs/releases/v1.2.5.md)。
 
 <table width="100%">
 <colgroup><col width="14%"><col width="86%"></colgroup>
 <tr><th align="left" nowrap>版本</th><th align="left" nowrap>内容</th></tr>
-<tr><td valign="top" nowrap>v1.2.4</td><td valign="top" nowrap><b>优化</b>：bundle ID 改为 <code>com.douyixia.app</code>，需重新签名登录</td></tr>
+<tr><td valign="top" nowrap>v1.2.5</td><td valign="top" nowrap><b>优化</b>：工程改名 dou-yixia，功能界面不变；<b>新增</b>：致谢名单</td></tr>
 </table>
 
 ---

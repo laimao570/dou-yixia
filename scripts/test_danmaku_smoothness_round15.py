@@ -6,16 +6,16 @@ def read(p): return (root / p).read_text()
 checks = []
 def ck(name, cond): checks.append((name, cond))
 
-svp = read("DouDuo/ShortVideoPlayer.swift")
+svp = read("dou-yixia/ShortVideoPlayer.swift")
 ck("danmaku clock isolated in store", "DYDanmakuClockStore" in svp and "@State private var dmClock =" not in svp)
 ck("only danmaku layer subscribes clock", "DYDanmakuClockLayer(store: dmClockStore" in svp)
 ck("lastTick in tick box", "tickBox.lastTick = t.seconds" in svp and "@State private var lastTick" not in svp)
 
-ext = read("DouDuo/DouyinExtras.swift")
+ext = read("dou-yixia/DouyinExtras.swift")
 ck("clock store observable", "final class DYDanmakuClockStore: ObservableObject" in ext)
 ck("clock layer wrapper", "struct DYDanmakuClockLayer" in ext and "@ObservedObject var store" in ext)
 
-eng = read("DouDuo/DYDanmakuEngine.swift")
+eng = read("dou-yixia/DYDanmakuEngine.swift")
 ck("rate cap x2", "density.maxPerSecond * 2" in eng)
 ck("on-screen cap", "maxOnScreen = max(12, lanes * 6)" in eng)
 ck("spawn retry throttled 20hz", "nextSpawnAttempt = t + 0.05" in eng)
@@ -28,7 +28,7 @@ ck("incremental image evict", "evictImages()" in eng and "images.count > 800" no
 ck("adaptive fps thermal", "thermalState" in eng and "flying.count > 18" in eng)
 ck("pool capped", "pool.count < 40" in eng)
 
-live = read("DouDuo/DYLiveDanmakuView.swift")
+live = read("dou-yixia/DYLiveDanmakuView.swift")
 ck("live incremental feed", "lastFedID" in live)
 ck("live flying cap 24", "flying.count < 24" in live)
 ck("live wait drop", "if wait > 2 { return false }" in live)

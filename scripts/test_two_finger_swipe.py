@@ -11,10 +11,10 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / "DouDuo/DYTwoFingerSwipe.swift"
-FEED = ROOT / "DouDuo/DouyinFeedView.swift"
-HOST = ROOT / "DouDuo/DYTwoFingerSwipeHost.swift"
-GUIDE = ROOT / "DouDuo/DYGestureGuide.swift"
+SRC = ROOT / "dou-yixia/DYTwoFingerSwipe.swift"
+FEED = ROOT / "dou-yixia/DouyinFeedView.swift"
+HOST = ROOT / "dou-yixia/DYTwoFingerSwipeHost.swift"
+GUIDE = ROOT / "dou-yixia/DYGestureGuide.swift"
 
 MAIN = r'''
 import CoreGraphics

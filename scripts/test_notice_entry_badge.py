@@ -4,9 +4,9 @@ from pathlib import Path
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-HOST = (ROOT / "DouDuo/DYRecommendFeedHost.swift").read_text()
-FEED = (ROOT / "DouDuo/DouyinFeedView.swift").read_text()
-MSG = (ROOT / "DouDuo/DouyinMessages.swift").read_text()
+HOST = (ROOT / "dou-yixia/DYRecommendFeedHost.swift").read_text()
+FEED = (ROOT / "dou-yixia/DouyinFeedView.swift").read_text()
+MSG = (ROOT / "dou-yixia/DouyinMessages.swift").read_text()
 
 
 class NoticeEntryBadge(unittest.TestCase):

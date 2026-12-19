@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 
 root = Path(__file__).resolve().parents[1]
-src = (root / "DouDuo/ShortVideoPlayer.swift").read_text()
+src = (root / "dou-yixia/ShortVideoPlayer.swift").read_text()
 
 life = re.search(r"final class PageLife \{(.*?)\n\}", src, re.S).group(1)
 assert "var onEnded: (() -> Void)?" in life, "PageLife 要带一份随渲染更新的 onEnded"

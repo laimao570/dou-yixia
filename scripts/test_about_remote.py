@@ -11,9 +11,9 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = next(p for p in (ROOT / "DouDuo/ODDouyinAccount.swift", ROOT / "HongGuo/UI/ODDouyinAccount.swift") if p.exists())
-APP = "douduo" if "DouDuo" in str(SRC) else "guoduo"
-SETTINGS = ROOT / ("DouDuo/DYSettingsScreen.swift" if APP == "douduo" else "HongGuo/UI/HGUpdateViews.swift")
+SRC = next(p for p in (ROOT / "dou-yixia/ODDouyinAccount.swift", ROOT / "HongGuo/UI/ODDouyinAccount.swift") if p.exists())
+APP = "douduo" if "dou-yixia" in str(SRC) else "guoduo"
+SETTINGS = ROOT / ("dou-yixia/DYSettingsScreen.swift" if APP == "douduo" else "HongGuo/UI/HGUpdateViews.swift")
 
 MAIN = r'''
 import Foundation

@@ -1,6 +1,6 @@
 import pathlib, re
-m=pathlib.Path('DouDuo/DouyinMessages.swift').read_text()
-c=pathlib.Path('DouDuo/DYConversationCell.swift').read_text()
+m=pathlib.Path('dou-yixia/DouyinMessages.swift').read_text()
+c=pathlib.Path('dou-yixia/DYConversationCell.swift').read_text()
 checks=[
  ('标题20' , '.system(size: 20, weight: .semibold)' in m),
  ('标题行高52', '.frame(height: 52)' in m),

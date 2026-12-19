@@ -2,7 +2,7 @@
 """所有沉浸内容统一垂直居中：画面中心落在上下预留之间的可用区正中；铺满/横屏/Duo 不偏移。"""
 import pathlib, sys
 root = pathlib.Path(__file__).resolve().parent.parent
-s = (root / "DouDuo/DYVideoFit.swift").read_text()
+s = (root / "dou-yixia/DYVideoFit.swift").read_text()
 checks = []
 def ck(name, cond): checks.append((name, cond))
 

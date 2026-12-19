@@ -2,11 +2,11 @@
 """第十四轮追加：聊天乱码模板、设置三项、气泡收窄的静态回归。"""
 import pathlib, re
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-im = (ROOT / 'DouDuo/DYNativeIM.swift').read_text()
-chat = (ROOT / 'DouDuo/DYNativeChatView.swift').read_text()
-pop = (ROOT / 'DouDuo/DYChatOptionsPopover.swift').read_text()
-extras = (ROOT / 'DouDuo/DYChatSettingsExtras.swift').read_text()
-msgs = (ROOT / 'DouDuo/DouyinMessages.swift').read_text()
+im = (ROOT / 'dou-yixia/DYNativeIM.swift').read_text()
+chat = (ROOT / 'dou-yixia/DYNativeChatView.swift').read_text()
+pop = (ROOT / 'dou-yixia/DYChatOptionsPopover.swift').read_text()
+extras = (ROOT / 'dou-yixia/DYChatSettingsExtras.swift').read_text()
+msgs = (ROOT / 'dou-yixia/DouyinMessages.swift').read_text()
 
 # 模板：{{n}}/{n} 都替换，参数多来源，填不上返回 nil 隐藏
 assert 'renderTemplate' in im and '"{{\\(i)}}" ' not in im
