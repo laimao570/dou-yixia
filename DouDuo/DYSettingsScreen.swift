@@ -433,11 +433,11 @@ struct DDSettingRow<Trailing: View>: View {
     @ViewBuilder var trailing: () -> Trailing
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             Image(systemName: icon)
-                .font(.system(size: 15, weight: .medium))
+                .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(DDPalette.onMedia)
-                .frame(width: 27, height: 27)
+                .frame(width: 34, height: 22)
                 .background(tint.gradient, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).font(.body).foregroundStyle(DDPalette.textPrimary).layoutPriority(1)
@@ -450,7 +450,7 @@ struct DDSettingRow<Trailing: View>: View {
                     .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
             }
         }
-        .padding(.vertical, 5)
+        .padding(.vertical, 4)
         .contentShape(Rectangle())
     }
 }
@@ -517,6 +517,29 @@ private struct DYTwoFingerSettingRow: View {
     }
 }
 
+
+/// 核心亮点横滑卡：图标压扁成宽胶囊，内容精简，一行左右滑。
+private struct DDHighlightCard: View {
+    let icon: String
+    let title: String
+    let subtitle: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Image(systemName: icon)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(DDPalette.onMedia)
+                .frame(width: 36, height: 22)
+                .background(DDSettingTint.blue.gradient, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            Text(title).font(.footnote.weight(.semibold)).foregroundStyle(DDPalette.textPrimary).lineLimit(1)
+            Text(subtitle).font(.caption2).foregroundStyle(DDPalette.textSecondary).lineLimit(1)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .frame(width: 132, alignment: .leading)
+        .background(DDPalette.textSecondary.opacity(0.10),
+                    in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+    }
+}
+
 /// 关于页（原版样式）：App 与维护者简介，条目点开跳 GitHub。
 struct DDAboutScreen: View {
     @Environment(\.openURL) private var openURL
@@ -525,35 +548,35 @@ struct DDAboutScreen: View {
         ScrollView {
           LazyVStack(spacing: 14) {
             DDGlassSection(title: nil) {
-                VStack(spacing: 10) {
+                VStack(spacing: 6) {
                     Image(systemName: "music.note")
-                        .font(.system(size: 42, weight: .bold)).foregroundStyle(DDPalette.onMedia)
-                        .frame(width: 72, height: 72)
+                        .font(.system(size: 30, weight: .bold)).foregroundStyle(DDPalette.onMedia)
+                        .frame(width: 96, height: 52)
                         .background(Color(red: 0.10, green: 0.43, blue: 0.88),
-                                    in: .rect(cornerRadius: 19, style: .continuous))
+                                    in: .rect(cornerRadius: 16, style: .continuous))
                     Text("dou一下").font(.title2.weight(.bold))
-                    Text("刷抖音，滑得顺一点").font(.subheadline).foregroundStyle(DDPalette.textSecondary)
+                    Text("刷抖音也有很多种方式").font(.subheadline).foregroundStyle(DDPalette.textSecondary)
                     Text("版本 \(DDUpdateChecker.currentVersion)").font(.footnote.monospacedDigit()).foregroundStyle(.tertiary)
                 }
                 .frame(maxWidth: .infinity).padding(.vertical, 8)
             }
             DDGlassSection(title: "核心亮点") {
-                DDSettingRow(icon: "rectangle.grid.2x2.fill", tint: DDSettingTint.blue, title: "三种布局",
-                             subtitle: "Netflix / Bilibili / YouTube") { EmptyView() }
-                DDSettingRow(icon: "circle.lefthalf.filled", tint: DDSettingTint.blue, title: "透明玻璃",
-                             subtitle: "全局液态玻璃，通透、字清") { EmptyView() }
-                DDSettingRow(icon: "bolt.fill", tint: DDSettingTint.blue, title: "流畅优先",
-                             subtitle: "高刷、预加载，滑动跟手") { EmptyView() }
-                DDSettingRow(icon: "checkmark.seal.fill", tint: DDSettingTint.blue, title: "真实数据",
-                             subtitle: "官方接口，不造假") { EmptyView() }
-                DDSettingRow(icon: "message.fill", tint: DDSettingTint.blue, title: "消息群聊",
-                             subtitle: "私信、群聊、免打扰齐全") { EmptyView() }
-                DDSettingRow(icon: "play.rectangle.fill", tint: DDSettingTint.blue, title: "评论直播",
-                             subtitle: "评论、弹幕、直播、搜索") { EmptyView() }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        DDHighlightCard(icon: "rectangle.grid.2x2.fill", title: "三种布局", subtitle: "Netflix · Bilibili · YouTube")
+                        DDHighlightCard(icon: "circle.lefthalf.filled", title: "透明玻璃", subtitle: "通透、字清")
+                        DDHighlightCard(icon: "bolt.fill", title: "流畅优先", subtitle: "高刷预加载")
+                        DDHighlightCard(icon: "checkmark.seal.fill", title: "真实数据", subtitle: "官方接口")
+                        DDHighlightCard(icon: "message.fill", title: "消息群聊", subtitle: "私信 · 群聊")
+                        DDHighlightCard(icon: "play.rectangle.fill", title: "评论直播", subtitle: "弹幕 · 搜索")
+                    }
+                    .padding(.vertical, 6)
+                }
+                .scrollClipDisabled()
             }
             DDGlassSection(title: "维护者") {
                 DDSettingRow(icon: "person.crop.circle.fill", tint: DDSettingTint.blue, title: "laimao570",
-                             subtitle: "项目维护与产品方向") { EmptyView() }
+                             subtitle: "维护者") { EmptyView() }
                 Button { openURL(URL(string: "https://github.com/laimao570")!) } label: {
                     DDSettingRow(icon: "link.circle.fill", tint: DDSettingTint.blue, title: "GitHub 主页",
                                  subtitle: "github.com/laimao570") {
@@ -565,17 +588,17 @@ struct DDAboutScreen: View {
             }
             DDGlassSection(title: "致谢", footer: "名单内全部为参考。") {
                 DDSettingRow(icon: "heart.fill", tint: DDSettingTint.gray, title: "DouDuo",
-                             subtitle: "界面与功能思路参考 · 参考") { EmptyView() }
+                             subtitle: "参考") { EmptyView() }
                 DDSettingRow(icon: "heart.fill", tint: DDSettingTint.gray, title: "Amor5207/douyin-tv",
-                             subtitle: "原生登录与签名思路参考 · 参考") { EmptyView() }
+                             subtitle: "参考") { EmptyView() }
                 DDSettingRow(icon: "heart.fill", tint: DDSettingTint.gray, title: "xianyulolo8/douyin-spark",
-                             subtitle: "原生私信思路参考 · 参考") { EmptyView() }
+                             subtitle: "参考") { EmptyView() }
                 DDSettingRow(icon: "heart.fill", tint: DDSettingTint.gray, title: "jiajia2222/Moumusic",
-                             subtitle: "流畅度优化思路参考 · 参考") { EmptyView() }
+                             subtitle: "参考") { EmptyView() }
             }
             DDGlassSection(title: "GitHub", footer: "开源免费 · 非官方。问题与建议可在设置 → 问题反馈里告诉开发者。") {
                 DDSettingRow(icon: "play.rectangle.fill", tint: DDSettingTint.gray, title: "dou-yixia",
-                             subtitle: "dou-yixia：多种方式刷抖音") { EmptyView() }
+                             subtitle: "刷抖音也有很多种方式") { EmptyView() }
                 Button { openURL(DDUpdateChecker.repoURL) } label: {
                     DDSettingRow(icon: "chevron.left.forwardslash.chevron.right", tint: DDSettingTint.gray,
                                  title: "GitHub 项目主页", subtitle: "github.com/laimao570/dou-yixia") {

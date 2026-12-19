@@ -1,10 +1,10 @@
 <p align="center">
-  <img src="DouDuo/Assets.xcassets/AppIcon.appiconset/icon-1024.png" width="128" alt="dou一下图标">
+  <img src="DouDuo/Assets.xcassets/AppIcon.appiconset/icon-1024.png" width="176" height="76" alt="dou一下图标">
 </p>
 
 <h1 align="center">dou一下</h1>
 
-<h3 align="center">刷抖音，滑得顺一点 · 一种抖音，三种刷法</h3>
+<h3 align="center">刷抖音也有很多种方式</h3>
 
 <p align="center">
   <a href="https://github.com/laimao570/dou-yixia/releases">下载安装包</a> ·
@@ -14,12 +14,10 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/iOS%20%2F%20iPadOS-26%2B-blue" alt="iOS / iPadOS 26+">
-  <img src="https://img.shields.io/badge/SwiftUI-原生-orange" alt="原生 SwiftUI">
   <img src="https://img.shields.io/github/v/release/laimao570/dou-yixia" alt="最新版本">
-  <img src="https://img.shields.io/badge/license-GPL--3.0-green" alt="GPL-3.0">
 </p>
 
-面向 iPhone、iPad 与 iPhone Duo 折叠屏的原生 SwiftUI 第三方抖音客户端（iOS / iPadOS 26+ · 开源免费 · 非官方）。
+iPhone / iPad 原生第三方抖音客户端 · iOS 26+ · 开源免费 · 非官方
 
 维护者：[**laimao570**](https://github.com/laimao570)
 
@@ -41,14 +39,14 @@
 
 <table width="100%">
 <colgroup><col width="22%"><col width="78%"></colgroup>
-<tr><th align="left">亮点</th><th align="left">说明</th></tr>
-<tr><td valign="top"><b>三种布局</b></td><td valign="top">Netflix / Bilibili / YouTube，随意切换</td></tr>
-<tr><td valign="top"><b>透明玻璃</b></td><td valign="top">全局液态玻璃，通透、字清</td></tr>
-<tr><td valign="top"><b>流畅优先</b></td><td valign="top">高刷、预加载，滑动跟手</td></tr>
-<tr><td valign="top"><b>真实数据</b></td><td valign="top">官方接口，点赞 / 收藏 / 转发不造假</td></tr>
-<tr><td valign="top"><b>消息群聊</b></td><td valign="top">私信、群聊、免打扰齐全</td></tr>
-<tr><td valign="top"><b>评论直播</b></td><td valign="top">评论、弹幕、直播、搜索都在一个 App</td></tr>
-<tr><td valign="top"><b>软件源更新</b></td><td valign="top">AltStore / SideStore 直接收到新版</td></tr>
+<tr><th align="left" nowrap>亮点</th><th align="left" nowrap>说明</th></tr>
+<tr><td valign="top" nowrap><b>三种布局</b></td><td valign="top" nowrap>Netflix · Bilibili · YouTube</td></tr>
+<tr><td valign="top" nowrap><b>透明玻璃</b></td><td valign="top" nowrap>通透、字清</td></tr>
+<tr><td valign="top" nowrap><b>流畅优先</b></td><td valign="top" nowrap>高刷预加载，跟手</td></tr>
+<tr><td valign="top" nowrap><b>真实数据</b></td><td valign="top" nowrap>官方接口，不造假</td></tr>
+<tr><td valign="top" nowrap><b>消息群聊</b></td><td valign="top" nowrap>私信 · 群聊 · 免打扰</td></tr>
+<tr><td valign="top" nowrap><b>评论直播</b></td><td valign="top" nowrap>评论 · 弹幕 · 直播 · 搜索</td></tr>
+<tr><td valign="top" nowrap><b>软件源更新</b></td><td valign="top" nowrap>AltStore / SideStore 自动更新</td></tr>
 </table>
 
 ---
@@ -73,61 +71,61 @@
 
 ### 1. 三种排列与统一视频页
 
-主体还是抖音，只换主页刷视频那块的排列。底栏统一「首页 / 消息 / 发现 / 我的」（搜索圆钮在旁、长按可拖动），顶栏只留左上角界面模式按钮，主页默认为推荐；朋友（关注）与直播在「发现」板块内（微信发现页式两行入口）。每次打开 App 默认 Netflix，本次运行内可从左上角按钮切换到其它排列（设置 → 界面模式是开关：打开左上角才显示切换按钮，关闭则不显示并固定 Netflix）。
+主体还是抖音，只换主页排列。默认 Netflix，左上角按钮切换；底栏「首页 / 消息 / 发现 / 我的」。
 
 <table width="100%">
 <colgroup><col width="24%"><col width="52%"><col width="24%"></colgroup>
-<tr><th align="left">功能模块</th><th align="left">说明</th><th align="left">入口</th></tr>
-<tr><td valign="top"><b>Netflix（默认）</b></td><td valign="top">每日推荐轮播 + 全部缩略图；点封面出预览，点预览全屏</td><td valign="top">主页左上角按钮</td></tr>
-<tr><td valign="top"><b>Bilibili</b></td><td valign="top">双列封面卡片，一屏多看几条</td><td valign="top">主页左上角按钮</td></tr>
-<tr><td valign="top"><b>YouTube</b></td><td valign="top">单列大卡片，封面、标题、作者一目了然</td><td valign="top">主页左上角按钮</td></tr>
-<tr><td valign="top"><b>统一视频页</b></td><td valign="top">三种排列点开都是同一沉浸页，返回停原位</td><td valign="top">点任意卡片</td></tr>
-<tr><td valign="top"><b>三频道共用排列</b></td><td valign="top">推荐、朋友（关注）、直播同一套，下拉刷新、滚动加载</td><td valign="top">底栏「发现」</td></tr>
+<tr><th align="left" nowrap>功能模块</th><th align="left" nowrap>说明</th><th align="left" nowrap>入口</th></tr>
+<tr><td valign="top" nowrap><b>Netflix（默认）</b></td><td valign="top" nowrap>每日推荐 + 缩略图，点封面预览、全屏</td><td valign="top" nowrap>主页左上角按钮</td></tr>
+<tr><td valign="top" nowrap><b>Bilibili</b></td><td valign="top" nowrap>双列卡片，一屏多看</td><td valign="top" nowrap>主页左上角按钮</td></tr>
+<tr><td valign="top" nowrap><b>YouTube</b></td><td valign="top" nowrap>单列大卡片</td><td valign="top" nowrap>主页左上角按钮</td></tr>
+<tr><td valign="top" nowrap><b>统一视频页</b></td><td valign="top" nowrap>同一沉浸页，返回停原位</td><td valign="top" nowrap>点任意卡片</td></tr>
+<tr><td valign="top" nowrap><b>三频道共用排列</b></td><td valign="top" nowrap>推荐 / 朋友 / 直播同一套</td><td valign="top" nowrap>底栏「发现」</td></tr>
 </table>
 
 ### 2. 流畅度与播放
 
 <table width="100%">
 <colgroup><col width="24%"><col width="52%"><col width="24%"></colgroup>
-<tr><th align="left">功能模块</th><th align="left">说明</th><th align="left">入口</th></tr>
-<tr><td valign="top"><b>高刷保活</b></td><td valign="top">ProMotion 60–120Hz，发热 / 低电量自动让路</td><td valign="top">自动生效</td></tr>
-<tr><td valign="top"><b>预缓存与秒开</b></td><td valign="top">先播缓存秒开，后台预缓存后面若干条</td><td valign="top">设置 → 缓存</td></tr>
-<tr><td valign="top"><b>手势与播放控制</b></td><td valign="top">横滑快进带预览、双击点赞、长按加速、倍速、连播、后台播放</td><td valign="top">播放页直接操作</td></tr>
-<tr><td valign="top"><b>底部压黑</b></td><td valign="top">底部信息落在纯黑上，横屏不露模糊色带，进度条贴底</td><td valign="top">自动生效</td></tr>
-<tr><td valign="top"><b>双内核兜底</b></td><td valign="top">AVPlayer 起不来自动切 VLC；直播用 VLC 解 HEVC</td><td valign="top">自动切换</td></tr>
+<tr><th align="left" nowrap>功能模块</th><th align="left" nowrap>说明</th><th align="left" nowrap>入口</th></tr>
+<tr><td valign="top" nowrap><b>高刷保活</b></td><td valign="top" nowrap>60–120Hz，发热自动让路</td><td valign="top" nowrap>自动生效</td></tr>
+<tr><td valign="top" nowrap><b>预缓存与秒开</b></td><td valign="top" nowrap>缓存秒开，后台预缓存</td><td valign="top" nowrap>设置 → 缓存</td></tr>
+<tr><td valign="top" nowrap><b>手势与播放控制</b></td><td valign="top" nowrap>横滑预览 · 双击赞 · 长按加速 · 倍速</td><td valign="top" nowrap>播放页直接操作</td></tr>
+<tr><td valign="top" nowrap><b>底部压黑</b></td><td valign="top" nowrap>纯黑底，进度条贴底</td><td valign="top" nowrap>自动生效</td></tr>
+<tr><td valign="top" nowrap><b>双内核兜底</b></td><td valign="top" nowrap>AVPlayer / VLC 自动兜底</td><td valign="top" nowrap>自动切换</td></tr>
 </table>
 
 ### 3. 消息与群聊
 
 <table width="100%">
 <colgroup><col width="24%"><col width="52%"><col width="24%"></colgroup>
-<tr><th align="left">功能模块</th><th align="left">说明</th><th align="left">入口</th></tr>
-<tr><td valign="top"><b>免打扰不红点</b></td><td valign="top">免打扰不进红点、不弹横幅，留灰色角标</td><td valign="top">底部「消息」</td></tr>
-<tr><td valign="top"><b>角标对得上</b></td><td valign="top">互动、粉丝、系统、陌生人各有入口，看过就消</td><td valign="top">消息页顶部入口</td></tr>
-<tr><td valign="top"><b>官方样式</b></td><td valign="top">消息列表与聊天页为抖音官方布局</td><td valign="top">底部「消息」</td></tr>
-<tr><td valign="top"><b>群信息页</b></td><td valign="top">成员、免打扰、置顶；点头像进主页</td><td valign="top">群聊里点头像 / 群名</td></tr>
-<tr><td valign="top"><b>退出群聊</b></td><td valign="top">App 内确认后自动退出，不跳网页</td><td valign="top">群信息页底部</td></tr>
+<tr><th align="left" nowrap>功能模块</th><th align="left" nowrap>说明</th><th align="left" nowrap>入口</th></tr>
+<tr><td valign="top" nowrap><b>免打扰不红点</b></td><td valign="top" nowrap>不红点、不横幅，灰角标</td><td valign="top" nowrap>底部「消息」</td></tr>
+<tr><td valign="top" nowrap><b>角标对得上</b></td><td valign="top" nowrap>分类入口，看过就消</td><td valign="top" nowrap>消息页顶部入口</td></tr>
+<tr><td valign="top" nowrap><b>官方样式</b></td><td valign="top" nowrap>官方布局</td><td valign="top" nowrap>底部「消息」</td></tr>
+<tr><td valign="top" nowrap><b>群信息页</b></td><td valign="top" nowrap>成员 · 免打扰 · 置顶</td><td valign="top" nowrap>群聊里点头像 / 群名</td></tr>
+<tr><td valign="top" nowrap><b>退出群聊</b></td><td valign="top" nowrap>App 内退出，不跳网页</td><td valign="top" nowrap>群信息页底部</td></tr>
 </table>
 
 ### 4. 智能推荐
 
 <table width="100%">
 <colgroup><col width="24%"><col width="52%"><col width="24%"></colgroup>
-<tr><th align="left">功能模块</th><th align="left">说明</th><th align="left">入口</th></tr>
-<tr><td valign="top"><b>原生 + 兴趣重排</b></td><td valign="top">原生推荐打底，本机按完播、点赞、收藏等信号重排</td><td valign="top">设置 → 推荐（默认开）</td></tr>
-<tr><td valign="top"><b>可关可重置</b></td><td valign="top">关掉回纯原生顺序；画像只存本机，可一键重置</td><td valign="top">设置 → 推荐</td></tr>
+<tr><th align="left" nowrap>功能模块</th><th align="left" nowrap>说明</th><th align="left" nowrap>入口</th></tr>
+<tr><td valign="top" nowrap><b>原生 + 兴趣重排</b></td><td valign="top" nowrap>原生打底，本机兴趣重排</td><td valign="top" nowrap>设置 → 推荐（默认开）</td></tr>
+<tr><td valign="top" nowrap><b>可关可重置</b></td><td valign="top" nowrap>可关可重置，画像存本机</td><td valign="top" nowrap>设置 → 推荐</td></tr>
 </table>
 
 ### 5. 评论、弹幕、直播与搜索
 
 <table width="100%">
 <colgroup><col width="24%"><col width="52%"><col width="24%"></colgroup>
-<tr><th align="left">功能模块</th><th align="left">说明</th><th align="left">入口</th></tr>
-<tr><td valign="top"><b>评论与互动</b></td><td valign="top">点赞、收藏、评论 / 回复、原生「分享给」好友</td><td valign="top">播放页右侧小胶囊</td></tr>
-<tr><td valign="top"><b>弹幕</b></td><td valign="top">弹幕显示与发送</td><td valign="top">播放页弹幕入口</td></tr>
-<tr><td valign="top"><b>直播</b></td><td valign="top">原生播放、聊天发言、开播提醒、画质选档</td><td valign="top">底栏「发现」→ 直播</td></tr>
-<tr><td valign="top"><b>搜索与主页</b></td><td valign="top">联想词、热搜、历史；喜欢 / 收藏 / 历史；作者主页</td><td valign="top">搜索图标 / 作者头像</td></tr>
-<tr><td valign="top"><b>话题与屏蔽</b></td><td valign="top"><code>#话题</code> 点击搜索；按标签屏蔽不想看的</td><td valign="top">点标题里的话题</td></tr>
+<tr><th align="left" nowrap>功能模块</th><th align="left" nowrap>说明</th><th align="left" nowrap>入口</th></tr>
+<tr><td valign="top" nowrap><b>评论与互动</b></td><td valign="top" nowrap>赞 · 藏 · 评论 · 分享好友</td><td valign="top" nowrap>播放页右侧小胶囊</td></tr>
+<tr><td valign="top" nowrap><b>弹幕</b></td><td valign="top" nowrap>弹幕显示与发送</td><td valign="top" nowrap>播放页弹幕入口</td></tr>
+<tr><td valign="top" nowrap><b>直播</b></td><td valign="top" nowrap>播放 · 发言 · 提醒 · 画质</td><td valign="top" nowrap>底栏「发现」→ 直播</td></tr>
+<tr><td valign="top" nowrap><b>搜索与主页</b></td><td valign="top" nowrap>联想 · 热搜 · 历史 · 主页</td><td valign="top" nowrap>搜索图标 / 作者头像</td></tr>
+<tr><td valign="top" nowrap><b>话题与屏蔽</b></td><td valign="top" nowrap><code>#话题</code> 点话题搜索，按标签屏蔽</td><td valign="top" nowrap>点标题里的话题</td></tr>
 </table>
 
 ---
@@ -198,8 +196,8 @@ open DouDuo.xcodeproj
 
 <table width="100%">
 <colgroup><col width="14%"><col width="86%"></colgroup>
-<tr><th align="left">版本</th><th align="left">内容</th></tr>
-<tr><td valign="top">v1.2.4</td><td valign="top"><b>优化</b>：bundle ID 改为 <code>com.douyixia.app</code>，后续都用这个；与旧版并存，需重新签名并重新登录</td></tr>
+<tr><th align="left" nowrap>版本</th><th align="left" nowrap>内容</th></tr>
+<tr><td valign="top" nowrap>v1.2.4</td><td valign="top" nowrap><b>优化</b>：bundle ID 改为 <code>com.douyixia.app</code>，需重新签名登录</td></tr>
 </table>
 
 ---
@@ -216,11 +214,11 @@ open DouDuo.xcodeproj
 
 <table width="100%">
 <colgroup><col width="32%"><col width="56%"><col width="12%"></colgroup>
-<tr><th align="left">项目</th><th align="left">在 dou一下中的作用</th><th align="left">方式</th></tr>
-<tr><td valign="top"><a href="https://github.com/81199000/DouDuo">81199000/DouDuo</a></td><td valign="top">界面与功能思路参考</td><td valign="top">参考</td></tr>
-<tr><td valign="top"><a href="https://github.com/Amor5207/douyin-tv">Amor5207/douyin-tv</a></td><td valign="top">原生登录、请求签名 <code>a_bogus</code>、票据签名、设备特征参数思路参考</td><td valign="top">参考</td></tr>
-<tr><td valign="top"><a href="https://github.com/xianyulolo8/douyin-spark">xianyulolo8/douyin-spark</a></td><td valign="top">原生私信消息信封结构和命令号思路参考</td><td valign="top">参考</td></tr>
-<tr><td valign="top"><a href="https://github.com/jiajia2222/Moumusic">jiajia2222/Moumusic</a></td><td valign="top">流畅度优化思路参考（高刷、状态隔离、预加载）</td><td valign="top">参考</td></tr>
+<tr><th align="left" nowrap>项目</th><th align="left" nowrap>在 dou一下中的作用</th><th align="left" nowrap>方式</th></tr>
+<tr><td valign="top" nowrap><a href="https://github.com/81199000/DouDuo">81199000/DouDuo</a></td><td valign="top" nowrap>界面与功能思路参考</td><td valign="top" nowrap>参考</td></tr>
+<tr><td valign="top" nowrap><a href="https://github.com/Amor5207/douyin-tv">Amor5207/douyin-tv</a></td><td valign="top" nowrap>登录与签名思路参考</td><td valign="top" nowrap>参考</td></tr>
+<tr><td valign="top" nowrap><a href="https://github.com/xianyulolo8/douyin-spark">xianyulolo8/douyin-spark</a></td><td valign="top" nowrap>私信结构思路参考</td><td valign="top" nowrap>参考</td></tr>
+<tr><td valign="top" nowrap><a href="https://github.com/jiajia2222/Moumusic">jiajia2222/Moumusic</a></td><td valign="top" nowrap>流畅度思路参考</td><td valign="top" nowrap>参考</td></tr>
 </table>
 
 dou一下以 [GPL-3.0](LICENSE) 发布。
