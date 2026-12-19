@@ -622,12 +622,6 @@ extension DouyinBridge {
         return r.danmakuID ?? UUID().uuidString
     }
 
-    func deleteDanmaku(_ id: String) async -> Bool {
-        guard let d = try? await call(Self.danmakuDeleteJS, args: ["did": id], attempts: 1),
-              let r = try? JSONDecoder().decode(DYPublishResp.self, from: d) else { return false }
-        return r.status == 200 && (r.code ?? 0) == 0
-    }
-
     private static let cmap = #"""
     const cmapImg = o => { const u = o && o.url_list && o.url_list[0]; return u ? { u, w: o.width || 0, h: o.height || 0 } : null; };
     const cmapImages = c => (c.image_list || []).map(x => {

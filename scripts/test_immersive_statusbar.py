@@ -36,9 +36,10 @@ assert "!DYPlaybackVisibility.shared.paused" in re.search(r"private var immersiv
 assert "!DYPlaybackVisibility.shared.paused" in re.search(r"private var statusBarImmersive: Bool \{(.*?)\n    \}", feed, re.S).group(1), "经典首页暂停时状态栏要回来"
 assert "private var chromeHidden: Bool { immersed && !DYPlaybackVisibility.shared.paused }" in feed
 assert ".environment(\\.duoCleanScreen, immersed)" in feed, "播放器干净画面仍按沉浸开关，暂停不重绑画中画音频"
-m = re.search(r"DYRailCapsule\(slots: railSlots\(fg\).*?\n(.*?)moreMenu\(fg\)", feed, re.S)
-assert m and ".opacity(chromeHidden ? 0 : 1)" in m.group(1) and "if immersed {" in m.group(1) and "DYImmersiveExitButton" in m.group(1), \
-    "侧栏按 chromeHidden 显示，「更多」位按 immersed 换成退出沉浸"
+assert "railSlots" not in feed and "moreMenu" not in feed, "旧侧栏/更多菜单已删"
+m = re.search(r"private func actions\(_ fg: Color\) -> some View \{(.*?)\n    \}", feed, re.S)
+assert m and "DYVideoInteractionCluster(" in m.group(1) and ".opacity(chromeHidden ? 0 : 1)" in m.group(1) and "if immersed {" in m.group(1) and "DYImmersiveExitButton" in m.group(1), \
+    "悬浮簇按 chromeHidden 显示，immersed 时换成退出沉浸"
 assert "info(fg).opacity(chromeHidden ? 0 : 1)" in feed and "if !chromeHidden, !chromeMode.hidesInfo" in feed
 print("ok immersive only while playing")
 

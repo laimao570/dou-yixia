@@ -1,6 +1,7 @@
 // 页面使用自适应语义颜色；媒体画布和直接叠在视频上的文字保留独立对比色。
 import SwiftUI
 import UIKit
+import Observation
 
 struct DDColor {
     let light: Color
@@ -39,6 +40,16 @@ enum DDPalette {
     /// 浅磨砂底衬（洋洋：纯透明压在花封面上字看不清）：只叠一层很浅的
     /// 雾面，浅色白雾、深色黑雾，玻璃仍透背景，字先看清。
     static let glassFrost = dyn(rgb(1, 1, 1, 0.34), rgb(0, 0, 0, 0.34))
+    /// 静态零采样面的底衬分档（混合卡顿修复）：透明档底衬较浅保通透，
+    /// 常规档雾面更实，观感对齐真 regular 但不逐帧采样背景。
+    /// 透明/混合字看不清修复（洋洋：只这两档）：透明侧底衬 0.10→0.26，
+    /// 仍浅于浅磨砂 0.34、远浅于常规 0.58，档位通透差保留，字先看清；
+    /// 浅磨砂/常规数值一字不动。
+    static let glassClearFill = dyn(rgb(1, 1, 1, 0.26), rgb(0, 0, 0, 0.26))
+    /// 透明侧专属加深描边：花背景上先把钮的边界立住，图标/字不跟背景糊。
+    /// 只叠在 effective == .clear（含混合悬浮钮），浅磨砂/常规不叠。
+    static let glassClearStroke = dyn(rgb(0, 0, 0, 0.40), rgb(1, 1, 1, 0.68))
+    static let glassRegularFill = dyn(rgb(1, 1, 1, 0.58), rgb(0.05, 0.07, 0.14, 0.58))
     /// 选中内胶囊（底栏选中块：浅灰 / 深色提亮）
     static let glassSelected = dyn(rgb(0, 0, 0, 0.08), rgb(1, 1, 1, 0.18))
     /// 玻璃细描边（截图外圈那种浅灰细边 / 深色白细边）
@@ -85,6 +96,28 @@ enum DDLiquidGlass {
         let thermal = ProcessInfo.processInfo.thermalState
         return thermal != .serious && thermal != .critical
             && !ProcessInfo.processInfo.isLowPowerModeEnabled
+    }
+}
+
+/// 视频竖滑期间的降级闸：拖动+收尾动画期间玻璃停采样（只留雾面底衬+折射边）、
+/// 弹幕暂停出新条、挂载窗口不平移。滑动时背景每帧都在动，真玻璃逐帧重采样
+/// 是下滑拖帧大户；停稳 0.25s 后自动恢复采样，观感只在滑动中略实一点。
+@MainActor @Observable
+final class DDScrollGate {
+    static let shared = DDScrollGate()
+    private(set) var paging = false
+    private var endToken = 0
+    func begin() {
+        endToken &+= 1
+        if !paging { paging = true }
+    }
+    func end() {
+        endToken &+= 1
+        let token = endToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+            guard let self, token == self.endToken else { return }
+            self.paging = false
+        }
     }
 }
 
@@ -143,7 +176,7 @@ enum DDGlassStyle: String, CaseIterable, Identifiable {
     }
     var subtitle: String {
         switch self {
-        case .clear: "透明液态玻璃，最通透，花画面上字可能看不清"
+        case .clear: "透明液态玻璃，最通透，字与图标已加深对比"
         case .frosted: "透明玻璃加一层浅雾面，还透背景，字看得清"
         case .regular: "常规磨砂玻璃，雾面更实、最清楚"
         case .muse: "仿 Muse：悬浮钮透明液态，带字处常规磨砂"
@@ -155,6 +188,24 @@ enum DDGlassStyle: String, CaseIterable, Identifiable {
 /// floating = 顶部/侧边悬浮图标钮（圆钮、扇形），readability = 带字面
 /// （时长徽标、刷新提示、面板、底部胶囊、设置卡）。
 enum DDGlassRole { case floating, readability }
+
+/// 玻璃形态中央缓存：以前每颗玻璃面各挂一个 @AppStorage（全 App 150+ 处），
+/// 任一 UserDefaults 写入都可能惊动全部玻璃面重算。改成单例只监听本键变化，
+/// 玻璃面只读这一个可观察值，切换形态时一起换、平时零惊动。
+@MainActor @Observable
+final class DDGlassStyleStore {
+    static let shared = DDGlassStyleStore()
+    private(set) var style: DDGlassStyle
+    private init() {
+        style = DDGlassStyle(rawValue: UserDefaults.standard.string(forKey: DDGlassStyle.key) ?? "") ?? .frosted
+        NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification,
+                                               object: nil, queue: .main) { [weak self] _ in
+            guard let self else { return }
+            let next = DDGlassStyle(rawValue: UserDefaults.standard.string(forKey: DDGlassStyle.key) ?? "") ?? .frosted
+            if next != self.style { self.style = next }
+        }
+    }
+}
 
 /// 第二十五轮追加（洋洋：玻璃效果不一致，全改成底部胶囊液态玻璃效果，统一代码）：
 /// 全 App 只有这一套玻璃组件，以底部胶囊（ddLiquidGlassCapsule）为唯一标准——
@@ -170,13 +221,20 @@ struct DDLiquidGlassModifier<S: Shape>: ViewModifier {
     /// 选中态功能色（点赞红/收藏黄/选项选中），只叠色不改配方
     var tintOverlay: Color? = nil
     var role: DDGlassRole = .readability
-    @AppStorage(DDGlassStyle.key) private var styleRaw = DDGlassStyle.frosted.rawValue
+    /// 真采样预算（混合全场景卡顿修复，洋洋：不只滑动，所有情况都卡）：
+    /// 混合档以前悬浮钮 clear + 带字面 regular 全是真采样，列表卡片/气泡/
+    /// 面板每颗玻璃都压在播放中视频/滚动背景上逐帧重采样，静止也拖帧发热。
+    /// 现在只有 hero 面（底部胶囊、展开的扇形外圈）真采样，任一屏 ≤ 数颗；
+    /// 其余面走静态分档底衬+折射边，观感口径不变、零逐帧采样。
+    var hero: Bool = false
     func body(content: Content) -> some View {
-        let style = DDGlassStyle(rawValue: styleRaw) ?? .frosted
+        let style = DDGlassStyleStore.shared.style
         // 仿 Muse 混合：悬浮钮走透明液态，带字面走常规磨砂
         let effective: DDGlassStyle = style == .muse
             ? (role == .floating ? .clear : .regular) : style
-        let on = sampling && DDLiquidGlass.enabled
+        // 只有 hero 面订阅滑动闸，闸开关不再惊动全 App 玻璃面整树重算
+        let paging = hero ? DDScrollGate.shared.paging : false
+        let on = hero && sampling && DDLiquidGlass.enabled && !paging
         let glass: Glass = if !on {
             .identity
         } else if effective == .regular {
@@ -188,16 +246,37 @@ struct DDLiquidGlassModifier<S: Shape>: ViewModifier {
             .environment(\.dyOnSystemGlass, true)
             .foregroundStyle(DDPalette.textPrimary)
             .background {
-                // 浅磨砂：一层很浅的雾面底衬。静态零采样面（列表徽标等）
-                // 没有真玻璃采样，透明/常规也补同一层雾面保观感与可读性，
-                // 滚动时不逐颗重采样背景。
-                if effective == .frosted || !on { shape.fill(DDPalette.glassFrost) }
+                // 静态面按形态分档底衬：透明较浅保通透、浅磨砂浅雾、
+                // 常规雾面更实；hero 真采样时浅磨砂/透明仍补底衬保可读性。
+                if !on {
+                    switch effective {
+                    case .clear: shape.fill(DDPalette.glassClearFill)
+                    case .regular: shape.fill(DDPalette.glassRegularFill)
+                    default: shape.fill(DDPalette.glassFrost)
+                    }
+                } else if effective == .frosted {
+                    shape.fill(DDPalette.glassFrost)
+                } else if effective == .clear {
+                    // hero 真采样透明侧以前零底衬（底胶囊/展开扇形字直接压
+                    // 花画面，最看不清），补同一层透明底衬；常规 hero 靠
+                    // Glass.regular 自带雾面，不补、不动。
+                    shape.fill(DDPalette.glassClearFill)
+                }
                 if let tintOverlay { shape.fill(tintOverlay.opacity(0.22)) }
             }
             .glassEffect(glass, in: shape)
-            // 悬浮阴影只投边缘描边，绝不加整块内容（字糊根因，第二十四轮）
+            // 悬浮阴影只投边缘描边且只给 hero 面：阴影是离屏渲染，
+            // 一屏几十颗静态面各投一份是常驻拖帧源，静态面靠折射边立体感足够。
             .overlay { DDGlassRefractionEdge(shape: shape)
-                .shadow(color: .black.opacity(0.14), radius: 8, y: 3) }
+                .shadow(color: .black.opacity(hero ? 0.14 : 0), radius: hero ? 8 : 0, y: hero ? 3 : 0) }
+            // 透明侧（含混合悬浮钮）专属加深一圈描边，单层 stroke 零采样；
+            // 浅磨砂/常规不进此分支，观感像素不变。
+            .overlay {
+                if effective == .clear {
+                    shape.stroke(DDPalette.glassClearStroke, lineWidth: 1)
+                        .allowsHitTesting(false)
+                }
+            }
     }
 }
 
@@ -212,14 +291,15 @@ extension View {
     }
     /// 底部胶囊本体（配方标准出处），其余入口与它同组件同参数。
     func ddLiquidGlassCapsule(interactive: Bool = true) -> some View {
-        ddLiquidGlass(in: .capsule, interactive: interactive)
+        // 底部胶囊是配方标准兼 hero 面：真采样保留液态折射
+        modifier(DDLiquidGlassModifier(shape: Capsule(), interactive: interactive, hero: true))
     }
     func ddLiquidGlassCard(cornerRadius: CGFloat = 26, interactive: Bool = false) -> some View {
         ddLiquidGlass(in: .rect(cornerRadius: cornerRadius), interactive: interactive)
     }
     /// 扇形外圈：同配方，收起停采样保流畅，展开与底部胶囊一致。
     func ddLiquidGlassFan(expanded: Bool) -> some View {
-        modifier(DDLiquidGlassModifier(shape: Circle(), sampling: expanded, role: .floating))
+        modifier(DDLiquidGlassModifier(shape: Circle(), sampling: expanded, role: .floating, hero: expanded))
     }
 }
 

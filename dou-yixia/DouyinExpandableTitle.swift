@@ -294,14 +294,17 @@ struct DYExpandableTitle: View {
     }
 
     var body: some View {
+        // 富文本（含话题正则匹配）每轮 body 只算一次，显形与隐藏测高共用：
+        // 以前 caption 计算属性被两个 Text 各触发一遍，挂载页每轮重算都双份。
+        let cap = caption
         HStack(alignment: .bottom, spacing: 6) {
-            Text(caption)
+            Text(cap)
                 .lineLimit(expanded ? nil : 1)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
                 .background(alignment: .topLeading) {
-                    Text(caption)
+                    Text(cap)
                         .fixedSize(horizontal: false, vertical: true)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fullHeight = $0 }
                         .hidden().accessibilityHidden(true)

@@ -14,7 +14,7 @@ ck("Glass.clear只一处", allswift.count("Glass.clear.interactive")==1)
 ck("第二十六轮无底衬", "glassBacking" not in allswift)
 ck("无面板第二底衬", "glassPanelBacking" not in allswift)
 ck("无手写胶囊玻璃", "glassBacking" not in allswift)
-ck("阴影统一", theme.count(".shadow(color: .black.opacity(0.14), radius: 8, y: 3)")==1)
+ck("阴影统一", theme.count(".shadow(color: .black.opacity(hero ? 0.14 : 0), radius: hero ? 8 : 0, y: hero ? 3 : 0)")==1)
 ck("边缘层统一", theme.count("DDGlassRefractionEdge(shape: shape)")==1)
 for name in ["ddLiquidGlassCapsule","ddLiquidGlassCircle","ddLiquidGlassCard","ddLiquidGlassFan","ddSystemGlassStatic","ddGlassButton"]:
  ck(f"入口{name}走同一组件", name in theme)

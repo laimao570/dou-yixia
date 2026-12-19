@@ -65,21 +65,6 @@ extension DouyinBridge {
         return .ok
     }
 
-    /// 设为特别关注 / 取消。网页版没有这个入口（官方 App 功能），接口路径无公开确切口径：
-    /// 按官方同族路径依次尝试，只认 status_code 0（回执带 special_follow_status 时还须与目标一致），
-    /// 全部失败就照实报错，不假装成功。真机确认哪条通后可收敛为一条。
-    func specialFollowUser(uid: String, secUid: String, on: Bool) async throws -> DYActionResult {
-        let r = try await manage(Self.specialFollowJS,
-                                 ["uid": uid, "sec": secUid, "type": on ? "1" : "0"],
-                                 tag: on ? "special-follow" : "special-unfollow")
-        let result = Self.manageResult(r)
-        guard case .ok = result else { return result }
-        if let st = r.specialStatus, st != (on ? 1 : 0) {
-            return .failed("抖音没有确认，请到对方主页核对")
-        }
-        return .ok
-    }
-
     /// 移除粉丝（POST remove/follower）。对方不再关注我。
     func removeFollower(secUid: String) async throws -> DYActionResult {
         let r = try await manage(Self.removeFollowerJS, ["sec": secUid], tag: "remove-follower")

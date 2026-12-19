@@ -17,7 +17,6 @@ struct DYAppLoginScreen: View {
     @State private var phone = ""
     @State private var code = ""
     @StateObject private var nativeLogin = DYNativeLogin.shared
-    @State private var mfaCode = ""
     /// 默认手机号：默认扫码的话一打开就清会话开始轮询二维码
     @State private var mode: Mode = .code
     #if DEBUG
@@ -190,68 +189,6 @@ struct DYAppLoginScreen: View {
             }
         }
         .frame(maxWidth: .infinity)
-    }
-
-    /// 原生扫码：App 自己向抖音要二维码、自己轮询，不经过网页（登录后写接口用 App 自生成的密钥签名）
-    private var nativeForm: some View {
-        VStack(spacing: 14) {
-            switch nativeLogin.phase {
-            case .done:
-                Label("登录成功", systemImage: "checkmark.circle.fill").font(.headline)
-            case .failed(let why):
-                Text(why).font(.footnote).foregroundStyle(theme.status.danger.color(for: scheme))
-                Button("重试", systemImage: "arrow.clockwise") { Task { await nativeLogin.start() } }
-                    .ddGlassButton()
-            case .idle:
-                ProgressView("正在准备…").frame(height: 240)
-            case .loading:
-                ProgressView("正在取二维码…").frame(height: 240)
-            case .mfa:
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("需要短信安全验证").font(.headline)
-                    Text(nativeLogin.mfaHint).font(.footnote).foregroundStyle(DDPalette.textSecondary)
-                        .accessibilityIdentifier("douyin.login.mfa.hint")
-                    HStack(spacing: 10) {
-                        TextField("短信验证码", text: $mfaCode)
-                            .keyboardType(.numberPad).textContentType(.oneTimeCode)
-                            .accessibilityIdentifier("douyin.login.mfa.code")
-                        Button(nativeLogin.mfaCooldown > 0 ? "\(nativeLogin.mfaCooldown)s 后重发" : "重新发送") {
-                            Task { await nativeLogin.sendMfaCode() }
-                        }
-                        .disabled(nativeLogin.mfaCooldown > 0 || nativeLogin.mfaBusy)
-                        .accessibilityIdentifier("douyin.login.mfa.resend")
-                    }
-                    .padding(12).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: WuWeiDesign.Spacing.md))
-                    if !nativeLogin.mfaError.isEmpty {
-                        Text(nativeLogin.mfaError).font(.footnote).foregroundStyle(theme.status.danger.color(for: scheme))
-                            .accessibilityIdentifier("douyin.login.mfa.error")
-                    }
-                    Button {
-                        Task { await nativeLogin.submitMfaCode(mfaCode) }
-                    } label: {
-                        Group { if nativeLogin.mfaBusy { ProgressView() } else { Text("确认验证").bold() } }
-                            .frame(maxWidth: .infinity).padding(.vertical, 6)
-                    }
-                    .ddGlassButton()
-                    .disabled(mfaCode.filter(\.isNumber).count < 4 || nativeLogin.mfaBusy)
-                    .accessibilityIdentifier("douyin.login.mfa.submit")
-                }
-            case .waiting, .scanned:
-                if let d = nativeLogin.qrImage, let img = UIImage(data: d) {
-                    Image(uiImage: img).interpolation(.none).resizable().scaledToFit()
-                        .frame(width: 240, height: 240)
-                        .padding(10).background(Color.white, in: RoundedRectangle(cornerRadius: WuWeiDesign.Spacing.lg))
-                        .accessibilityIdentifier("douyin.login.native.qr")
-                }
-                Text(nativeLogin.phase == .scanned ? "已扫码，正在登录…" : "用另一台手机扫码登录")
-                    .font(.headline)
-                    .accessibilityIdentifier("douyin.login.native.status")
-            }
-            Text("拿另一台已登录抖音的手机，打开抖音 App 左上角「扫一扫」，对准这块屏幕上的二维码，在那台手机上确认。二维码过期会自动换新。")
-                .font(.footnote).foregroundStyle(DDPalette.textSecondary).multilineTextAlignment(.center)
-        }
-        .frame(maxWidth: .infinity)
-        .task { if nativeLogin.phase == .idle { await nativeLogin.start() } }
     }
 
     private func digits(_ s: String) -> String { s.filter(\.isNumber) }

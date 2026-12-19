@@ -10,12 +10,12 @@ fails=[]
 def ck(n,c):
  print(("PASS " if c else "FAIL ")+n)
  if not c: fails.append(n)
-ck("四项半径104三处", "channelFanRadius: CGFloat { 104 }" in dock and "homeFanRadius: CGFloat = 104" in home and "railFanRadius: CGFloat = 104" in feed)
+ck("频道四项半径104两处+视频菜单74", "channelFanRadius: CGFloat { 104 }" in dock and "homeFanRadius: CGFloat = 104" in home and "radius: CGFloat = 74" in feed)
 ck("消息五项半径130", "fanRadius: CGFloat = 130" in msgs)
 ck("无旧半径残留", all("142" not in x and "174" not in x for x in [dock,home,feed,msgs]))
-ck("绘制命中同常量", all(s in x for s,x in [("radius: Self.channelFanRadius",dock),("radius: Self.homeFanRadius",home),("radius: Self.railFanRadius",feed),("radius: Self.fanRadius",msgs),("radius: fanRadius, inner: 56",msgs)]))
-ck("四项命中阈值56", all(x.count("inner: 56, maxDistance: 56")==2 for x in [dock,home,feed]))
-ck("滑出阈值同步", all("> 56 {" in x for x in [dock,home,feed]) and "> 56 { fanScrubMovedOut" in msgs)
+ck("绘制命中同常量", all(s in x for s,x in [("radius: Self.channelFanRadius",dock),("radius: Self.homeFanRadius",home),("radius: Self.radius",feed),("radius: Self.fanRadius",msgs),("radius: fanRadius, inner: 56",msgs)]))
+ck("命中阈值同步", all(x.count("inner: 56, maxDistance: 56")==2 for x in [dock,home]) and feed.count("inner: 42, maxDistance: 42")==2)
+ck("滑出阈值同步", all("> 56 {" in x for x in [dock,home]) and "> 42 { scrubMovedOut" in feed and "> 56 { fanScrubMovedOut" in msgs)
 # 几何模拟：相邻不重叠、与内圈不重叠
 chord4=2*104*math.sin(math.radians(15)); chord5=2*130*math.sin(math.radians(11.25))
 ck("四项相邻分开", chord4>50)

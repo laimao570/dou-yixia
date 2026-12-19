@@ -74,7 +74,7 @@ final class VLCPlayerUIView: UIView {
         // VLC 按等比 fit 渲染（必有黑边）。把渲染层放大到「刚好铺满」即可：竖屏视频按宽度、横屏按高度，
         // 超出屏幕部分看不见（居中缩放，裁切对称）。
         let video = vs.width / vs.height, screen = bounds.width / bounds.height
-        // 只在视频和屏幕同向时放大：竖屏看竖屏铺满宽度、横屏看横屏铺满高度；竖屏看横屏保持原样
+        // 全屏档一律放大铺满（小画面强制拉大）；小画面档倍数 1 完整居中
         let s = alwaysFill ? CGFloat(max(screen / video, video / screen))
             : DYVideoFit.vlcScale(fillWidth: fillWidth, videoAspect: video, screenAspect: screen)
         let t = CATransform3DMakeScale(s, s, 1)

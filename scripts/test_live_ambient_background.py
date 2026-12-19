@@ -78,18 +78,6 @@ let redEdge = DYLiveAmbientTreatment.backdrop(artwork: DYLiveAmbientRGB(red: 1, 
 check(redEdge.red > redEdge.green && redEdge.red > redEdge.blue, "saturated red keeps its hue")
 check(redEdge.red < 0.55, "saturated red does not become neon")
 
-var stripe = [UInt8](repeating: 0, count: 5 * 4)
-stripe[8] = 255
-stripe[9] = 255
-stripe[10] = 255
-stripe[11] = 255
-let sharp = DYLiveAmbientBitmap(width: 5, height: 1, rgba: stripe)
-let blurred = DYLiveAmbientBlur.boxBlur(sharp, radius: 1)
-check(blurred.rgba[0] == 0 && blurred.rgba[4] == 85 && blurred.rgba[8] == 85 && blurred.rgba[12] == 85 && blurred.rgba[16] == 0, "a one-pixel spike spreads to its neighbors")
-let soft = DYLiveAmbientBlur.soften(sharp)
-check(soft.width == 5 && soft.height == 1, "soften keeps the bitmap size")
-check(Int(soft.rgba[8]) < 255, "soften removes a hard edge")
-
 let memo = DYLiveAmbientMemo<Int>(limit: 2)
 var builds = 0
 let first = memo.resolve(key: "room-a") { builds += 1; return 7 }
@@ -203,20 +191,6 @@ for fixture in fixtures {
     }
 }
 check(DYLiveAmbientTreatment.composited(nil, location: 0.5).red < 0.08, "missing artwork still uses the dark plate")
-
-let timingSample = paint(72, 72, fieldBlue, [(0, 0, 8, 8, logoRed)])
-let rounds = 20
-let blurStarted = Date()
-for _ in 0..<rounds {
-    _ = DYLiveAmbientPalette.extract(from: DYLiveAmbientBlur.soften(timingSample))
-}
-let blurSeconds = Date().timeIntervalSince(blurStarted)
-let directStarted = Date()
-for _ in 0..<rounds {
-    _ = DYLiveAmbientPalette.extract(from: timingSample)
-}
-let directSeconds = Date().timeIntervalSince(directStarted)
-print(String(format: "PALETTE_TIMING blur=%.3fms direct=%.3fms", blurSeconds / Double(rounds) * 1000, directSeconds / Double(rounds) * 1000))
 
 if failures.isEmpty {
     print("DYLiveAmbient passed")

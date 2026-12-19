@@ -1,13 +1,15 @@
 import CoreGraphics
 import Foundation
 
-/// 铺满宽度。默认仍然打开：视频和屏幕同向时 Aspect Fill，异向时保持 Aspect Fit。
-/// 播放容器始终铺满屏幕；关掉铺满后，内容缩小，四周露出已有的环境光。
+/// 画面样式二选一（洋洋定）：小画面居中（完整画面 Aspect Fit，大画面强制缩小到小画幅）
+/// 或全屏大画面（Aspect Fill 铺满，小画面强制拉大到全屏，超出部分裁掉）。
+/// 不再按横竖方向混排：选哪种，所有视频/直播/图文就统一哪种。设置页可切换，
+/// 播放页捏合/更多菜单开关与它共用同一偏好键，改一处处处生效。
 enum DYVideoFit {
     static let preferenceKey = "douyin_autofit_v1"
-    static let title = "铺满宽度"
+    static let title = "全屏大画面"
     static let moreIdentifier = "douyin.quick.fit"
-    /// 与原来的 @AppStorage 默认值一致。本热修不改默认缩放策略。
+    /// 默认全屏大画面（与原 @AppStorage 默认值一致）；设置里可改小画面。
     static let defaultFillWidth = true
     /// 松手后临时捏合缩放必须回到 1，模式只由 fillWidth 决定。
     static let releasedScale: CGFloat = 1
@@ -28,6 +30,20 @@ enum DYVideoFit {
     enum Presentation: Equatable {
         case aspectFill
         case aspectFit
+    }
+
+    /// 设置页「画面样式」两档，与 fillWidth 偏好一一对应（同一存储键，不另存一份）。
+    enum FrameStyle: String, CaseIterable, Identifiable {
+        case small
+        case fullscreen
+        var id: String { rawValue }
+        var title: String { self == .small ? "小画面" : "全屏" }
+        var subtitle: String {
+            self == .small ? "完整画面居中显示，大画面也缩小到小画幅"
+                           : "铺满整个屏幕，小画面也拉大到全屏"
+        }
+        var fillWidth: Bool { self == .fullscreen }
+        init(fillWidth: Bool) { self = fillWidth ? .fullscreen : .small }
     }
 
     static func showsLabeledControl(on surface: Surface) -> Bool {
@@ -70,8 +86,9 @@ enum DYVideoFit {
         (videoAspect < 1) == (screenAspect < 1)
     }
 
+    /// 统一判定，不看横竖方向：全屏档一律 Fill（小画面强制拉大），小画面档一律 Fit（大画面强制缩小）。
     static func presentation(fillWidth: Bool, videoAspect: Double, screenAspect: Double) -> Presentation {
-        (fillWidth && sameOrientation(videoAspect: videoAspect, screenAspect: screenAspect)) ? .aspectFill : .aspectFit
+        fillWidth ? .aspectFill : .aspectFit
     }
 
     /// 全屏容器不变。Fit 时返回居中内容尺寸，短边留给环境光。
@@ -101,6 +118,26 @@ enum DYVideoFit {
         let slack = viewport.height - fitted.height
         guard slack > 2 else { return 0 }
         return min(max((topReserve - bottomReserve) / 2, -slack / 2), slack / 2)
+    }
+
+    /// 画幅下端在容器里的 y（画面居中 + 可用区偏移，与 DYClosedPortraitAlignment 同口径）。
+    /// 进度条贴这条线下方，不再固定贴屏幕底。
+    static func frameBottomY(container: CGSize, videoAspect: Double, fillWidth: Bool,
+                             topReserve: CGFloat, bottomReserve: CGFloat, isDuo: Bool) -> CGFloat {
+        let fitted = contentSize(container: container, videoAspect: videoAspect, fillWidth: fillWidth)
+        let offset = mediaCenterOffset(viewport: container, fitted: fitted,
+                                       topReserve: topReserve, bottomReserve: bottomReserve, isDuo: isDuo)
+        return container.height / 2 + offset + fitted.height / 2
+    }
+
+    /// 进度条轨道中心 y：紧贴画幅下端下方 gap 处；全屏档画幅下端就是屏底，
+    /// 钳到 maxTrackY（底栏/安全区之上）贴底显示，不探出屏幕。
+    static func progressTrackY(container: CGSize, videoAspect: Double, fillWidth: Bool,
+                               topReserve: CGFloat, bottomReserve: CGFloat, isDuo: Bool,
+                               gap: CGFloat, maxTrackY: CGFloat) -> CGFloat {
+        let bottom = frameBottomY(container: container, videoAspect: videoAspect, fillWidth: fillWidth,
+                                  topReserve: topReserve, bottomReserve: bottomReserve, isDuo: isDuo)
+        return min(bottom + gap, maxTrackY)
     }
 
     /// Keep the pager and player at their original size while moving the rendered image.

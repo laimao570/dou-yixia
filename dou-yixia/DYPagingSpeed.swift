@@ -33,8 +33,12 @@ struct DYPagingSpeedBridge: UIViewRepresentable {
     func makeUIView(context: Context) -> DYPagingSpeedHost { DYPagingSpeedHost() }
     func updateUIView(_ view: DYPagingSpeedHost, context: Context) {
         let listChanged = view.ids != ids
+        let currentChanged = view.currentID != currentID
         view.ids = ids
         view.currentID = currentID
+        // 当前条被外部改掉（跳转）时对齐位置；滑动收尾切当前条时本来就对齐，
+        // snapToCurrent 内部守卫会直接跳过，不再靠 jumpToken 状态变化多触发一轮整树重算
+        if currentChanged { view.snapToCurrent() }
         if listChanged { view.listChanged() }
         if let jumpToken, view.jumpToken != jumpToken {
             view.jumpToken = jumpToken
@@ -200,6 +204,9 @@ final class DYPagingDelegate: NSObject, UIScrollViewDelegate {
     private let didSettle: (String) -> Void
     private let willSettle: (String) -> Void
     private var targetID: String?
+    /// 收尾目标下标缓存：tick 每帧（120Hz）不再对整表 firstIndex 线性找目标页，
+    /// 只 O(1) 校验缓存下标仍指向目标 id，列表变了对不上才回退线性找。
+    private var targetIndex: Int?
     /// 这次拖动以哪一页为起点。快速连刷时上一次收尾动画还没停住就被新的拖动打断，
     /// currentID 还没切（停稳才切），仍是上一次起拖的那一条；按它算，列表已经快到下一条了，
     /// 这次快甩只会被判成「去下一条」= 落回上一次就要去的那一页，看起来像跟手上去又弹回。必须以上一次正要去的那一页为起点。
@@ -214,7 +221,8 @@ final class DYPagingDelegate: NSObject, UIScrollViewDelegate {
     @MainActor static var settleEndsAt: CFTimeInterval = 0
     /// 收尾动画剩最后这么久时就切当前条起播
     static let earlyStart: TimeInterval = 0
-    static let prestartLead: TimeInterval = 0.15
+    // 预起播只提前 80ms：以前 150ms 几乎收尾一开始新播放器就解码，和旧页+收尾动画抢帧
+    static let prestartLead: TimeInterval = 0.08
     static let prestart = Notification.Name("dd.pager.prestart")
     private var prestarted = false
     private var earlyFired = false
@@ -285,6 +293,7 @@ final class DYPagingDelegate: NSObject, UIScrollViewDelegate {
         // 先记住被打断的收尾要去哪一页，再停动画
         dragBaseID = targetID ?? currentID()
         stop()
+        MainActor.assumeIsolated { DDScrollGate.shared.begin() }
         dragStartY = scrollView.contentOffset.y
         dragSamples.removeAll(keepingCapacity: true)
         recordSample(scrollView)
@@ -331,13 +340,17 @@ final class DYPagingDelegate: NSObject, UIScrollViewDelegate {
             DYLiveModel.log("DDFORCE next=\(items[index].suffix(4)) 未就绪直接放行")
         }
         targetID = items[index]
+        targetIndex = index
         target = targetContentOffset.pointee
         // Prevent system deceleration; CADisplayLink then moves to the system-selected page.
         targetContentOffset.pointee = scrollView.contentOffset
     }
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
         original?.scrollViewDidEndDragging?(scrollView, willDecelerate: decelerate)
-        guard target != nil else { return }
+        guard target != nil else {
+            MainActor.assumeIsolated { DDScrollGate.shared.end() }
+            return
+        }
         start = scrollView.contentOffset; startTime = CACurrentMediaTime()
         expected = start; jumpFixes = 0; earlyFired = false; prestarted = false
         // 剩余距离越长越久（0.22–0.32s），不再固定 0.10s 一闪而过
@@ -363,17 +376,22 @@ final class DYPagingDelegate: NSObject, UIScrollViewDelegate {
     }
     @objc private func panChanged(_ gesture: UIPanGestureRecognizer) {
         if gesture.state == .cancelled || gesture.state == .failed {
+            MainActor.assumeIsolated { DDScrollGate.shared.end() }
             // A cancelled gesture must never commit the previous gesture's target.
             DDAudioFloor.cancel("gesture-\(gesture.state == .cancelled ? "cancelled" : "failed")")
             reconcileAfterLayout()
         }
     }
     func tick(_ displayLink: CADisplayLink) {
+        let allIDs = ids()
+        let resolvedIndex = targetIndex.flatMap { allIDs.indices.contains($0) && allIDs[$0] == targetID ? $0 : nil }
+            ?? targetID.flatMap { allIDs.firstIndex(of: $0) }
         guard let scroll, let capturedTarget = target, let targetID,
-              let index = ids().firstIndex(of: targetID), scroll.delegate === self,
+              let index = resolvedIndex, scroll.delegate === self,
               !scroll.isDragging, scroll.window != nil else {
             // 收尾没走完就被中止（不是被新的拖动打断）：列表回到当前条 = 回弹，把权还给原页
             if let s = self.scroll, !s.isDragging { DDAudioFloor.cancel("settle-abort") }
+            MainActor.assumeIsolated { DDScrollGate.shared.end() }
             stop(); return
         }
         // Re-resolve the stable item, never write an index captured from an older list.
@@ -409,6 +427,7 @@ final class DYPagingDelegate: NSObject, UIScrollViewDelegate {
             // 先提交出声权再切当前条：新页 isActive 起播那一刻规则已经允许它出声
             DDAudioFloor.commit(targetID, via: "settle")
             didSettle(targetID)
+            MainActor.assumeIsolated { DDScrollGate.shared.end() }
         }
     }
     /// 自动连播：从当前页滑到下一页（跟手滑收尾同一套 tick，结束时 didSettle 起播）。
@@ -418,7 +437,9 @@ final class DYPagingDelegate: NSObject, UIScrollViewDelegate {
         guard let scroll, scroll.delegate === self, scroll.window != nil, !scroll.isDragging,
               link == nil, currentID() == from, let index = ids().firstIndex(of: to) else { return false }
         let y = CGFloat(index) * scroll.bounds.height - scroll.adjustedContentInset.top
+        MainActor.assumeIsolated { DDScrollGate.shared.begin() }
         targetID = to
+        targetIndex = index
         target = CGPoint(x: scroll.contentOffset.x, y: y)
         start = scroll.contentOffset; startTime = CACurrentMediaTime()
         expected = start; jumpFixes = 0; earlyFired = false; prestarted = false
@@ -456,10 +477,8 @@ final class DYPagingDelegate: NSObject, UIScrollViewDelegate {
     }
     private var realignGeneration = 0
     private func realign(tag: String) {
-        if let scroll {
-            let idx = currentID().flatMap { ids().firstIndex(of: $0) }
-            DYLiveModel.log("DDROTATE check \(tag) link=\(link != nil) owner=\(scroll.delegate === self) track=\(scroll.isTracking) idx=\(idx.map(String.init) ?? "-") ids=\(ids().count) h=\(Int(scroll.bounds.height)) off=\(Int(scroll.contentOffset.y)) content=\(Int(scroll.contentSize.height)) inset=\(Int(scroll.adjustedContentInset.top))")
-        }
+        // 以前每次 realign（列表一变就排 7 次）都先线性找下标 + 拼一条诊断日志，
+        // 正常对齐时纯浪费主线程；只在真要纠偏时才记（下面 DDROTATE realign）。
         guard link == nil, let scroll, scroll.delegate === self, !scroll.isTracking,
               let id = currentID(), let index = ids().firstIndex(of: id), scroll.bounds.height > 0 else { return }
         let want = CGFloat(index) * scroll.bounds.height - scroll.adjustedContentInset.top
@@ -477,8 +496,9 @@ final class DYPagingDelegate: NSObject, UIScrollViewDelegate {
             scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: false)
         }
     }
-    private func stop() { link?.invalidate(); link = nil; target = nil; targetID = nil; expected = nil }
+    private func stop() { link?.invalidate(); link = nil; target = nil; targetID = nil; targetIndex = nil; expected = nil }
     func detach() {
+        MainActor.assumeIsolated { DDScrollGate.shared.end() }
         // 收尾中被拆（切频道 / 换界面模式）：这次交接不会再有提交，按取消把权还给原页，别让两页一直禁声
         if link != nil || target != nil { DDAudioFloor.cancel("detach") }
         stop()

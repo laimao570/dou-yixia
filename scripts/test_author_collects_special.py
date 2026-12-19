@@ -29,8 +29,8 @@ assert '设为特别关注' not in author and '取消特别关注' not in author
 assert 'douyin.author.special' not in author and 'douyin.author.block' in author
 assert 'confirmBlock = true' in author  # 拉黑二次确认保留
 
-# 特别关注状态读取 + 写入回执校验
+# 特别关注状态只读（写入入口已随菜单移除，死代码已删）
 assert 'special_follow_status' in more
-assert 'specialFollowUser' in manage and 'specialStatus' in manage
+assert 'specialFollowUser' not in manage and 'specialStatus' in manage
 assert '抖音没有确认，请到对方主页核对' in manage
 print('author collects special ok')

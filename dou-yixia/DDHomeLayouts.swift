@@ -995,9 +995,16 @@ struct DDLayoutHomeView: View {
     private var thumbRows: some View {
         let columns = contentWidth > 900 ? 6 : (contentWidth > 640 ? 5 : 3)
         let items = allThumbs
-        let rows: [[DYAweme]] = stride(from: 0, to: items.count, by: columns).map {
-            Array(items[$0..<min($0 + columns, items.count)])
+        // 分行结果缓存：主页 body 每轮重算（选中/刷新/预览就绪）以前都把整表
+        // 重新切行复制一遍，条数越刷越多越贵；数据签名+列数没变就复用。
+        let rowsSig = "\(rowSignature)|\(columns)|\(items.count)"
+        if rowCache.rowsSignature != rowsSig {
+            rowCache.rowsSignature = rowsSig
+            rowCache.rows = stride(from: 0, to: items.count, by: columns).map {
+                Array(items[$0..<min($0 + columns, items.count)])
+            }
         }
+        let rows = rowCache.rows
         return LazyVStack(alignment: .leading, spacing: 14) {
             ForEach(Array(rows.enumerated()), id: \.offset) { rowIndex, row in
                 HStack(alignment: .top, spacing: 10) {
@@ -1547,6 +1554,8 @@ private final class DDHomeRowCache {
     var signature = ""
     var daily: [DYAweme] = []
     var all: [DYAweme] = []
+    var rowsSignature = ""
+    var rows: [[DYAweme]] = []
 }
 
 /// 卡片标题统一口径（第二十二轮追加，洋洋：要两行就都两行、左对齐）：
@@ -1612,6 +1621,20 @@ private struct DDMarqueeText: View {
 
     @State private var lineHeight: CGFloat = 22
     var body: some View {
+        // 未点选的标题本来就静止：直接一行裁剪文本，不挂 GeometryReader +
+        // 隐藏测宽文本。列表一屏几十张卡，每张都量宽/量高是滚动布局大户；
+        // 点选 active 后才换上下面整套滚动机器（观感口径不变）。
+        if !active {
+            Text(text).font(font).foregroundStyle(color).lineLimit(1)
+                .truncationMode(.clip)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityLabel(text)
+        } else {
+            marqueeBody
+        }
+    }
+
+    private var marqueeBody: some View {
         // 第二十三轮追加（显示不完全）：GeometryReader 只拿父级给的宽度
         // （YouTube 标题列=头像右侧剩余宽），滚动文字严格裁剪在容器内，
         // 不压头像、不溢出屏幕右缘。旧 overlay+fixedSize 会把整行撑宽。

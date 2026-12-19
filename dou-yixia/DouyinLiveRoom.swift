@@ -1331,16 +1331,6 @@ final class DYLiveModel: ObservableObject {
         }
     }
 
-    /// 一级分类「关注」：把整条流换成关注主播的开播列表，仍可上下滑换台
-    func openFollowed(_ bridge: DouyinBridge) {
-        guard !followLive.isEmpty else { return }
-        zone = nil; reset()
-        rooms = followLive; currentID = followLive.first?.id
-        followedOnly = true // 关注列表到末尾不能混入推荐直播。
-        fetchedAt = Date()
-        Self.log("DDLIVE_FOLLOWED count=\(followLive.count)")
-    }
-
     /// 一级分类「精选」：不论之前是关注列表还是游戏专区，都回到推荐直播流
     func backToFeatured(_ bridge: DouyinBridge) {
         zone = nil; reset()
@@ -2721,7 +2711,7 @@ private struct DYLiveRoomPage: View {
                         Color.black
                         // 省电预加载截到的真实画面优先（划的过程中、现连出画前都垫着它），没有才用封面
                         let frame = model.previewFrame(for: room.id)
-                        let fills = model.fillScreen && room.portrait == (geo.size.height >= geo.size.width)
+                        let fills = model.fillScreen   // 画面样式统一：全屏档封面也铺满，不看横竖方向
                         let aspect = frame.map { $0.size.width / max($0.size.height, 1) } ?? (room.portrait ? 9.0 / 16 : 16.0 / 9)
                         let box = fills ? geo.size
                             : DYVideoFit.contentSize(container: geo.size, videoAspect: aspect, fillWidth: false)

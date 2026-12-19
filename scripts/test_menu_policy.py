@@ -123,23 +123,13 @@ class MenuPolicyTests(unittest.TestCase):
         self.assertEqual(top.count(".frame(minWidth: 44, minHeight: 44)"), 2)
 
     def test_current_item_menu(self):
-        menu = block(UPSTREAM_PAGE, "private func moreMenu")
-        quick = block(menu, "ControlGroup")
-        self.assertIn("DYForwardMenu(item: item, bridge: bridge, foreground: fg)", quick)
-        self.assertIn('"下载"', quick)
-        self.assertNotIn("ShareLink", menu)
-        self.assertNotIn("danmaku", quick.lower())
-        self.assertLess(quick.index("DYForwardMenu"), quick.index('"不感兴趣"'))
-        self.assertLess(quick.index('"不感兴趣"'), quick.index('"下载"'))
-        self.assertNotIn("role: .destructive", quick)
-        self.assertEqual(menu.count('"不感兴趣"'), 1)
-        # 表层：倍速 / 静音 / 听书 / 自动连播 + 发弹幕；刷新推荐、弹幕设置、界面都只在设置页
-        for token in ('"douyin.quick.speed"', "$muted", "$bgPlay", "$autoNext", '"douyin.quick.autonext"',
-                      '"发弹幕"', "dm.showInput = true", "danmakuFocused = true", "moreExtras"):
-            self.assertIn(token, menu)
-        for gone in ("DYDanmakuOptions", "$chromeModeRaw", '"刷新推荐"', "界面模式"):
-            self.assertNotIn(gone, menu)
-        self.assertLess(menu.index('"发弹幕"'), menu.index("moreExtras"))
+        # 旧「更多」菜单/侧栏已删（半包围悬浮簇取代：点赞/评论/收藏/转发，中心作者头像）
+        for gone in ("private func moreMenu", "private func railSlots", "DYRailMoreLabel", "toggleRail"):
+            self.assertNotIn(gone, FEED)
+        actions = block(UPSTREAM_PAGE, "private func actions")
+        self.assertIn("DYVideoInteractionCluster(", actions)
+        for token in ("onLike: onLike", "onComments: onComments", "onCollect: onCollect", "onAuthor:"):
+            self.assertIn(token, actions)
 
     def test_danmaku_settings_only_in_settings_screen(self):
         self.assertNotIn("struct DYDanmakuOptions", EXTRAS)

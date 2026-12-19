@@ -147,6 +147,8 @@ struct DYImageGallery: View {
     var onDoubleTap: (() -> Void)? = nil
 
     @Environment(\.ddCoverLevel) private var coverLevel
+    /// 画面样式与视频共用：全屏档图文也铺满，小画面档完整居中
+    @AppStorage(DYVideoFit.preferenceKey) private var frameFullscreen = DYVideoFit.defaultFillWidth
     @StateObject private var audio = DYGalleryAudio()
     @State private var playbackID = UUID()
     @State private var prefetchTask: Task<Void, Never>?
@@ -186,21 +188,26 @@ struct DYImageGallery: View {
             ForEach(Array(images.enumerated()), id: \.offset) { index, s in
                 ZStack {
                     CachedAsyncImage(url: URL(string: s)) { img in
-                        img.resizable().scaledToFit()
+                        if frameFullscreen {
+                            img.resizable().scaledToFill()
+                        } else {
+                            img.resizable().scaledToFit()
+                        }
                     } placeholder: {
                         ProgressView()
                     }
                     // 实况照片：当前这一页循环播放配套短视频（静音，背景音乐照常），出画面后淡入盖住静态图
                     if let live = liveURL(at: index), isActive, page == index {
-                        DYLiveClipView(url: live)
+                        DYLiveClipView(url: live, fillWidth: frameFullscreen)
                     }
                 }
                 // 画面在可用区（顶部模式按钮与底部作者信息/进度点之间）正中：
                 // 先按预留收可用区，再撑满整页居中。原来图集没撑满，
                 // 父级 ZStack 是 bottomLeading 对齐，画面被压到贴下、顶部大片黑。
-                .padding(.top, topReserve)
-                .padding(.bottom, bottomReserve)
+                .padding(.top, frameFullscreen ? 0 : topReserve)
+                .padding(.bottom, frameFullscreen ? 0 : bottomReserve)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .clipped()
                 .tag(index)
             }
         }
@@ -267,10 +274,11 @@ struct DYImageGallery: View {
 /// 实况照片的短视频：静音循环，首帧就绪后淡入；失败时保持静态图，不影响翻页和音乐。
 struct DYLiveClipView: View {
     let url: URL
+    var fillWidth = false
     @StateObject private var model = DYLiveClipModel()
 
     var body: some View {
-        DYLiveClipLayer(player: model.player, onReady: { model.ready = true })
+        DYLiveClipLayer(player: model.player, fillWidth: fillWidth, onReady: { model.ready = true })
             .opacity(model.ready ? 1 : 0)
             .animation(.easeIn(duration: 0.2), value: model.ready)
             .allowsHitTesting(false)
@@ -305,17 +313,20 @@ final class DYLiveClipModel: ObservableObject {
 
 private struct DYLiveClipLayer: UIViewRepresentable {
     let player: AVPlayer
+    var fillWidth = false
     let onReady: () -> Void
 
     func makeUIView(context: Context) -> DYLiveClipUIView {
         let v = DYLiveClipUIView()
         v.playerLayer.player = player
-        v.playerLayer.videoGravity = .resizeAspect
+        v.playerLayer.videoGravity = fillWidth ? .resizeAspectFill : .resizeAspect
         v.onReady = onReady
         return v
     }
 
-    func updateUIView(_ uiView: DYLiveClipUIView, context: Context) {}
+    func updateUIView(_ uiView: DYLiveClipUIView, context: Context) {
+        uiView.playerLayer.videoGravity = fillWidth ? .resizeAspectFill : .resizeAspect
+    }
 }
 
 private final class DYLiveClipUIView: UIView {

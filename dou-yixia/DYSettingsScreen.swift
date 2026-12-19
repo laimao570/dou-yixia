@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// 完整设置页：「更多 → 设置」点进来。行样式与 GuoDuo 一致：苹果设置同款分组定色图标块、绿色开关 + 标题 / 小字说明 + 右侧控件。
-/// 当前视频相关的操作（转发 / 不感兴趣 / 下载 / 倍速 / 静音 / 听书 / 自动连播 / 发弹幕）和铺满宽度都在播放页菜单，这里不重复。
+/// 当前视频相关的操作（转发 / 不感兴趣 / 下载 / 倍速 / 静音 / 听书 / 自动连播 / 发弹幕）和画面样式开关都在播放页菜单，这里不重复。
 struct DYSettingsScreen: View {
     /// 清缓存后让宿主把当前视频重新挂回播放器
     var onCacheCleared: () -> Void = {}
@@ -19,6 +19,7 @@ struct DYSettingsScreen: View {
     @AppStorage(DYDuoStatusPrefs.outerShowKey) private var outerStatusShown = false
     @AppStorage(DDFrameRateCap.key) private var cap60 = false
     @AppStorage(DYLetterboxFill.key) private var letterboxBlur = DYLetterboxFill.defaultOn
+    @AppStorage(DYVideoFit.preferenceKey) private var frameFullscreen = DYVideoFit.defaultFillWidth
     @AppStorage(DYAutoPiP.storageKey) private var autoPiP = false
     @AppStorage(DYLaunchMute.key) private var launchMuted = false
     @AppStorage(DYHashtagFilter.storageKey) private var blockedHashtags = ""
@@ -114,7 +115,21 @@ struct DYSettingsScreen: View {
                     }
                 }
 
-                DDGlassSection(title: "播放", footer: "倍速、静音、听书、自动连播、铺满宽度、发弹幕在播放页菜单里。") {
+                DDGlassSection(title: "播放", footer: "倍速、静音、听书、自动连播、发弹幕在播放页菜单里；播放页捏合也能切画面样式。") {
+                    DDSettingRow(icon: "rectangle.inset.filled", tint: DDSettingTint.orange, title: "画面样式",
+                                 subtitle: DYVideoFit.FrameStyle(fillWidth: frameFullscreen).subtitle) {
+                        Picker("画面样式", selection: Binding(
+                            get: { DYVideoFit.FrameStyle(fillWidth: frameFullscreen) },
+                            set: { frameFullscreen = $0.fillWidth }
+                        )) {
+                            ForEach(DYVideoFit.FrameStyle.allCases) { style in
+                                Text(style.title).tag(style)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .frame(width: 150)
+                        .accessibilityIdentifier("settings.frameStyle")
+                    }
                     DDSettingRow(icon: "sun.max.fill", tint: DDSettingTint.orange, title: "黑边填充",
                                  subtitle: "没铺满时用封面模糊铺底；关掉为纯黑") {
                         Toggle("黑边填充", isOn: $letterboxBlur).labelsHidden().tint(Color(uiColor: .systemGreen))

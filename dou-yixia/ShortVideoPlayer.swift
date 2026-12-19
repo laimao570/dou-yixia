@@ -243,12 +243,6 @@ enum DYMedia {
         h["Referer"] = "https://live.douyin.com/"
         return h
     }
-    /// 直播 HLS：CDN 认 live.douyin.com 的 Referer，不带会 403（表现为一直转圈/黑屏）
-    static func liveAsset(_ url: URL) -> AVURLAsset {
-        var h = headers
-        h["Referer"] = "https://live.douyin.com/"
-        return AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": h])
-    }
 }
 
 extension PlayerPage {
@@ -333,17 +327,6 @@ enum DYBoostTiming {
     func end() { control?.end() }
 }
 
-/// 根层按钮列：当前页长按加速时淡出。单独订阅 DYBoostRouter，不让整页跟着重算。
-struct DDBoostFade<Content: View>: View {
-    @ObservedObject private var router = DYBoostRouter.shared
-    @ViewBuilder var content: () -> Content
-    var body: some View {
-        content()
-            .opacity(router.boosting ? 0 : 1)
-            .animation(.easeOut(duration: 0.15), value: router.boosting)
-    }
-}
-
 /// 给按钮加「按住 0.3 秒进入加速、松手恢复」。GestureState 在松手和被系统取消时都会复位，不会卡在加速状态。
 struct DYHoldBoost: ViewModifier {
     let control: DYBoostControl
@@ -403,7 +386,7 @@ struct PlayerPage: View {
     let onEnded: (() -> Void)?
     let onDoubleTap: (() -> Void)?
     let onSavePosition: (Double) -> Void
-    /// 竖屏时视频比屏幕窄（左右黑边）→ 放大铺满宽度；关掉则保持完整画面（上下留边）
+    /// 画面样式：true 全屏大画面（强制拉大铺满），false 小画面居中（强制缩小完整显示）
     var fillWidth: Bool = true
     var onFillWidthChange: ((Bool) -> Void)? = nil
     var topInset: CGFloat = 0
@@ -437,8 +420,12 @@ struct PlayerPage: View {
     var boost: DYBoostControl? = nil
     var onHorizontalDrag: ((CGFloat, CGFloat) -> Void)? = nil
     var onHorizontalDragEnd: ((CGFloat, CGFloat, CGFloat, Bool) -> Void)? = nil
-    /// 上一次刷新「正在播放」信息的位置（约每秒一次）
-    @State private var lastNowPlaying = -10.0
+    /// 上一次刷新「正在播放」信息的位置（约每秒一次）。放 tickBox 引用盒子：
+    /// 以前是 @State，播放中每秒写一次 = 整页（画面/信息/按钮列）每秒重算一轮。
+    private var lastNowPlaying: Double {
+        get { tickBox.lastNowPlaying }
+        nonmutating set { tickBox.lastNowPlaying = newValue }
+    }
     /// 静音（右下角按钮，全局记住）
     @AppStorage("douyin_muted_v1") private var muted = false
     /// 实际要不要出声：用户静音，或分页器还没把出声权交给这一条（抬手要走 / 还没停住提交），都按静音处理。
@@ -474,12 +461,28 @@ struct PlayerPage: View {
     /// 用户是不是手动暂停了：回前台不能把「我自己按的暂停」当成后台中断接着播。
     @State private var userPaused = false
     @State private var seeking = false
-    @State private var seekPreview: Double = 0
-    @State private var seekDelta: Double = 0
+    /// 拖动中的预览位置/落点/预览图放独立观察盒：手指每动一帧都写，
+    /// 以前是 @State，拖进度/横滑快进时整页（画面+信息+按钮列）逐帧重算。
+    /// 现在只有 HUD 与进度条两个小 reader 跟着刷（同 DDPlaybackClock 口径）。
+    @State private var seekBox = DDSeekBox()
+    private var seekPreview: Double {
+        get { seekBox.preview }
+        nonmutating set { seekBox.preview = newValue }
+    }
+    private var seekDelta: Double {
+        get { seekBox.delta }
+        nonmutating set { seekBox.delta = newValue }
+    }
     /// 第二十轮追加：拖进度条时手指在进度条坐标系的 x，预览气泡（时间+缩略图）跟随手指；
     /// 横滑快进没有落点坐标时为 nil，气泡居中显示
-    @State private var seekFingerX: CGFloat?
-    @State private var previewImage: UIImage?
+    private var seekFingerX: CGFloat? {
+        get { seekBox.fingerX }
+        nonmutating set { seekBox.fingerX = newValue }
+    }
+    private var previewImage: UIImage? {
+        get { seekBox.image }
+        nonmutating set { seekBox.image = newValue }
+    }
     @State private var lastPreviewAt: Double = 0
     /// 预览图请求代号：旧请求晚回来不许盖掉新位置的图（拖动时预览停在 0:00 的主因之一）
     @State private var previewGen = 0
@@ -562,6 +565,13 @@ struct PlayerPage: View {
     private var showsVideoAboveComments: Bool { isActive && commentVideoFrame != nil }
 
     private var fillsVideoPlane: Bool { fillWidth && !showsVideoAboveComments }
+    /// 画幅下端 y（进度条/拖动气泡贴它）：与画面居中偏移同口径。
+    private func frameBottomY(container: CGSize) -> CGFloat {
+        DYVideoFit.frameBottomY(container: container, videoAspect: videoAspect, fillWidth: fillsVideoPlane,
+                                topReserve: DYVideoFit.mediaTopReserve(safeTop: DYDuoMetrics.windowSafeTop),
+                                bottomReserve: DYVideoFit.mediaBottomReserve(safeBottom: DYDuoMetrics.windowBottomInset),
+                                isDuo: DYDuoMetrics.isDuoHardware)
+    }
     /// 实际播放速度（含按住的临时 2 倍）：播放器、音频引擎、弹幕时钟和倍速角标都认这一个值
     private var actualRate: Double { rateBoost ? 2 : effectiveRate }
     private var playRate: Float { Float(actualRate) }
@@ -726,16 +736,19 @@ struct PlayerPage: View {
             #endif
             // 沉浸模式下横滑快进也要有预览和目标时间，否则不知道拖到哪了
             if seeking {
-                if let fx = seekFingerX {
-                    // 预览气泡跟随手指：x 钳在屏内不探出，y 固定在进度条上方
-                    GeometryReader { g in
+                DDSeekReader(box: seekBox) { box in
+                    if let fx = box.fingerX {
+                        // 预览气泡跟随手指：x 钳在屏内不探出，y 固定在进度条上方
+                        GeometryReader { g in
+                            seekHUD
+                                .position(x: min(max(fx, 124 * ui), max(124 * ui, g.size.width - 124 * ui)),
+                                          // 气泡贴进度条上方：小画面时进度条在画幅下端，气泡跟着上移
+                                          y: max(120 * ui, min(g.size.height - 190 * ui, frameBottomY(container: g.size) - 72 * ui)))
+                        }
+                        .allowsHitTesting(false)
+                    } else {
                         seekHUD
-                            .position(x: min(max(fx, 124 * ui), max(124 * ui, g.size.width - 124 * ui)),
-                                      y: max(120 * ui, g.size.height - 190 * ui))
                     }
-                    .allowsHitTesting(false)
-                } else {
-                    seekHUD
                 }
             }
             if !usesClassicVideoLayout && !cleanScreen && isActive && !isPlaying && (player != nil || vlc != nil) && !seeking {
@@ -776,21 +789,38 @@ struct PlayerPage: View {
                     .allowsHitTesting(false)
             }
         }
-        .overlay(alignment: .bottom) {
-            // 沉浸模式平时不画进度条；横滑快进期间临时显示一条只读进度，松手即收
+        .overlay(alignment: .topLeading) {
+            // 沉浸模式平时不画进度条；横滑快进期间临时显示一条只读进度，松手即收。
+            // 进度条统一紧贴画幅下端下方：小画面时在小画幅正下方，全屏时钳到
+            // 底栏/安全区之上贴屏底（画幅下端就是屏底，不能探出屏幕）。
             if isActive && (!cleanScreen || cleanScreen && seeking) {
-                DDClockReader(clock: clock) { cur in
-                progressBar(cur)
-                    .allowsHitTesting(!cleanScreen)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("视频进度")
-                    .accessibilityValue("\(Int(cur.isFinite ? cur : 0)) / \(Int(duration.isFinite ? duration : 0)) 秒")
-                    .accessibilityIdentifier("douyin.progress")
-                    .padding(chromeInsets)
-                    // 无底栏时进度条贴底（抖音式细线在最底下），有经典底栏时才给它让位
-                    .padding(.bottom, bottomInset > 60
-                             ? DYDuoMetrics.mediaBottomPadding(bottomInset)
-                             : max(4, DYDuoMetrics.mediaBottomPadding(bottomInset) - 20))
+                GeometryReader { geo in
+                    // 原贴底位置（轨道中心距容器底）：全屏档的钳制上限，底栏让位口径不变
+                    let bottomPad = bottomInset > 60
+                        ? DYDuoMetrics.mediaBottomPadding(bottomInset)
+                        : max(4, DYDuoMetrics.mediaBottomPadding(bottomInset) - 20)
+                    let maxTrackY = geo.size.height - bottomPad - 22 * ui
+                    let trackY = showsVideoAboveComments
+                        ? maxTrackY
+                        : DYVideoFit.progressTrackY(
+                            container: geo.size, videoAspect: videoAspect, fillWidth: fillsVideoPlane,
+                            topReserve: DYVideoFit.mediaTopReserve(safeTop: DYDuoMetrics.windowSafeTop),
+                            bottomReserve: DYVideoFit.mediaBottomReserve(safeBottom: DYDuoMetrics.windowBottomInset),
+                            isDuo: DYDuoMetrics.isDuoHardware,
+                            gap: 7 * ui, maxTrackY: maxTrackY)
+                    DDClockReader(clock: clock) { cur in
+                    DDSeekReader(box: seekBox) { _ in progressBar(cur) }
+                        .allowsHitTesting(!cleanScreen)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("视频进度")
+                        .accessibilityValue("\(Int(cur.isFinite ? cur : 0)) / \(Int(duration.isFinite ? duration : 0)) 秒")
+                        .accessibilityIdentifier("douyin.progress")
+                        .padding(.leading, chromeInsets.leading)
+                        .padding(.trailing, chromeInsets.trailing)
+                        .frame(width: geo.size.width)
+                        // progressBar 轨道中心在容器顶部下 32*ui（上热区 24 + 半高 8）
+                        .offset(y: trackY - 32 * ui)
+                    }
                 }
             }
         }
@@ -2730,7 +2760,7 @@ func ddWrite(_ s: String) {
 struct VideoSurface: UIViewRepresentable {
     let player: AVPlayer
     var fillWidth: Bool = true
-    /// 画面层第一次有帧可显示时回调（先按同向规则定好铺满方式再回调，不会先小后跳）
+    /// 画面层第一次有帧可显示时回调（先按画面样式定好铺满方式再回调，不会先小后跳）
     var onReady: (() -> Void)? = nil
     var pictureInPicture: DYPictureInPicture? = nil
     var pictureInPictureEnabled = false
@@ -2740,7 +2770,7 @@ struct VideoSurface: UIViewRepresentable {
         let v = PlayerUIView(player: player)
         v.fillWidth = fillWidth
         v.onReady = onReady
-        // 初始用 fit；真正的铺满由 applyGravity 按「是否同向」决定（surface 首帧前隐藏，看不到这中间态）
+        // 初始用 fit；真正的样式由 applyGravity 按画面样式决定（surface 首帧前隐藏，看不到这中间态）
         v.playerLayer.videoGravity = .resizeAspect
         v.watchSize()
         configurePictureInPicture(v)
@@ -2804,7 +2834,7 @@ final class PlayerUIView: UIView {
     required init?(coder: NSCoder) { fatalError() }
     deinit { bgObs.forEach(NotificationCenter.default.removeObserver) }
 
-    /// 自适应（仅同向时）：竖屏看竖屏铺满宽度；横屏看横屏铺满高度。竖屏看横屏保持原样。
+    /// 画面样式统一：全屏档一律铺满（小画面强制拉大裁边），小画面档一律完整居中（大画面强制缩小）。
     /// presentationSize 要等 readyToPlay 才有值，所以 layoutSubviews + KVO 都刷一次。
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -2820,8 +2850,7 @@ final class PlayerUIView: UIView {
         guard let size = playerLayer.player?.currentItem?.presentationSize, size.width > 1, size.height > 1,
               bounds.width > 1, bounds.height > 1 else { return }
         let video = size.width / size.height, screen = bounds.width / bounds.height
-        // 「自动铺满宽度」只在视频和屏幕同向时铺满（竖屏看竖屏 / 横屏看横屏）；
-        // 竖屏看横屏保持完整画面，不裁掉两侧。
+        // 不看横竖方向：选全屏就全铺满，选小画面就全完整居中。
         let sameOrientation = DYVideoFit.sameOrientation(videoAspect: video, screenAspect: screen)
         let crop = 1 - min(video, screen) / max(video, screen)
         let g: AVLayerVideoGravity = DYVideoFit.presentation(fillWidth: fillWidth, videoAspect: video, screenAspect: screen) == .aspectFill ? .resizeAspectFill : .resizeAspect
@@ -2936,6 +2965,7 @@ enum DYResumePolicy {
 /// 播放器 tick 节流计数（引用类型，改它不触发 SwiftUI 失效）
 @MainActor final class DDTickBox {
     var count = 0
+    var lastNowPlaying = -10.0
     var lastWaitingReported: Bool?
     var lastTick: Double = 0   // 原 @State 每 0.25 秒写一次 = 整页每秒失效 4 次，挪进盒子
 }
@@ -2949,6 +2979,20 @@ struct DDClockReader<Content: View>: View {
     @ObservedObject var clock: DDPlaybackClock
     @ViewBuilder let content: (Double) -> Content
     var body: some View { content(clock.current) }
+}
+
+/// 拖动快进的预览状态（见 PlayerPage.seekBox）：只让 HUD/进度条跟着刷新
+@MainActor final class DDSeekBox: ObservableObject {
+    @Published var preview: Double = 0
+    @Published var delta: Double = 0
+    @Published var fingerX: CGFloat?
+    @Published var image: UIImage?
+}
+
+struct DDSeekReader<Content: View>: View {
+    @ObservedObject var box: DDSeekBox
+    @ViewBuilder let content: (DDSeekBox) -> Content
+    var body: some View { content(box) }
 }
 
 /// 视频层的裁剪遮罩只在放大画面时才需要：平时画面层自己已按比例铺好，多套一层遮罩会让每帧走离屏合成，

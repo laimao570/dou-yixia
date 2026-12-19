@@ -82,7 +82,10 @@ struct DYRailCapsule: View {
                 .frame(width: DDCapsule.iconFrame, height: DDCapsule.iconFrame)
                 if !slot.text.isEmpty {
                     Text(slot.text).font(.caption2.weight(.medium)).monospacedDigit()
-                        .foregroundStyle(onGlass ? DDPalette.textSecondary
+                        // 透明档数字次级色压花画面看不清，升主色；其余档
+                        // （含混合：操作列走常规侧）保持次级色不动。
+                        .foregroundStyle(onGlass ? (DDGlassStyleStore.shared.style == .clear
+                                                    ? DDPalette.textPrimary : DDPalette.textSecondary)
                                                   : theme.media.onMediaSecondary.color(for: scheme))
                         .lineLimit(1).minimumScaleFactor(0.7)
                 }
@@ -104,56 +107,5 @@ private struct DYRailSlotLabel: ViewModifier {
     let label: String?
     func body(content: Content) -> some View {
         if let label { content.accessibilityLabel(label) } else { content }
-    }
-}
-
-struct DYRailMoreLabel: View {
-    let tint: Color
-    @Environment(\.appTheme) private var theme
-    @Environment(\.horizontalSizeClass) private var hSize
-    var body: some View {
-        let d = DYRailCapsule.width(hSize)
-        Image(systemName: "ellipsis")
-            .font(.system(size: theme.media.moreGlyphSize, weight: .regular, design: .rounded))
-            .foregroundStyle(DDPalette.textPrimary)
-            .frame(width: d, height: d)
-            .contentShape(Circle())
-            .ddMediaGlassCircle()
-            .frame(width: DYRailCapsule.columnWidth)
-    }
-}
-
-/// 第十四轮：沉浸功能区默认态——右下角搜索圆钮（放大镜），点开向上展开全部功能
-struct DYRailSearchLabel: View {
-    let tint: Color
-    @Environment(\.appTheme) private var theme
-    @Environment(\.horizontalSizeClass) private var hSize
-    var body: some View {
-        let d = DYRailCapsule.width(hSize)
-        Image(systemName: "magnifyingglass")
-            .font(.system(size: theme.media.moreGlyphSize, weight: .semibold, design: .rounded))
-            .foregroundStyle(DDPalette.textPrimary)
-            .frame(width: d, height: d)
-            .contentShape(Circle())
-            .ddMediaGlassCircle()
-            .frame(width: DYRailCapsule.columnWidth)
-    }
-}
-
-struct DYRailColumn<MoreMenu: View>: View {
-    let slots: [DYRailSlot]
-    let tint: Color
-    let moreID: String
-    @ViewBuilder let more: () -> MoreMenu
-    @Environment(\.appTheme) private var theme
-    var body: some View {
-        VStack(spacing: theme.media.actionGroupSpacing) {
-            DYRailCapsule(slots: slots)
-            Menu { more() } label: { DYRailMoreLabel(tint: tint) }
-                .menuStyle(.button)
-                .buttonStyle(.plain)
-                .accessibilityIdentifier(moreID)
-        }
-        .themeShadow(.mediaLabel)
     }
 }

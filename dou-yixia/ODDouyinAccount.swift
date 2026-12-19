@@ -158,37 +158,6 @@ enum ODDouyinAccount {
     }
 }
 
-/// 关于页里从官网来的那几组（每组一个 Section），直接放进 List / Form。
-/// app：当前 App 的 id（douyixia / guoduo），用来去掉自己、按 only / hide 过滤。
-struct ODAboutSections: View {
-    let app: String
-    var titleColor: Color = .primary
-    var subtitleColor: Color = .secondary
-    var chevronColor: Color = Color(uiColor: .tertiaryLabel)
-    var rowBackground: Color? = nil
-    @ObservedObject private var store = ODAboutStore.shared
-
-    var body: some View {
-        ForEach(store.content.sections(for: app)) { section in
-            Section {
-                ForEach(section.items) { item in
-                    if item.kind == "douyin" {
-                        ODDouyinAccountRow(item: item, titleColor: titleColor, subtitleColor: subtitleColor)
-                    } else {
-                        ODLinkRow(item: item, titleColor: titleColor, subtitleColor: subtitleColor, chevronColor: chevronColor)
-                    }
-                }
-            } header: {
-                if let t = section.title, !t.isEmpty { Text(t) }
-            } footer: {
-                if let f = section.footer, !f.isEmpty { Text(f) }
-            }
-            .listRowBackground(rowBackground)
-        }
-        .task { await store.refresh() }
-    }
-}
-
 /// 抖音卡：抖音色图标 + 名字 + 抖音号 + 按钮，点整行跳抖音主页；长按复制抖音号 / 打开网页版。
 struct ODDouyinAccountRow: View {
     let item: ODAboutContent.Item

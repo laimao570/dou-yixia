@@ -82,6 +82,7 @@ final class DYDanmakuEngineView: UIView {
     private var imageOrder: [String] = []     // 图片缓存淘汰顺序（增量淘汰，不整表清空引发重画风暴）
     private var keyCache: [String: String] = [:]  // 去重归一化结果缓存（folding 很贵，堵车重试时别每帧算）
     private var nextSpawnAttempt: Double = 0  // 出场被堵（轨道满/限流/图未画好）时 20Hz 重试，不 60Hz 空转
+    private var lastUpdateSignature = ""
     private var lastMergeCount = -1
     private var lastMergeHead = ""
     private var lastMergeTail = ""
@@ -136,6 +137,14 @@ final class DYDanmakuEngineView: UIView {
             }
             return
         }
+        // 播放器每 0.25 秒校准一次时钟就调到这里：条目/轨道/区域/字号/播放态
+        // 都没变时只刷新时钟锚点（防漂移），不再 merge/prerender/重设 clip 帧。
+        // 显示链路自己逐帧 render，锚点新了下一帧自然对齐。
+        let signature = "\(items.count)|\(items.first?.id ?? "")|\(items.last?.id ?? "")|\(l)|\(Int(regionTop))|\(Int(regionHeight))|\(Int(bounds.width))|\(c.playing)|\(c.rate)|\(fs)|\(op)|\(dd)|\(density.rawValue)"
+        if signature == lastUpdateSignature, !jumped, link != nil || !c.playing {
+            return
+        }
+        lastUpdateSignature = signature
         merge(items)
         if jumped { restart(at: clock.now(Date())) }
         prerender()
@@ -273,8 +282,12 @@ final class DYDanmakuEngineView: UIView {
         if lastT >= 0, t + 0.5 < lastT { restart(at: t) }
         lastT = t
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        spawn(upTo: t, screen: w)
-        prerender()
+        // 竖滑中只移动已在飞的弹幕，不出新条、不预画：出场找轨道+建图层和收尾动画抢主线程。
+        // 停稳后照常出场，晚到的在 maxDelay 内补上，不跳位置。
+        if !MainActor.assumeIsolated({ DDScrollGate.shared.paging }) {
+            spawn(upTo: t, screen: w)
+            prerender()
+        }
         var keep: [DYFlying] = []
         keep.reserveCapacity(flying.count)
         for f in flying {

@@ -12,23 +12,25 @@ struct DYFeedPager<Page: View>: View {
 
     @State private var mounted: [String] = []
     @State private var shiftTask: Task<Void, Never>?
-    @State private var jumpToken = 0
     // 挂载窗口平移延后：settle 后 0.3s 拆旧页+建新页正撞下一次滑动，延到 0.55s 真停稳再平移
     static var shiftDelay: TimeInterval { 0.55 }
 
     var body: some View {
+        // ids / 当前下标每轮 body 只算一次：以前 bridge 与 onChange 各 map 一遍、
+        // slots 再 firstIndex 一遍，列表越刷越长时每轮重算都跟着变贵。
+        let ids = items.map(\.id)
+        let currentIndex = currentID.flatMap { ids.firstIndex(of: $0) } ?? 0
         GeometryReader { geo in
             let h = max(geo.size.height, 1)
-            let currentIndex = currentID.flatMap { id in items.firstIndex { $0.id == id } } ?? 0
             ScrollView(.vertical) {
                 ZStack(alignment: .top) {
                     Color.clear.frame(width: geo.size.width, height: h * CGFloat(max(items.count, 1)))
-                    ForEach(slots, id: \.item.id) { slot in
+                    ForEach(slots(currentIndex: currentIndex), id: \.item.id) { slot in
                         Group {
                             if slot.mounted {
                                 page(slot.item, slot.item.id == currentID)
                             } else {
-                                DYPagerPlaceholder(item: slot.item, showsCover: true)
+                                DYPagerPlaceholder(item: slot.item, showsCover: abs(slot.index - currentIndex) <= 1)
                             }
                         }
                         .frame(width: geo.size.width, height: h)
@@ -41,7 +43,7 @@ struct DYFeedPager<Page: View>: View {
                     }
                 }
                 .frame(width: geo.size.width, height: h * CGFloat(max(items.count, 1)), alignment: .top)
-                .background(DYPagingSpeedBridge(ids: items.map(\.id), currentID: $currentID, jumpToken: jumpToken))
+                .background(DYPagingSpeedBridge(ids: ids, currentID: $currentID, jumpToken: 1))
             }
             .scrollTargetBehavior(.paging)
             .scrollIndicators(.hidden)
@@ -54,7 +56,6 @@ struct DYFeedPager<Page: View>: View {
             scrollID = currentID
             if let id = currentID { DDAudioFloor.commit(id, via: "appear") }
             mounted = window(around: currentID)
-            jumpToken &+= 1
         }
         .onChange(of: currentID) { _, id in
             if let id { DDAudioFloor.commit(id, via: "current") }
@@ -66,25 +67,20 @@ struct DYFeedPager<Page: View>: View {
                 mounted.removeAll { !keep.contains($0) }
             }
             scheduleShift()
-            jumpToken &+= 1
         }
-        .onChange(of: items.map(\.id)) { _, _ in
+        .onChange(of: ids) { _, _ in
             if let id = currentID, !mounted.contains(id) { mounted.append(id) }
             scheduleShift()
-            jumpToken &+= 1
-        }
-        .onChange(of: scrollID) { _, id in
-            guard let id, id == currentID else { return }
-            jumpToken &+= 1
         }
     }
 
     private struct Slot { let item: DYAweme; let index: Int; let mounted: Bool }
 
-    private var slots: [Slot] {
-        guard let id = currentID, let i = items.firstIndex(where: { $0.id == id }) else {
+    private func slots(currentIndex: Int) -> [Slot] {
+        guard let id = currentID, items.indices.contains(currentIndex), items[currentIndex].id == id else {
             return items.prefix(2).enumerated().map { Slot(item: $1, index: $0, mounted: mounted.contains($1.id)) }
         }
+        let i = currentIndex
         let lo = max(0, i - 2), hi = min(items.count - 1, i + 2)
         guard lo <= hi else { return [] }
         return (lo...hi).map { k in
@@ -103,6 +99,11 @@ struct DYFeedPager<Page: View>: View {
         shiftTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: UInt64(Self.shiftDelay * 1_000_000_000))
             guard !Task.isCancelled else { return }
+            // 正滑着就再等：挂载平移（建/拆播放器）撞上拖动是顿挫源头
+            while DDScrollGate.shared.paging {
+                try? await Task.sleep(nanoseconds: 300_000_000)
+                guard !Task.isCancelled else { return }
+            }
             let next = window(around: currentID)
             if next != mounted { mounted = next }
         }
