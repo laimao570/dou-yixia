@@ -3,9 +3,9 @@
 from pathlib import Path
 import sys
 
-R = Path(__file__).resolve().parents[1] / "DouDuo"
+R = Path(__file__).resolve().parents[1] / "dou-yixia"
 hud = (R / "DDHeatMonitor.swift").read_text()
-app = (R / "DouDuoApp.swift").read_text()
+app = (R / "DouYixiaApp.swift").read_text()
 settings = (R / "DYSettingsScreen.swift").read_text()
 stream = (R / "DYStreamCache.swift").read_text()
 fails = 0
@@ -17,7 +17,7 @@ def check(ok, msg):
     fails += 0 if ok else 1
 
 
-check('static let key = "douduo_heat_hud_v1"' in hud, "开关键")
+check('static let key = "douyixia_heat_hud_v1"' in hud, "开关键")
 check("DDHeatMonitor" not in settings and "发热监控" not in settings, "设置里不露发热浮窗开关")
 check("UserDefaults.standard.removeObject(forKey: DDHeatMonitor.key)" in app, "存过的开启状态启动时清掉，只认启动参数")
 check(".onChange(of: heatHUD) { _, _ in DDHeatHUD.sync() }" in app, "开关即时生效")

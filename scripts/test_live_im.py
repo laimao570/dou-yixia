@@ -16,7 +16,7 @@ CHAT = ROOT / "dou-yixia/DouyinLiveChat.swift"
 
 class LiveIMTests(unittest.TestCase):
     def test_decoder_suite(self):
-        with tempfile.TemporaryDirectory(prefix="douduo-live-im-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="douyixia-live-im-") as tmp:
             binary = Path(tmp) / "live-im"
             built = subprocess.run(["swiftc", "-parse-as-library", "-D", "LIVE_IM_MAIN", str(SOURCE), "-o", str(binary)],
                                    check=False, capture_output=True, text=True)

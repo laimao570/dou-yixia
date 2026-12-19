@@ -12,8 +12,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = next(p for p in (ROOT / "dou-yixia/ODDouyinAccount.swift", ROOT / "HongGuo/UI/ODDouyinAccount.swift") if p.exists())
-APP = "douduo" if "dou-yixia" in str(SRC) else "guoduo"
-SETTINGS = ROOT / ("dou-yixia/DYSettingsScreen.swift" if APP == "douduo" else "HongGuo/UI/HGUpdateViews.swift")
+APP = "douyixia" if "dou-yixia" in str(SRC) else "guoduo"
+SETTINGS = ROOT / ("dou-yixia/DYSettingsScreen.swift" if APP == "douyixia" else "HongGuo/UI/HGUpdateViews.swift")
 
 MAIN = r'''
 import Foundation
@@ -21,26 +21,26 @@ func check(_ ok: Bool, _ name: String) { if !ok { print("FAIL " + name); exit(1)
 func decode(_ s: String) -> ODAboutContent? { try? JSONDecoder().decode(ODAboutContent.self, from: Data(s.utf8)) }
 let B = ODAboutContent.builtin
 // 内置那份：dou一下里不列dou一下、果多里不列果多，果多 TV 两边都列
-let dd = B.sections(for: "douduo"), gd = B.sections(for: "guoduo")
+let dd = B.sections(for: "douyixia"), gd = B.sections(for: "guoduo")
 check(dd.map(\.id) == ["follow", "family"], "内置两组")
-check(!dd[1].items.contains { $0.id == "douduo" } && dd[1].items.contains { $0.id == "guoduo" }, "dou一下不列自己")
-check(!gd[1].items.contains { $0.id == "guoduo" } && gd[1].items.contains { $0.id == "douduo" }, "果多不列自己")
+check(!dd[1].items.contains { $0.id == "douyixia" } && dd[1].items.contains { $0.id == "guoduo" }, "dou一下不列自己")
+check(!gd[1].items.contains { $0.id == "guoduo" } && gd[1].items.contains { $0.id == "douyixia" }, "果多不列自己")
 check(gd[1].items.contains { $0.id == "guoduo-tv" }, "果多里列果多 TV")
 check(dd[0].items.first?.kind == "douyin", "抖音卡")
 // 去掉抖音：删掉 follow 组 → 只剩 family
 let noDY = decode(#"{"schema":1,"sections":[{"id":"family","title":"我们的其他 App","items":[{"id":"x","kind":"app","title":"新 App","icon":"https://oneduo.app/about/x.png","url":"https://oneduo.app/x"}]}]}"#)!
-check(noDY.sections(for: "douduo").map(\.id) == ["family"], "后台删掉抖音组就不显示")
-check(noDY.sections(for: "douduo")[0].items[0].title == "新 App", "后台加的新 App 显示出来")
+check(noDY.sections(for: "douyixia").map(\.id) == ["family"], "后台删掉抖音组就不显示")
+check(noDY.sections(for: "douyixia")[0].items[0].title == "新 App", "后台加的新 App 显示出来")
 // only / hide
-let scoped = decode(#"{"sections":[{"id":"a","only":["guoduo"],"items":[{"id":"l","kind":"link","title":"只给果多","url":"https://a.b"}]},{"id":"b","items":[{"id":"m","kind":"link","title":"不给dou一下","url":"https://a.b","hide":["douduo"]},{"id":"n","kind":"link","title":"都给","url":"https://a.b"}]}]}"#)!
-check(scoped.sections(for: "douduo").map(\.id) == ["b"] && scoped.sections(for: "douduo")[0].items.map(\.id) == ["n"], "only / hide 对dou一下")
+let scoped = decode(#"{"sections":[{"id":"a","only":["guoduo"],"items":[{"id":"l","kind":"link","title":"只给果多","url":"https://a.b"}]},{"id":"b","items":[{"id":"m","kind":"link","title":"不给dou一下","url":"https://a.b","hide":["douyixia"]},{"id":"n","kind":"link","title":"都给","url":"https://a.b"}]}]}"#)!
+check(scoped.sections(for: "douyixia").map(\.id) == ["b"] && scoped.sections(for: "douyixia")[0].items.map(\.id) == ["n"], "only / hide 对dou一下")
 check(scoped.sections(for: "guoduo").map(\.id) == ["a", "b"] && scoped.sections(for: "guoduo")[1].items.count == 2, "only / hide 对果多")
 // 坏数据：不认识的种类、http 链接、抖音卡没 uid → 不显示；组空了整组不显示；多余字段不报错
 let bad = decode(#"{"sections":[{"id":"z","extra":1,"items":[{"id":"q","kind":"banner","title":"新种类","url":"https://a.b"},{"id":"r","kind":"link","title":"明文","url":"http://a.b"},{"id":"s","kind":"douyin","title":"没 uid"}]}]}"#)
 check(bad != nil, "多余字段不报错")
-check(bad!.sections(for: "douduo").isEmpty, "坏行都不显示，空组不显示")
+check(bad!.sections(for: "douyixia").isEmpty, "坏行都不显示，空组不显示")
 check(decode(#"{"oops":true}"#) == nil, "缺 sections 解析失败（不会覆盖缓存）")
-check(ODAboutContent.iconURL("douduo.png")?.absoluteString == "https://oneduo.app/about/douduo.png", "图标相对路径")
+check(ODAboutContent.iconURL("douyixia.png")?.absoluteString == "https://oneduo.app/about/douyixia.png", "图标相对路径")
 check(ODAboutContent.iconURL("https://x.y/i.png")?.absoluteString == "https://x.y/i.png", "图标完整地址")
 print("about passed")
 '''

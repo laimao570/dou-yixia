@@ -50,7 +50,7 @@ def gate_source():
 class AudioInterruptionGateTests(unittest.TestCase):
     def test_gate_transitions(self):
         source = "import Foundation\n" + gate_source() + "\n" + HARNESS
-        with tempfile.TemporaryDirectory(prefix="douduo-audio-int-") as scratch:
+        with tempfile.TemporaryDirectory(prefix="douyixia-audio-int-") as scratch:
             swift = Path(scratch) / "gate.swift"
             swift.write_text(source)
             binary = Path(scratch) / "gate"

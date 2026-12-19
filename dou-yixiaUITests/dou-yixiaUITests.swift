@@ -5,9 +5,9 @@ final class DouYixiaUITests: XCTestCase {
     func testShortVideoAutoPiPSettingPersists() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment = ["DOUDUO_CHROME_MODE": "rail", "DOUDUO_HASHTAG_FIXTURE": "1"]
+        app.launchEnvironment = ["DOUYIXIA_CHROME_MODE": "rail", "DOUYIXIA_HASHTAG_FIXTURE": "1"]
         app.launchArguments = ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO",
-                               "-duoduomain_tab_v1", "首页", "-douduo_dismissed_update_v1", "9.9.9"]
+                               "-duoduomain_tab_v1", "首页", "-douyixia_dismissed_update_v1", "9.9.9"]
         addTeardownBlock { app.terminate() }
         let form = app.collectionViews.matching(NSPredicate(format: "identifier != %@", "douyin.gallery")).firstMatch
         func visibleToggle() -> XCUIElement {
@@ -72,8 +72,8 @@ final class DouYixiaUITests: XCTestCase {
         let app = XCUIApplication()
         addTeardownBlock { app.terminate() }
         for mode in ["duoClassic", "classic"] {
-            app.launchEnvironment = ["DOUDUO_MESSAGE_LAYOUT":"1", "DOUDUO_MESSAGE_FIXTURE":"1",
-                "DOUDUO_CHROME_MODE":mode, "DOUDUO_APPEARANCE":appearance, "DOUDUO_APPEARANCE_TEST":"1"]
+            app.launchEnvironment = ["DOUYIXIA_MESSAGE_LAYOUT":"1", "DOUYIXIA_MESSAGE_FIXTURE":"1",
+                "DOUYIXIA_CHROME_MODE":mode, "DOUYIXIA_APPEARANCE":appearance, "DOUYIXIA_APPEARANCE_TEST":"1"]
             app.launchArguments = ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO"]
             app.launch()
             let resolved = app.staticTexts["appearance.resolved"]
@@ -97,8 +97,8 @@ final class DouYixiaUITests: XCTestCase {
 
     func testSearchLightGridBounds() throws {
         let app = XCUIApplication()
-        app.launchEnvironment = ["DOUDUO_CHROME_MODE":"duoClassic", "DOUDUO_APPEARANCE":"light",
-            "DOUDUO_HASHTAG_FIXTURE":"1", "DOUDUO_SEARCH_FIXTURE":"1", "DOUDUO_GRID_FIXTURE":"1"]
+        app.launchEnvironment = ["DOUYIXIA_CHROME_MODE":"duoClassic", "DOUYIXIA_APPEARANCE":"light",
+            "DOUYIXIA_HASHTAG_FIXTURE":"1", "DOUYIXIA_SEARCH_FIXTURE":"1", "DOUYIXIA_GRID_FIXTURE":"1"]
         app.launchArguments = ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO"]
         addTeardownBlock { app.terminate() }
         app.launch()
@@ -114,8 +114,8 @@ final class DouYixiaUITests: XCTestCase {
 
     func testMineLightGridBounds() throws {
         let app = XCUIApplication()
-        app.launchEnvironment = ["DOUDUO_CHROME_MODE":"duoClassic", "DOUDUO_APPEARANCE":"light",
-            "DOUDUO_GRID_FIXTURE":"1", "DOUDUO_OPEN":"mine"]
+        app.launchEnvironment = ["DOUYIXIA_CHROME_MODE":"duoClassic", "DOUYIXIA_APPEARANCE":"light",
+            "DOUYIXIA_GRID_FIXTURE":"1", "DOUYIXIA_OPEN":"mine"]
         app.launchArguments = ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO"]
         addTeardownBlock { app.terminate() }
         app.launch()
@@ -126,9 +126,9 @@ final class DouYixiaUITests: XCTestCase {
     /// 看日志 DDB13 setup 行的 handoff 值和之后的播放进度。
     func testCommentPaneKeepsPosition() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "classic"
-        for flag in ["DOUDUO_HASHTAG_FIXTURE", "DOUDUO_PLAYBACK_FIXTURE"] { app.launchEnvironment[flag] = "1" }
-        app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO", "-douduo_dismissed_update_v1", "9.9.9"]
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "classic"
+        for flag in ["DOUYIXIA_HASHTAG_FIXTURE", "DOUYIXIA_PLAYBACK_FIXTURE"] { app.launchEnvironment[flag] = "1" }
+        app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO", "-douyixia_dismissed_update_v1", "9.9.9"]
         addTeardownBlock { app.terminate(); XCUIDevice.shared.orientation = .portrait }
         XCUIDevice.shared.orientation = .landscapeLeft   // 横屏才会走左视频 / 右评论的并排布局（Duo 内屏同款）
         app.launch()
@@ -151,7 +151,7 @@ final class DouYixiaUITests: XCTestCase {
     func testMinePullToRefresh() throws {
         let app = XCUIApplication()
         // 带假的已登录资料：不带的话未登录会自动弹登录页，拖动落在登录页上而不是列表
-        app.launchEnvironment = ["DOUDUO_CHROME_MODE":"classic", "DOUDUO_GRID_FIXTURE":"1", "DOUDUO_SELF_FIXTURE":"1", "DOUDUO_OPEN":"mine"]
+        app.launchEnvironment = ["DOUYIXIA_CHROME_MODE":"classic", "DOUYIXIA_GRID_FIXTURE":"1", "DOUYIXIA_SELF_FIXTURE":"1", "DOUYIXIA_OPEN":"mine"]
         app.launchArguments = ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO"]
         addTeardownBlock { app.terminate() }
         app.launch()
@@ -176,7 +176,7 @@ final class DouYixiaUITests: XCTestCase {
         let app = XCUIApplication()
         addTeardownBlock { app.terminate() }
         for page in ["search", "mine", "messages"] {
-            app.launchEnvironment = ["DOUDUO_CHROME_MODE":"classic", "DOUDUO_APPEARANCE":appearance, "DOUDUO_OPEN":page]
+            app.launchEnvironment = ["DOUYIXIA_CHROME_MODE":"classic", "DOUYIXIA_APPEARANCE":appearance, "DOUYIXIA_OPEN":page]
             app.launchArguments = ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO"]
             app.launch()
             let anchor: XCUIElement
@@ -196,9 +196,9 @@ final class DouYixiaUITests: XCTestCase {
     func testSettingsFollowSystemTakesEffect() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment = ["DOUDUO_CHROME_MODE":"rail", "DOUDUO_HASHTAG_FIXTURE":"1", "DOUDUO_APPEARANCE_TEST":"1", "DOUDUO_APPEARANCE":"dark"]
+        app.launchEnvironment = ["DOUYIXIA_CHROME_MODE":"rail", "DOUYIXIA_HASHTAG_FIXTURE":"1", "DOUYIXIA_APPEARANCE_TEST":"1", "DOUYIXIA_APPEARANCE":"dark"]
         app.launchArguments = ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO", "-duoduomain_tab_v1", "首页",
-                               "-douduo_dismissed_update_v1", "9.9.9"]
+                               "-douyixia_dismissed_update_v1", "9.9.9"]
         addTeardownBlock { app.terminate() }
         app.launch()
         let resolved = app.staticTexts["appearance.resolved"]
@@ -222,7 +222,7 @@ final class DouYixiaUITests: XCTestCase {
     func testAppearanceFollowsSystem() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment = ["DOUDUO_HASHTAG_FIXTURE":"1", "DOUDUO_APPEARANCE_TEST":"1", "DOUDUO_APPEARANCE":"system"]
+        app.launchEnvironment = ["DOUYIXIA_HASHTAG_FIXTURE":"1", "DOUYIXIA_APPEARANCE_TEST":"1", "DOUYIXIA_APPEARANCE":"system"]
         app.launchArguments = ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO"]
         addTeardownBlock { app.terminate() }
         app.launch()
@@ -238,14 +238,14 @@ final class DouYixiaUITests: XCTestCase {
     private func verifyAppearance(mode: String, live: Bool = false) throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment = ["DOUDUO_CHROME_MODE":mode, "DOUDUO_HASHTAG_FIXTURE":"1",
-            "DOUDUO_SEARCH_FIXTURE":"1", "DOUDUO_APPEARANCE_TEST":"1", "DOUDUO_APPEARANCE":"reset"]
+        app.launchEnvironment = ["DOUYIXIA_CHROME_MODE":mode, "DOUYIXIA_HASHTAG_FIXTURE":"1",
+            "DOUYIXIA_SEARCH_FIXTURE":"1", "DOUYIXIA_APPEARANCE_TEST":"1", "DOUYIXIA_APPEARANCE":"reset"]
         if live {
-            app.launchEnvironment.removeValue(forKey: "DOUDUO_HASHTAG_FIXTURE")
-            app.launchEnvironment.removeValue(forKey: "DOUDUO_SEARCH_FIXTURE")
+            app.launchEnvironment.removeValue(forKey: "DOUYIXIA_HASHTAG_FIXTURE")
+            app.launchEnvironment.removeValue(forKey: "DOUYIXIA_SEARCH_FIXTURE")
         }
         app.launchArguments = ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO",
-            "-douyin_wide_landscape_v1", "NO", "-douduo_dismissed_update_v1", "1.5.0"]
+            "-douyin_wide_landscape_v1", "NO", "-douyixia_dismissed_update_v1", "1.5.0"]
         addTeardownBlock { app.terminate() }
         app.launch()
         func settings() throws {
@@ -287,7 +287,7 @@ final class DouYixiaUITests: XCTestCase {
         XCTAssertTrue(waitUntil(timeout: 5) { app.staticTexts["appearance.resolved"].label == "light" })
         attach(app, "appearance-" + mode + "-home-light")
         app.terminate()
-        app.launchEnvironment.removeValue(forKey: "DOUDUO_APPEARANCE")
+        app.launchEnvironment.removeValue(forKey: "DOUYIXIA_APPEARANCE")
         app.launch()
         XCTAssertTrue(app.staticTexts["appearance.resolved"].waitForExistence(timeout: 10))
         XCTAssertEqual(app.staticTexts["appearance.resolved"].label, "light", "Explicit selection survives relaunch")
@@ -309,7 +309,7 @@ final class DouYixiaUITests: XCTestCase {
     private func verifyWebAppearance(live: Bool) throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment = [live ? "DOUDUO_APPEARANCE_WEB_LIVE" : "DOUDUO_APPEARANCE_WEB_FIXTURE":"1", "DOUDUO_APPEARANCE":"light"]
+        app.launchEnvironment = [live ? "DOUYIXIA_APPEARANCE_WEB_LIVE" : "DOUYIXIA_APPEARANCE_WEB_FIXTURE":"1", "DOUYIXIA_APPEARANCE":"light"]
         addTeardownBlock { app.terminate() }
         app.launch()
         func snapshot() -> [String: Any] {
@@ -350,8 +350,8 @@ final class DouYixiaUITests: XCTestCase {
 
     func testShareCanCloseAfterDispatch() throws {
         let app = XCUIApplication()
-        app.launchEnvironment = ["DOUDUO_SHARE_LAYOUT":"1", "DOUDUO_FORWARD_LAYOUT_FIXTURE":"1",
-            "DOUDUO_MESSAGE_FIXTURE":"1", "DOUDUO_CHROME_MODE":"duoClassic", "DOUDUO_SHARE_DELAY":"dispatched"]
+        app.launchEnvironment = ["DOUYIXIA_SHARE_LAYOUT":"1", "DOUYIXIA_FORWARD_LAYOUT_FIXTURE":"1",
+            "DOUYIXIA_MESSAGE_FIXTURE":"1", "DOUYIXIA_CHROME_MODE":"duoClassic", "DOUYIXIA_SHARE_DELAY":"dispatched"]
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO"]
         addTeardownBlock { app.terminate() }
         app.launch()
@@ -368,8 +368,8 @@ final class DouYixiaUITests: XCTestCase {
 
     private func verifyShareCanClose(mode: String) throws {
         let app = XCUIApplication()
-        app.launchEnvironment = ["DOUDUO_SHARE_LAYOUT":"1", "DOUDUO_FORWARD_LAYOUT_FIXTURE":"1",
-            "DOUDUO_MESSAGE_FIXTURE":"1", "DOUDUO_CHROME_MODE":mode, "DOUDUO_SHARE_DELAY":"1"]
+        app.launchEnvironment = ["DOUYIXIA_SHARE_LAYOUT":"1", "DOUYIXIA_FORWARD_LAYOUT_FIXTURE":"1",
+            "DOUYIXIA_MESSAGE_FIXTURE":"1", "DOUYIXIA_CHROME_MODE":mode, "DOUYIXIA_SHARE_DELAY":"1"]
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO"]
         addTeardownBlock { app.terminate() }
         app.launch()
@@ -392,10 +392,10 @@ final class DouYixiaUITests: XCTestCase {
     private func verifyShareNoteAndSuccess(mode: String, group: Bool) throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_SHARE_LAYOUT"] = "1"
-        app.launchEnvironment["DOUDUO_FORWARD_LAYOUT_FIXTURE"] = "1"
-        app.launchEnvironment["DOUDUO_MESSAGE_FIXTURE"] = "1"
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = mode
+        app.launchEnvironment["DOUYIXIA_SHARE_LAYOUT"] = "1"
+        app.launchEnvironment["DOUYIXIA_FORWARD_LAYOUT_FIXTURE"] = "1"
+        app.launchEnvironment["DOUYIXIA_MESSAGE_FIXTURE"] = "1"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = mode
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO"]
         addTeardownBlock { app.terminate() }
         app.launch()
@@ -454,12 +454,12 @@ final class DouYixiaUITests: XCTestCase {
 
     /// Explicit opt-in only. Opens existing conversations without typing or sending.
     func testOnlineMessageNavigation() throws {
-        guard ProcessInfo.processInfo.environment["DOUDUO_RUN_ONLINE_READONLY"] == "1" else {
+        guard ProcessInfo.processInfo.environment["DOUYIXIA_RUN_ONLINE_READONLY"] == "1" else {
             throw XCTSkip("Requires explicit permission and user login on the dedicated device")
         }
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment = ["DOUDUO_MESSAGE_LAYOUT": "1", "DOUDUO_CHROME_MODE": "duoClassic"]
+        app.launchEnvironment = ["DOUYIXIA_MESSAGE_LAYOUT": "1", "DOUYIXIA_CHROME_MODE": "duoClassic"]
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO"]
         addTeardownBlock { app.terminate() }
         app.launch()
@@ -504,7 +504,7 @@ final class DouYixiaUITests: XCTestCase {
     func testShareLargeText() throws {
         for mode in ["duoClassic", "classic"] {
             let app = XCUIApplication()
-            app.launchEnvironment = ["DOUDUO_SHARE_LAYOUT": "1", "DOUDUO_FORWARD_LAYOUT_FIXTURE": "1", "DOUDUO_MESSAGE_FIXTURE": "1", "DOUDUO_CHROME_MODE": mode, "DOUDUO_FORWARD_LONG_NAMES": "1"]
+            app.launchEnvironment = ["DOUYIXIA_SHARE_LAYOUT": "1", "DOUYIXIA_FORWARD_LAYOUT_FIXTURE": "1", "DOUYIXIA_MESSAGE_FIXTURE": "1", "DOUYIXIA_CHROME_MODE": mode, "DOUYIXIA_FORWARD_LONG_NAMES": "1"]
             app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
             addTeardownBlock { app.terminate() }
             app.launch()
@@ -525,7 +525,7 @@ final class DouYixiaUITests: XCTestCase {
     func testMessageRepeatedOpenBack() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment = ["DOUDUO_MESSAGE_LAYOUT": "1", "DOUDUO_MESSAGE_FIXTURE": "1", "DOUDUO_CHROME_MODE": ProcessInfo.processInfo.environment["DD_MODE"] ?? "classic"]
+        app.launchEnvironment = ["DOUYIXIA_MESSAGE_LAYOUT": "1", "DOUYIXIA_MESSAGE_FIXTURE": "1", "DOUYIXIA_CHROME_MODE": ProcessInfo.processInfo.environment["DD_MODE"] ?? "classic"]
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO"]
         addTeardownBlock { app.terminate() }
         app.launch()
@@ -563,8 +563,8 @@ final class DouYixiaUITests: XCTestCase {
     func testMessageDraftFailureKeepsNavigationAvailable() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment = ["DOUDUO_MESSAGE_LAYOUT": "1", "DOUDUO_MESSAGE_FIXTURE": "1",
-                                 "DOUDUO_FIXTURE_REJECT_DRAFT": "1", "DOUDUO_CHROME_MODE": "duoClassic"]
+        app.launchEnvironment = ["DOUYIXIA_MESSAGE_LAYOUT": "1", "DOUYIXIA_MESSAGE_FIXTURE": "1",
+                                 "DOUYIXIA_FIXTURE_REJECT_DRAFT": "1", "DOUYIXIA_CHROME_MODE": "duoClassic"]
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO"]
         addTeardownBlock { app.terminate() }
         app.launch()
@@ -609,8 +609,8 @@ final class DouYixiaUITests: XCTestCase {
         continueAfterFailure = false
         XCUIDevice.shared.orientation = .portrait
         let app = XCUIApplication()
-        app.launchEnvironment = ["DOUDUO_MESSAGE_LAYOUT": "1", "DOUDUO_MESSAGE_FIXTURE": "1",
-            "DOUDUO_CHROME_MODE": "classic", "DOUDUO_HIDE_FIXTURE": "1"]
+        app.launchEnvironment = ["DOUYIXIA_MESSAGE_LAYOUT": "1", "DOUYIXIA_MESSAGE_FIXTURE": "1",
+            "DOUYIXIA_CHROME_MODE": "classic", "DOUYIXIA_HIDE_FIXTURE": "1"]
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO"]
         addTeardownBlock { app.terminate() }
         app.launch()
@@ -637,7 +637,7 @@ final class DouYixiaUITests: XCTestCase {
         // Device Hub selects the physical Duo display. Match that display's
         // orientation before launch so XCTest does not use stale portrait
         // hit coordinates until its first screenshot on the unfolded display.
-        switch ProcessInfo.processInfo.environment["DOUDUO_TEST_DISPLAY"] {
+        switch ProcessInfo.processInfo.environment["DOUYIXIA_TEST_DISPLAY"] {
         case "inner": XCUIDevice.shared.orientation = .landscapeLeft
         case "outer": XCUIDevice.shared.orientation = .portrait
         default: break
@@ -648,7 +648,7 @@ final class DouYixiaUITests: XCTestCase {
     func testRailStaysFixedWithKeyboard() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_HASHTAG_FIXTURE"] = "1"
+        app.launchEnvironment["DOUYIXIA_HASHTAG_FIXTURE"] = "1"
         app.launchArguments += ["-douyin_chrome_mode_v1", "minimal"]
         app.launch()
         let more = app.buttons["douyin.more"].firstMatch
@@ -722,9 +722,9 @@ final class DouYixiaUITests: XCTestCase {
     private func verifyMessageGlassLayoutAndActions(innerLandscape: Bool? = nil, mode: String = "duoClassic") throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_MESSAGE_LAYOUT"] = "1"
-        app.launchEnvironment["DOUDUO_MESSAGE_FIXTURE"] = "1"
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = mode
+        app.launchEnvironment["DOUYIXIA_MESSAGE_LAYOUT"] = "1"
+        app.launchEnvironment["DOUYIXIA_MESSAGE_FIXTURE"] = "1"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = mode
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO"]
         addTeardownBlock { app.terminate() }
         app.launch()
@@ -838,9 +838,9 @@ final class DouYixiaUITests: XCTestCase {
     func testMessageHalfFoldLayout() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_MESSAGE_LAYOUT"] = "1"
-        app.launchEnvironment["DOUDUO_MESSAGE_FIXTURE"] = "1"
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_MESSAGE_LAYOUT"] = "1"
+        app.launchEnvironment["DOUYIXIA_MESSAGE_FIXTURE"] = "1"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO"]
         addTeardownBlock { app.terminate() }
         app.launch()
@@ -866,9 +866,9 @@ final class DouYixiaUITests: XCTestCase {
     func testMessageCompactOptionsScreenshot() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_MESSAGE_LAYOUT"] = "1"
-        app.launchEnvironment["DOUDUO_MESSAGE_FIXTURE"] = "1"
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_MESSAGE_LAYOUT"] = "1"
+        app.launchEnvironment["DOUYIXIA_MESSAGE_FIXTURE"] = "1"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO"]
         addTeardownBlock { app.terminate() }
         app.launch()
@@ -903,12 +903,12 @@ final class DouYixiaUITests: XCTestCase {
     func testSearchResultAvatarOpensAuthorDirectly() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "rail"
-        for flag in ["DOUDUO_HASHTAG_FIXTURE", "DOUDUO_SEARCH_FIXTURE", "DOUDUO_PLAYBACK_FIXTURE", "DOUDUO_RESET_HASHTAG_FILTER"] {
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "rail"
+        for flag in ["DOUYIXIA_HASHTAG_FIXTURE", "DOUYIXIA_SEARCH_FIXTURE", "DOUYIXIA_PLAYBACK_FIXTURE", "DOUYIXIA_RESET_HASHTAG_FILTER"] {
             app.launchEnvironment[flag] = "1"
         }
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO", "-douyin_search_history_v1", "",
-                                "-douduo_dismissed_update_v1", "1.5.0"]
+                                "-douyixia_dismissed_update_v1", "1.5.0"]
         addTeardownBlock { app.terminate() }
         app.launch()
         let search = app.buttons["douyin.search"].firstMatch
@@ -936,11 +936,11 @@ final class DouYixiaUITests: XCTestCase {
     func testMinimalPausedAuthorSingleTap() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "minimal"
-        for flag in ["DOUDUO_HASHTAG_FIXTURE", "DOUDUO_PLAYBACK_FIXTURE", "DOUDUO_RESET_HASHTAG_FILTER"] {
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "minimal"
+        for flag in ["DOUYIXIA_HASHTAG_FIXTURE", "DOUYIXIA_PLAYBACK_FIXTURE", "DOUYIXIA_RESET_HASHTAG_FILTER"] {
             app.launchEnvironment[flag] = "1"
         }
-        app.launchArguments += ["-douyin_muted_v1", "YES", "-douduo_dismissed_update_v1", "1.5.0"]
+        app.launchArguments += ["-douyin_muted_v1", "YES", "-douyixia_dismissed_update_v1", "1.5.0"]
         addTeardownBlock { app.terminate() }
         app.launch()
         let module = app.buttons["douyin.module.menu"].firstMatch
@@ -973,9 +973,9 @@ final class DouYixiaUITests: XCTestCase {
     func testAutoNextAfterSeek() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = ProcessInfo.processInfo.environment["DD_MODE"] ?? "classic"
-        for flag in ["DOUDUO_HASHTAG_FIXTURE", "DOUDUO_PLAYBACK_FIXTURE"] { app.launchEnvironment[flag] = "1" }
-        app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "YES", "-douduo_dismissed_update_v1", "1.5.4"]
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = ProcessInfo.processInfo.environment["DD_MODE"] ?? "classic"
+        for flag in ["DOUYIXIA_HASHTAG_FIXTURE", "DOUYIXIA_PLAYBACK_FIXTURE"] { app.launchEnvironment[flag] = "1" }
+        app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "YES", "-douyixia_dismissed_update_v1", "1.5.4"]
         addTeardownBlock { app.terminate() }
         app.launch()
         sleep(3)
@@ -1000,17 +1000,17 @@ final class DouYixiaUITests: XCTestCase {
     private func verifySearchPlayback(mode: String) {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = mode
-        for flag in ["DOUDUO_HASHTAG_FIXTURE", "DOUDUO_SEARCH_FIXTURE", "DOUDUO_PLAYBACK_FIXTURE", "DOUDUO_RESET_HASHTAG_FILTER"] {
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = mode
+        for flag in ["DOUYIXIA_HASHTAG_FIXTURE", "DOUYIXIA_SEARCH_FIXTURE", "DOUYIXIA_PLAYBACK_FIXTURE", "DOUYIXIA_RESET_HASHTAG_FILTER"] {
             app.launchEnvironment[flag] = "1"
         }
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO",
                                 "-douyin_wide_landscape_v1", "NO", "-douyin_search_history_v1", "",
-                                "-douduo_dismissed_update_v1", "1.5.0"]
+                                "-douyixia_dismissed_update_v1", "1.5.0"]
         addTeardownBlock { app.terminate() }
         app.launch()
         let window = app.windows.firstMatch
-        if ProcessInfo.processInfo.environment["DOUDUO_TEST_DISPLAY"] == "inner" {
+        if ProcessInfo.processInfo.environment["DOUYIXIA_TEST_DISPLAY"] == "inner" {
             print("DUODUO_POSTURE open")
             Thread.sleep(forTimeInterval: 2)
             print("DUODUO_ROTATE landscape")
@@ -1084,12 +1084,12 @@ final class DouYixiaUITests: XCTestCase {
     func testSideCommentsKeepProgress() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "classic"
-        for flag in ["DOUDUO_HASHTAG_FIXTURE", "DOUDUO_SEARCH_FIXTURE", "DOUDUO_PLAYBACK_FIXTURE"] {
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "classic"
+        for flag in ["DOUYIXIA_HASHTAG_FIXTURE", "DOUYIXIA_SEARCH_FIXTURE", "DOUYIXIA_PLAYBACK_FIXTURE"] {
             app.launchEnvironment[flag] = "1"
         }
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO",
-                                "-douduo_dismissed_update_v1", "1.5.0"]
+                                "-douyixia_dismissed_update_v1", "1.5.0"]
         addTeardownBlock { app.terminate() }
         app.launch()
         func snapshot() -> [String: Any] {
@@ -1121,12 +1121,12 @@ final class DouYixiaUITests: XCTestCase {
     func testHashtagChipLayout() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
-        app.launchEnvironment["DOUDUO_HASHTAG_FIXTURE"] = "1"
-        app.launchEnvironment["DOUDUO_RESET_HASHTAG_FILTER"] = "1"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_HASHTAG_FIXTURE"] = "1"
+        app.launchEnvironment["DOUYIXIA_RESET_HASHTAG_FILTER"] = "1"
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO",
                                 "-douyin_wide_landscape_v1", "NO",
-                                "-douduo_dismissed_update_v1", "1.5.0"]
+                                "-douyixia_dismissed_update_v1", "1.5.0"]
         addTeardownBlock { app.terminate() }
         app.launch()
         XCTAssertTrue(wait(label: "hashtag-cat", on: app.staticTexts["douyin.currentID"].firstMatch, timeout: 15))
@@ -1180,10 +1180,10 @@ final class DouYixiaUITests: XCTestCase {
         let app = XCUIApplication()
         // No feed/search fixtures, forced video IDs or blocklist reset: use the
         // real recommended feed and real signed search API in this app session.
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = mode
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = mode
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO",
                                 "-douyin_wide_landscape_v1", "NO",
-                                "-douduo_dismissed_update_v1", "1.5.0"]
+                                "-douyixia_dismissed_update_v1", "1.5.0"]
         addTeardownBlock { app.terminate() }
         app.launch()
         let current = app.staticTexts["douyin.currentID"].firstMatch
@@ -1300,19 +1300,19 @@ final class DouYixiaUITests: XCTestCase {
     private func verifySearchLayout(mode: String, halfFold: Bool = false) {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = mode
-        app.launchEnvironment["DOUDUO_HASHTAG_FIXTURE"] = "1"
-        app.launchEnvironment["DOUDUO_SEARCH_FIXTURE"] = "1"
-        app.launchEnvironment["DOUDUO_RESET_HASHTAG_FILTER"] = "1"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = mode
+        app.launchEnvironment["DOUYIXIA_HASHTAG_FIXTURE"] = "1"
+        app.launchEnvironment["DOUYIXIA_SEARCH_FIXTURE"] = "1"
+        app.launchEnvironment["DOUYIXIA_RESET_HASHTAG_FILTER"] = "1"
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO",
                                 "-douyin_wide_landscape_v1", "NO", "-douyin_search_history_v1", "",
-                                "-douduo_dismissed_update_v1", "1.5.0"]
+                                "-douyixia_dismissed_update_v1", "1.5.0"]
         addTeardownBlock { app.terminate() }
         app.launch()
         XCTAssertTrue([466.0, 678.0, 669.0, 951.0].contains(app.windows.firstMatch.frame.width))
         let current = app.staticTexts["douyin.currentID"].firstMatch
         XCTAssertTrue(wait(label: "hashtag-cat", on: current, timeout: 15))
-        if ProcessInfo.processInfo.environment["DOUDUO_TEST_DISPLAY"] == "inner" {
+        if ProcessInfo.processInfo.environment["DOUYIXIA_TEST_DISPLAY"] == "inner" {
             print("DUODUO_POSTURE " + (halfFold ? "half" : "open"))
             Thread.sleep(forTimeInterval: 2)
             print("DUODUO_ROTATE landscape")
@@ -1396,13 +1396,13 @@ final class DouYixiaUITests: XCTestCase {
     private func verifyHashtags(mode: String) {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = mode
-        app.launchEnvironment["DOUDUO_HASHTAG_FIXTURE"] = "1"
-        app.launchEnvironment["DOUDUO_SEARCH_FIXTURE"] = "1"
-        app.launchEnvironment["DOUDUO_RESET_HASHTAG_FILTER"] = "1"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = mode
+        app.launchEnvironment["DOUYIXIA_HASHTAG_FIXTURE"] = "1"
+        app.launchEnvironment["DOUYIXIA_SEARCH_FIXTURE"] = "1"
+        app.launchEnvironment["DOUYIXIA_RESET_HASHTAG_FILTER"] = "1"
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO",
                                 "-douyin_wide_landscape_v1", "NO",
-                                "-douduo_dismissed_update_v1", "1.5.4", "-duoduomain_tab_v1", "首页"]
+                                "-douyixia_dismissed_update_v1", "1.5.4", "-duoduomain_tab_v1", "首页"]
         addTeardownBlock { app.terminate() }
         app.launch()
         XCTAssertTrue([466.0, 678.0, 669.0, 951.0].contains(app.frame.width), "This regression must run on an iPhone Duo display: \(app.frame)")
@@ -1490,7 +1490,7 @@ final class DouYixiaUITests: XCTestCase {
         closeFilters()
         XCTAssertTrue(wait(label: "hashtag-travel", on: current, timeout: 5), app.debugDescription)
         app.terminate()
-        app.launchEnvironment.removeValue(forKey: "DOUDUO_RESET_HASHTAG_FILTER")
+        app.launchEnvironment.removeValue(forKey: "DOUYIXIA_RESET_HASHTAG_FILTER")
         app.launch()
         XCTAssertTrue(wait(label: "hashtag-travel", on: current, timeout: 15), "blocklist must survive relaunch")
         openFilters()
@@ -1506,11 +1506,11 @@ final class DouYixiaUITests: XCTestCase {
     func testPanelsKeepPlaybackAndDismissGestures() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO"]
-        app.launchEnvironment["DOUDUO_VIDEO_ID"] = "7678628867820506406"
-        app.launchEnvironment["DOUDUO_FORWARD_LAYOUT_FIXTURE"] = "1"
-        app.launchEnvironment["DOUDUO_AUTHOR_WORK_FIXTURE"] = "1"
+        app.launchEnvironment["DOUYIXIA_VIDEO_ID"] = "7678628867820506406"
+        app.launchEnvironment["DOUYIXIA_FORWARD_LAYOUT_FIXTURE"] = "1"
+        app.launchEnvironment["DOUYIXIA_AUTHOR_WORK_FIXTURE"] = "1"
         addTeardownBlock { app.terminate() }
         app.launch()
         XCTAssertTrue(wait(label: "7678628867820506406", on: app.staticTexts["douyin.currentID"], timeout: 60))
@@ -1699,10 +1699,10 @@ final class DouYixiaUITests: XCTestCase {
         let modes = ProcessInfo.processInfo.environment["DD_ONLY_MODE"].map { [$0] } ?? ["duoClassic", "rail", "classic"]
         for mode in modes {
             let app = XCUIApplication()
-            app.launchEnvironment["DOUDUO_CHROME_MODE"] = mode
-            if mode == "rail" { app.launchEnvironment["DOUDUO_OPEN"] = "mine" }
+            app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = mode
+            if mode == "rail" { app.launchEnvironment["DOUYIXIA_OPEN"] = "mine" }
             app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO", "-duoduomain_tab_v1", "首页",
-                                    "-douduo_dismissed_update_v1", "9.9.9"]
+                                    "-douyixia_dismissed_update_v1", "9.9.9"]
             app.launch()
             if mode == "duoClassic" {
                 XCTAssertTrue(app.buttons["我的"].firstMatch.waitForExistence(timeout: 30)); app.buttons["我的"].firstMatch.tap()
@@ -1724,10 +1724,10 @@ final class DouYixiaUITests: XCTestCase {
         continueAfterFailure = false
         let mode = ProcessInfo.processInfo.environment["DD_ONLY_MODE"] ?? "rail"
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = mode
-        app.launchEnvironment["DOUDUO_OPEN"] = "messages"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = mode
+        app.launchEnvironment["DOUYIXIA_OPEN"] = "messages"
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO", "-duoduomain_tab_v1", "首页",
-                                "-douduo_dismissed_update_v1", "9.9.9"]
+                                "-douyixia_dismissed_update_v1", "9.9.9"]
         app.launch()
         let mine = app.buttons["我的"].firstMatch
         XCTAssertTrue(mine.waitForExistence(timeout: 30), "信息页右侧栏没有「我的」")
@@ -1747,9 +1747,9 @@ final class DouYixiaUITests: XCTestCase {
         let modes = ProcessInfo.processInfo.environment["DD_ONLY_MODE"].map { [$0] } ?? ["rail", "classic", "duoClassic"]
         for mode in modes {
             let app = XCUIApplication()
-            app.launchEnvironment["DOUDUO_CHROME_MODE"] = mode
+            app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = mode
             app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO", "-duoduomain_tab_v1", "首页",
-                                    "-douduo_dismissed_update_v1", "9.9.9"]
+                                    "-douyixia_dismissed_update_v1", "9.9.9"]
             app.launch()
             switch mode {
             case "duoClassic":
@@ -1790,14 +1790,14 @@ final class DouYixiaUITests: XCTestCase {
     }
 
     /// App 登录页的按钮真能驱动网页：填号码点「获取验证码」→ 网页发起 send_code；填码点「登录」→ 网页发起登录请求。
-    /// DOUDUO_LOGIN_DRYRUN=1 把这两个请求拦在本地，不会真发短信、不会真登录。
+    /// DOUYIXIA_LOGIN_DRYRUN=1 把这两个请求拦在本地，不会真发短信、不会真登录。
     func testAppLoginDrivesWebDryRun() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "classic"
-        app.launchEnvironment["DOUDUO_LOGIN_DRYRUN"] = "1"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "classic"
+        app.launchEnvironment["DOUYIXIA_LOGIN_DRYRUN"] = "1"
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO", "-duoduomain_tab_v1", "首页",
-                                "-douduo_dismissed_update_v1", "9.9.9"]
+                                "-douyixia_dismissed_update_v1", "9.9.9"]
         app.launch()
         XCTAssertTrue(app.buttons["douyin.mine.top"].firstMatch.waitForExistence(timeout: 30)); app.buttons["douyin.mine.top"].firstMatch.tap()
         let phone = app.textFields["douyin.login.phone"].firstMatch
@@ -1826,9 +1826,9 @@ final class DouYixiaUITests: XCTestCase {
     func testMineAutoLoginRightAfterLaunch() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "rail"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "rail"
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO", "-duoduomain_tab_v1", "首页",
-                                "-douduo_dismissed_update_v1", "9.9.9"]
+                                "-douyixia_dismissed_update_v1", "9.9.9"]
         app.launch()
         let menu = app.buttons["douyin.module.menu"].firstMatch
         XCTAssertTrue(menu.waitForExistence(timeout: 30)); menu.tap()   // 一出来就点，不等推荐流加载
@@ -1841,11 +1841,11 @@ final class DouYixiaUITests: XCTestCase {
     func testLoginSheetStaysOpenWithStaleSession() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "rail"
-        app.launchEnvironment["DOUDUO_OPEN"] = "mine"
-        app.launchEnvironment["DOUDUO_STALE_SESSION"] = "1"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "rail"
+        app.launchEnvironment["DOUYIXIA_OPEN"] = "mine"
+        app.launchEnvironment["DOUYIXIA_STALE_SESSION"] = "1"
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO", "-duoduomain_tab_v1", "首页",
-                                "-douduo_dismissed_update_v1", "9.9.9"]
+                                "-douyixia_dismissed_update_v1", "9.9.9"]
         app.launch()
         let login = app.buttons["douyin.mine.login"].firstMatch
         let send = app.buttons["douyin.login.sendcode"].firstMatch
@@ -1865,11 +1865,11 @@ final class DouYixiaUITests: XCTestCase {
     func testAccountsSwitchSignOutRemove() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "rail"
-        app.launchEnvironment["DOUDUO_OPEN"] = "mine"
-        app.launchEnvironment["DOUDUO_FAKE_ACCOUNTS"] = "1"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "rail"
+        app.launchEnvironment["DOUYIXIA_OPEN"] = "mine"
+        app.launchEnvironment["DOUYIXIA_FAKE_ACCOUNTS"] = "1"
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO", "-duoduomain_tab_v1", "首页",
-                                "-douduo_dismissed_update_v1", "9.9.9", "-douduo_accounts_v1", "", "-douduo_account_current_v1", ""]
+                                "-douyixia_dismissed_update_v1", "9.9.9", "-douyixia_accounts_v1", "", "-douyixia_account_current_v1", ""]
         app.launch()
         // 未登录会先弹登录页：关掉
         let close = app.buttons["douyin.login.close"].firstMatch
@@ -1912,9 +1912,9 @@ final class DouYixiaUITests: XCTestCase {
             ?? "今天的风景 https://www.douyin.com/video/7705001843541851839 复制此链接，打开抖音搜索，直接观看视频！"
         let want = ProcessInfo.processInfo.environment["DD_SHARE_ID"] ?? "7705001843541851839"
         let app = XCUIApplication()
-        app.launchEnvironment = ["DOUDUO_CHROME_MODE": "rail", "DOUDUO_SHARE_TEXT": text]
+        app.launchEnvironment = ["DOUYIXIA_CHROME_MODE": "rail", "DOUYIXIA_SHARE_TEXT": text]
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO", "-duoduomain_tab_v1", "首页",
-                                "-douduo_dismissed_update_v1", "9.9.9"]
+                                "-douyixia_dismissed_update_v1", "9.9.9"]
         app.launch()
         let back = app.buttons["douyin.list.back"].firstMatch
         XCTAssertTrue(back.waitForExistence(timeout: 40), "没打开分享的视频（单条播放页没出来）")
@@ -1929,10 +1929,10 @@ final class DouYixiaUITests: XCTestCase {
     func testMineRailLayout() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "rail"
-        app.launchEnvironment["DOUDUO_FAKE_ACCOUNTS"] = "1"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "rail"
+        app.launchEnvironment["DOUYIXIA_FAKE_ACCOUNTS"] = "1"
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO", "-duoduomain_tab_v1", "首页",
-                                "-douduo_dismissed_update_v1", "9.9.9"]
+                                "-douyixia_dismissed_update_v1", "9.9.9"]
         app.launch()
         let menu = app.buttons["douyin.module.menu"].firstMatch
         XCTAssertTrue(menu.waitForExistence(timeout: 30)); menu.tap()
@@ -1971,10 +1971,10 @@ final class DouYixiaUITests: XCTestCase {
     func testAccountSwitchRechecksMessages() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "rail"
-        app.launchEnvironment["DOUDUO_FAKE_ACCOUNTS"] = "1"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "rail"
+        app.launchEnvironment["DOUYIXIA_FAKE_ACCOUNTS"] = "1"
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO", "-duoduomain_tab_v1", "首页",
-                                "-douduo_dismissed_update_v1", "9.9.9", "-douduo_accounts_v1", "", "-douduo_account_current_v1", ""]
+                                "-douyixia_dismissed_update_v1", "9.9.9", "-douyixia_accounts_v1", "", "-douyixia_account_current_v1", ""]
         app.launch()
         let menu = app.buttons["douyin.module.menu"].firstMatch
         XCTAssertTrue(menu.waitForExistence(timeout: 30)); menu.tap()
@@ -1996,13 +1996,13 @@ final class DouYixiaUITests: XCTestCase {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchEnvironment = [
-            "DOUDUO_CHROME_MODE": "duoClassic",
-            "DOUDUO_HASHTAG_FIXTURE": "1",
-            "DOUDUO_APPEARANCE": "system"
+            "DOUYIXIA_CHROME_MODE": "duoClassic",
+            "DOUYIXIA_HASHTAG_FIXTURE": "1",
+            "DOUYIXIA_APPEARANCE": "system"
         ]
         // 固定从首页起（停在「我的」时未登录会弹登录页盖住「更多」）
         app.launchArguments = ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO",
-                               "-douduo_dismissed_update_v1", "9.9.9", "-duoduomain_tab_v1", "首页"]
+                               "-douyixia_dismissed_update_v1", "9.9.9", "-duoduomain_tab_v1", "首页"]
         addTeardownBlock { app.terminate() }
         app.launch()
 
@@ -2053,10 +2053,10 @@ final class DouYixiaUITests: XCTestCase {
         continueAfterFailure = false
         for mode in ["rail", "duoClassic"] {
             let app = XCUIApplication()
-            app.launchEnvironment["DOUDUO_CHROME_MODE"] = mode
-            app.launchEnvironment["DOUDUO_VIDEO_ID"] = "7678628867820506406"
+            app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = mode
+            app.launchEnvironment["DOUYIXIA_VIDEO_ID"] = "7678628867820506406"
             app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO", "-duoduomain_tab_v1", "首页",
-                                    "-douduo_dismissed_update_v1", "9.9.9"]
+                                    "-douyixia_dismissed_update_v1", "9.9.9"]
             app.launch()
             XCTAssertTrue(wait(label: "7678628867820506406", on: app.staticTexts["douyin.currentID"].firstMatch, timeout: 60), mode)
             // 经典：长按视频出面板；默认 / 简洁 / 极简：视频的「更多」菜单
@@ -2079,12 +2079,12 @@ final class DouYixiaUITests: XCTestCase {
         let modes = ProcessInfo.processInfo.environment["DD_ONLY_MODE"].map { [$0] } ?? ["rail", "classic", "minimal", "duoClassic"]
         for mode in modes {
             let app = XCUIApplication()
-            app.launchEnvironment["DOUDUO_CHROME_MODE"] = mode
-            app.launchEnvironment["DOUDUO_COMMENT_ENTRY"] = "mine"
-            if mode == "rail" || mode == "minimal" { app.launchEnvironment["DOUDUO_OPEN"] = "mine" }
-            app.launchEnvironment["DOUDUO_VIDEO_ID"] = "7707707401935336335"   // 1920x1080 横屏视频
+            app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = mode
+            app.launchEnvironment["DOUYIXIA_COMMENT_ENTRY"] = "mine"
+            if mode == "rail" || mode == "minimal" { app.launchEnvironment["DOUYIXIA_OPEN"] = "mine" }
+            app.launchEnvironment["DOUYIXIA_VIDEO_ID"] = "7707707401935336335"   // 1920x1080 横屏视频
             app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO", "-duoduomain_tab_v1", "首页",
-                                    "-douduo_dismissed_update_v1", "9.9.9"]
+                                    "-douyixia_dismissed_update_v1", "9.9.9"]
             app.launch()
             XCTAssertTrue(wait(label: "7707707401935336335", on: app.staticTexts["douyin.currentID"], timeout: 60), mode)
             if mode == "duoClassic" {   // 与 testStandaloneCommentsRespectLayout 同一入口
@@ -2118,10 +2118,10 @@ final class DouYixiaUITests: XCTestCase {
         continueAfterFailure = false
         for mode in ["duoClassic", "rail", "classic", "minimal"] {
             let app = XCUIApplication()
-            app.launchEnvironment["DOUDUO_CHROME_MODE"] = mode
-            app.launchEnvironment["DOUDUO_VIDEO_ID"] = "7678628867820506406"
+            app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = mode
+            app.launchEnvironment["DOUYIXIA_VIDEO_ID"] = "7678628867820506406"
             app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO",
-                                    "-douduo_dismissed_update_v1", "9.9.9", "-duoduomain_tab_v1", "首页"]
+                                    "-douyixia_dismissed_update_v1", "9.9.9", "-duoduomain_tab_v1", "首页"]
             app.launch()
             XCTAssertTrue(wait(label: "7678628867820506406", on: app.staticTexts["douyin.currentID"].firstMatch, timeout: 60), mode)
             guard app.windows.firstMatch.frame.width >= 700 else { throw XCTSkip("需要内屏横拿") }
@@ -2172,9 +2172,9 @@ final class DouYixiaUITests: XCTestCase {
     func testCleanScreenRestoresStableSidebar() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO"]
-        app.launchEnvironment["DOUDUO_VIDEO_ID"] = "7678628867820506406"
+        app.launchEnvironment["DOUYIXIA_VIDEO_ID"] = "7678628867820506406"
         addTeardownBlock { app.terminate() }
         app.launch()
         let current = app.staticTexts["douyin.currentID"]
@@ -2221,9 +2221,9 @@ final class DouYixiaUITests: XCTestCase {
     func testCleanScreenStartsSystemPictureInPicture() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_bg_play_v1", "NO", "-douyin_autoplay_v1", "NO"]
-        app.launchEnvironment["DOUDUO_VIDEO_ID"] = "7678628867820506406"
+        app.launchEnvironment["DOUYIXIA_VIDEO_ID"] = "7678628867820506406"
         addTeardownBlock { app.terminate() }
         app.launch()
         let current = app.staticTexts["douyin.currentID"]
@@ -2252,17 +2252,17 @@ final class DouYixiaUITests: XCTestCase {
 
     func testManualDownloadsContinueOnFeedAndPlayOffline() throws {
         continueAfterFailure = false
-        guard let fixtureURL = ProcessInfo.processInfo.environment["DOUDUO_OFFLINE_FIXTURE_URL"] else {
+        guard let fixtureURL = ProcessInfo.processInfo.environment["DOUYIXIA_OFFLINE_FIXTURE_URL"] else {
             throw XCTSkip("Requires the local video download fixture")
         }
         let app = XCUIApplication()
         app.launchEnvironment = [
-            "DOUDUO_CHROME_MODE": "duoClassic", "DOUDUO_HASHTAG_FIXTURE": "1",
-            "DOUDUO_OFFLINE_FIXTURE_URL": fixtureURL, "DOUDUO_APPEARANCE": "system"
+            "DOUYIXIA_CHROME_MODE": "duoClassic", "DOUYIXIA_HASHTAG_FIXTURE": "1",
+            "DOUYIXIA_OFFLINE_FIXTURE_URL": fixtureURL, "DOUYIXIA_APPEARANCE": "system"
         ]
         app.launchArguments = ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO",
                                "-douyin_wide_landscape_v1", "NO", "-douyin_playback_rate_v1", "1.25",
-                               "-douduo_dismissed_update_v1", "9.9.9", "-duoduomain_tab_v1", "首页"]
+                               "-douyixia_dismissed_update_v1", "9.9.9", "-duoduomain_tab_v1", "首页"]
         addTeardownBlock { app.terminate() }
 
         func openSettings() {
@@ -2348,7 +2348,7 @@ final class DouYixiaUITests: XCTestCase {
         let stopConfirmation = app.alerts["停止下载？"]
         XCTAssertTrue(stopConfirmation.waitForExistence(timeout: 5))
         stopConfirmation.buttons["取消"].tap()
-        if ProcessInfo.processInfo.environment["DOUDUO_TEST_DISPLAY"] == "inner" {
+        if ProcessInfo.processInfo.environment["DOUYIXIA_TEST_DISPLAY"] == "inner" {
             XCTAssertTrue(waitUntil(timeout: 22) {
                 let counts = (stop.value as? String ?? "").split { !$0.isNumber }.compactMap { Int($0) }
                 return counts.count >= 2 && counts[0] == 1 && counts[1] > 1
@@ -2392,7 +2392,7 @@ final class DouYixiaUITests: XCTestCase {
         XCTAssertEqual(cleaned.label, "缓存已清理")
         app.terminate()
 
-        app.launchEnvironment["DOUDUO_TEST_OFFLINE"] = "1"
+        app.launchEnvironment["DOUYIXIA_TEST_OFFLINE"] = "1"
         app.launch()
         let indicator = app.descendants(matching: .any)["douyin.video.offlineIndicator"].firstMatch
         XCTAssertTrue(indicator.waitForExistence(timeout: 3), app.debugDescription)
@@ -2454,17 +2454,17 @@ final class DouYixiaUITests: XCTestCase {
 
     func testOfflineLibraryRestoresLastVideoAndPlaybackPosition() throws {
         continueAfterFailure = false
-        guard ProcessInfo.processInfo.environment["DOUDUO_LIBRARY_FIXTURE"] == "1" else {
+        guard ProcessInfo.processInfo.environment["DOUYIXIA_LIBRARY_FIXTURE"] == "1" else {
             throw XCTSkip("Requires two locally saved offline video fixtures")
         }
         let app = XCUIApplication()
         app.launchEnvironment = [
-            "DOUDUO_CHROME_MODE": "duoClassic", "DOUDUO_HASHTAG_FIXTURE": "1",
-            "DOUDUO_TEST_OFFLINE": "1", "DOUDUO_APPEARANCE": "system", "DOUDUO_PLAYBACK_FIXTURE": "1"
+            "DOUYIXIA_CHROME_MODE": "duoClassic", "DOUYIXIA_HASHTAG_FIXTURE": "1",
+            "DOUYIXIA_TEST_OFFLINE": "1", "DOUYIXIA_APPEARANCE": "system", "DOUYIXIA_PLAYBACK_FIXTURE": "1"
         ]
         app.launchArguments = ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO",
                                "-douyin_playback_rate_v1", "1.25", "-douyin_bg_play_v1", "YES",
-                               "-douduo_dismissed_update_v1", "9.9.9", "-duoduomain_tab_v1", "首页"]
+                               "-douyixia_dismissed_update_v1", "9.9.9", "-duoduomain_tab_v1", "首页"]
         addTeardownBlock { app.terminate() }
 
         let launchLibrary = app.buttons["offline.library"]
@@ -2555,18 +2555,18 @@ final class DouYixiaUITests: XCTestCase {
 
     func testOnlineRecommendationReusesDownloadWithoutOfflineBadge() throws {
         continueAfterFailure = false
-        guard ProcessInfo.processInfo.environment["DOUDUO_ONLINE_CACHE_FIXTURE"] == "1",
-              let failingSource = ProcessInfo.processInfo.environment["DOUDUO_FALLBACK_FIXTURE_URL"] else {
+        guard ProcessInfo.processInfo.environment["DOUYIXIA_ONLINE_CACHE_FIXTURE"] == "1",
+              let failingSource = ProcessInfo.processInfo.environment["DOUYIXIA_FALLBACK_FIXTURE_URL"] else {
             throw XCTSkip("Requires the offline copy of the first online recommendation")
         }
         let app = XCUIApplication()
         app.launchEnvironment = [
-            "DOUDUO_CHROME_MODE": "duoClassic", "DOUDUO_HASHTAG_FIXTURE": "1",
-            "DOUDUO_OFFLINE_FIXTURE_URL": failingSource
+            "DOUYIXIA_CHROME_MODE": "duoClassic", "DOUYIXIA_HASHTAG_FIXTURE": "1",
+            "DOUYIXIA_OFFLINE_FIXTURE_URL": failingSource
         ]
         app.launchArguments = ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO",
                                "-douyin_playback_rate_v1", "1", "-douyin_wide_landscape_v1", "NO",
-                               "-douduo_dismissed_update_v1", "9.9.9", "-duoduomain_tab_v1", "首页"]
+                               "-douyixia_dismissed_update_v1", "9.9.9", "-duoduomain_tab_v1", "首页"]
         addTeardownBlock { app.terminate() }
         app.launch()
         let current = app.staticTexts["douyin.currentID"].firstMatch
@@ -2584,16 +2584,16 @@ final class DouYixiaUITests: XCTestCase {
 
     func testFailedRecommendationContinuesFromVideoCache() throws {
         continueAfterFailure = false
-        guard let fixtureURL = ProcessInfo.processInfo.environment["DOUDUO_FALLBACK_FIXTURE_URL"] else {
+        guard let fixtureURL = ProcessInfo.processInfo.environment["DOUYIXIA_FALLBACK_FIXTURE_URL"] else {
             throw XCTSkip("Requires the invalid video URL and a pre-seeded automatic video cache")
         }
         let app = XCUIApplication()
         app.launchEnvironment = [
-            "DOUDUO_CHROME_MODE": "duoClassic", "DOUDUO_HASHTAG_FIXTURE": "1",
-            "DOUDUO_OFFLINE_FIXTURE_URL": fixtureURL, "DOUDUO_APPEARANCE": "system"
+            "DOUYIXIA_CHROME_MODE": "duoClassic", "DOUYIXIA_HASHTAG_FIXTURE": "1",
+            "DOUYIXIA_OFFLINE_FIXTURE_URL": fixtureURL, "DOUYIXIA_APPEARANCE": "system"
         ]
         app.launchArguments = ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO",
-                               "-douyin_wide_landscape_v1", "NO", "-douduo_dismissed_update_v1", "9.9.9", "-duoduomain_tab_v1", "首页"]
+                               "-douyin_wide_landscape_v1", "NO", "-douyixia_dismissed_update_v1", "9.9.9", "-duoduomain_tab_v1", "首页"]
         addTeardownBlock { app.terminate() }
         app.launch()
         let current = app.staticTexts["douyin.currentID"].firstMatch
@@ -2609,17 +2609,17 @@ final class DouYixiaUITests: XCTestCase {
 
     func testRecommendationAutomaticallyReturnsOnlineAfterOfflineVideo() throws {
         continueAfterFailure = false
-        guard let fixtureURL = ProcessInfo.processInfo.environment["DOUDUO_RECONNECT_FIXTURE_URL"] else {
+        guard let fixtureURL = ProcessInfo.processInfo.environment["DOUYIXIA_RECONNECT_FIXTURE_URL"] else {
             throw XCTSkip("Requires the local video fixture and a pre-seeded offline download")
         }
         let app = XCUIApplication()
         app.launchEnvironment = [
-            "DOUDUO_CHROME_MODE": "duoClassic", "DOUDUO_HASHTAG_FIXTURE": "1",
-            "DOUDUO_OFFLINE_FIXTURE_URL": fixtureURL, "DOUDUO_APPEARANCE": "system",
-            "DOUDUO_TEST_OFFLINE": "1", "DOUDUO_TEST_RECONNECT_AFTER": "7"
+            "DOUYIXIA_CHROME_MODE": "duoClassic", "DOUYIXIA_HASHTAG_FIXTURE": "1",
+            "DOUYIXIA_OFFLINE_FIXTURE_URL": fixtureURL, "DOUYIXIA_APPEARANCE": "system",
+            "DOUYIXIA_TEST_OFFLINE": "1", "DOUYIXIA_TEST_RECONNECT_AFTER": "7"
         ]
         app.launchArguments = ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO",
-                               "-douyin_wide_landscape_v1", "NO", "-douduo_dismissed_update_v1", "9.9.9", "-duoduomain_tab_v1", "首页"]
+                               "-douyin_wide_landscape_v1", "NO", "-douyixia_dismissed_update_v1", "9.9.9", "-duoduomain_tab_v1", "首页"]
         addTeardownBlock { app.terminate() }
         app.launch()
         let current = app.staticTexts["douyin.currentID"].firstMatch
@@ -2641,9 +2641,9 @@ final class DouYixiaUITests: XCTestCase {
     func testLongPressZonesAndSettingsMigration() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO"]
-        app.launchEnvironment["DOUDUO_VIDEO_ID"] = "7678628867820506406"
+        app.launchEnvironment["DOUYIXIA_VIDEO_ID"] = "7678628867820506406"
         addTeardownBlock { app.terminate() }
         app.launch()
         let current = app.staticTexts["douyin.currentID"]
@@ -2701,7 +2701,7 @@ final class DouYixiaUITests: XCTestCase {
     func testClassicActionColumnHoldBoost() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO"]
         addTeardownBlock { app.terminate() }
         app.launch()
@@ -2760,9 +2760,9 @@ final class DouYixiaUITests: XCTestCase {
     func testCommentsPullDownAndHeaderSpacing() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO"]
-        app.launchEnvironment["DOUDUO_VIDEO_ID"] = "7678628867820506406"
+        app.launchEnvironment["DOUYIXIA_VIDEO_ID"] = "7678628867820506406"
         addTeardownBlock { app.terminate() }
         app.launch()
         let current = app.staticTexts["douyin.currentID"]
@@ -2801,10 +2801,10 @@ final class DouYixiaUITests: XCTestCase {
     func testInnerShareCentersHalfWidth() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO"]
-        app.launchEnvironment["DOUDUO_VIDEO_ID"] = "7678628867820506406"
-        app.launchEnvironment["DOUDUO_FORWARD_LAYOUT_FIXTURE"] = "1"
+        app.launchEnvironment["DOUYIXIA_VIDEO_ID"] = "7678628867820506406"
+        app.launchEnvironment["DOUYIXIA_FORWARD_LAYOUT_FIXTURE"] = "1"
         addTeardownBlock { app.terminate() }
         app.launch()
         let current = app.staticTexts["douyin.currentID"]
@@ -2832,9 +2832,9 @@ final class DouYixiaUITests: XCTestCase {
     func testNativeDockRestoresAfterClosingComments() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO"]
-        app.launchEnvironment["DOUDUO_VIDEO_ID"] = "7678628867820506406"
+        app.launchEnvironment["DOUYIXIA_VIDEO_ID"] = "7678628867820506406"
         addTeardownBlock { app.terminate() }
         app.launch()
         let current = app.staticTexts["douyin.currentID"]
@@ -2896,9 +2896,9 @@ final class DouYixiaUITests: XCTestCase {
         // Device Hub controls the foldable display's physical rotation;
         // XCUIDevice.orientation alone does not rotate this Duo runtime.
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO"]
-        app.launchEnvironment["DOUDUO_VIDEO_ID"] = "7678628867820506406"
+        app.launchEnvironment["DOUYIXIA_VIDEO_ID"] = "7678628867820506406"
         addTeardownBlock { app.terminate() }
         app.launch()
         let current = app.staticTexts["douyin.currentID"]
@@ -2931,10 +2931,10 @@ final class DouYixiaUITests: XCTestCase {
     func testCompactSheetsReachEdgesAndKeepInputClear() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO"]
-        app.launchEnvironment["DOUDUO_VIDEO_ID"] = "7678628867820506406"
-        app.launchEnvironment["DOUDUO_FORWARD_LAYOUT_FIXTURE"] = "1"
+        app.launchEnvironment["DOUYIXIA_VIDEO_ID"] = "7678628867820506406"
+        app.launchEnvironment["DOUYIXIA_FORWARD_LAYOUT_FIXTURE"] = "1"
         addTeardownBlock { app.terminate() }
         app.launch()
         let window = app.windows.firstMatch
@@ -2987,12 +2987,12 @@ final class DouYixiaUITests: XCTestCase {
     private func verifyModuleMenu(leading: Bool) {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-        app.launchArguments += ["-douduo_dismissed_update_v1", "1.3.12"]
+        app.launchArguments += ["-douyixia_dismissed_update_v1", "1.3.12"]
         // 模块入口只在「简洁」模式出现（默认模式是顶部页签）
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "rail"
-        if leading { app.launchEnvironment["DOUDUO_RAIL_EDGE"] = "leading" }
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "rail"
+        if leading { app.launchEnvironment["DOUYIXIA_RAIL_EDGE"] = "leading" }
         app.launch()
         let menu = app.buttons["douyin.module.menu"].firstMatch
         XCTAssertTrue(menu.waitForExistence(timeout: 40))
@@ -3034,10 +3034,10 @@ final class DouYixiaUITests: XCTestCase {
     func testMenuCleanupAndFriendForwardWithoutSending() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "classic"
-        app.launchEnvironment["DOUDUO_VIDEO_ID"] = "7705789488781932361"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "classic"
+        app.launchEnvironment["DOUYIXIA_VIDEO_ID"] = "7705789488781932361"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
         addTeardownBlock { app.terminate() }
         app.launch()
@@ -3091,10 +3091,10 @@ final class DouYixiaUITests: XCTestCase {
     func testNativeForwardLayoutWithSyntheticContacts() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-        app.launchEnvironment["DOUDUO_VIDEO_ID"] = "7705789488781932361"
-        app.launchEnvironment["DOUDUO_FORWARD_LAYOUT_FIXTURE"] = "1"
+        app.launchEnvironment["DOUYIXIA_VIDEO_ID"] = "7705789488781932361"
+        app.launchEnvironment["DOUYIXIA_FORWARD_LAYOUT_FIXTURE"] = "1"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
         addTeardownBlock { app.terminate() }
         app.launch()
@@ -3141,11 +3141,11 @@ final class DouYixiaUITests: XCTestCase {
     func testVideoDanmakuSettings() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
         // 仅在测试进程内生成明确标记的压力弹幕，不向平台发消息。
-        app.launchEnvironment["DOUDUO_DM_STRESS"] = "1"
-        app.launchEnvironment["DOUDUO_VIDEO_ID"] = "7705789488781932361"
+        app.launchEnvironment["DOUYIXIA_DM_STRESS"] = "1"
+        app.launchEnvironment["DOUYIXIA_VIDEO_ID"] = "7705789488781932361"
         app.launch()
         let moreQuery = app.buttons.matching(identifier: "douyin.more")
         func moreButton() -> XCUIElement {
@@ -3184,9 +3184,9 @@ final class DouYixiaUITests: XCTestCase {
 
     func testLiveStandaloneGameEntryRemoved() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-        app.launchEnvironment["DOUDUO_STARTLIVE"] = "1"
+        app.launchEnvironment["DOUYIXIA_STARTLIVE"] = "1"
         app.launch()
         let discover = app.buttons["live.discover"]
         XCTAssertTrue(discover.waitForExistence(timeout: 20))
@@ -3201,11 +3201,11 @@ final class DouYixiaUITests: XCTestCase {
     func testLiveDiscoveryAndBack() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-        app.launchEnvironment["DOUDUO_TEST_MUTE"] = "1"
+        app.launchEnvironment["DOUYIXIA_TEST_MUTE"] = "1"
         addTeardownBlock { app.terminate() }
-        app.launchEnvironment["DOUDUO_STARTLIVE"] = "1"
+        app.launchEnvironment["DOUYIXIA_STARTLIVE"] = "1"
         app.launch()
         let discover = app.buttons["live.discover"]
         XCTAssertTrue(discover.waitForExistence(timeout: 20))
@@ -3251,9 +3251,9 @@ final class DouYixiaUITests: XCTestCase {
     func testLiveVerifiedCategories() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-        app.launchEnvironment["DOUDUO_STARTLIVE"] = "1"
+        app.launchEnvironment["DOUYIXIA_STARTLIVE"] = "1"
         app.launch()
         let discover = app.buttons["live.discover"]
         XCTAssertTrue(discover.waitForExistence(timeout: 30))
@@ -3305,9 +3305,9 @@ final class DouYixiaUITests: XCTestCase {
 
     func testMineCollectShareCountsAndCachedMessages() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-        app.launchEnvironment["DOUDUO_OPEN"] = "mine"
+        app.launchEnvironment["DOUYIXIA_OPEN"] = "mine"
         app.launch()
         let count = app.descendants(matching: .any).matching(identifier: "douyin.grid.collectShareCount").firstMatch
         XCTAssertTrue(count.waitForExistence(timeout: 45), app.debugDescription)
@@ -3326,7 +3326,7 @@ final class DouYixiaUITests: XCTestCase {
         print("DDCACHE_REOPEN=ready")
         print("DDCHAT_SHOT_CACHE"); sleep(4)
         app.terminate()
-        app.launchEnvironment["DOUDUO_OPEN"] = "messages"
+        app.launchEnvironment["DOUYIXIA_OPEN"] = "messages"
         app.launch()
         // 会话列表按设计是实时从网页抓（只有通知/计数走缓存），冷启动等它连上即可
         XCTAssertTrue(row.waitForExistence(timeout: 40), "冷启动后会话列表没拉起来")
@@ -3335,7 +3335,7 @@ final class DouYixiaUITests: XCTestCase {
 
     func testTopBarHitEdges() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
         app.launch()
         let info = app.buttons["douyin.messages.top"]
@@ -3371,9 +3371,9 @@ final class DouYixiaUITests: XCTestCase {
 
     func testStrangerCategory() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-        app.launchEnvironment["DOUDUO_OPEN"] = "messages"
+        app.launchEnvironment["DOUYIXIA_OPEN"] = "messages"
         app.launch()
         let entry = app.buttons["douyin.messages.stranger"]
         XCTAssertTrue(entry.waitForExistence(timeout: 50), app.debugDescription)
@@ -3441,11 +3441,11 @@ final class DouYixiaUITests: XCTestCase {
     func testDuoInnerCommentPanelKeepsVideoAndNavigation() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
         addTeardownBlock { app.terminate() }
-        app.launchEnvironment["DOUDUO_VIDEO_ID"] = "7705789488781932361"
-        app.launchEnvironment["DOUDUO_AUTHOR_WORK_FIXTURE"] = "1"
+        app.launchEnvironment["DOUYIXIA_VIDEO_ID"] = "7705789488781932361"
+        app.launchEnvironment["DOUYIXIA_AUTHOR_WORK_FIXTURE"] = "1"
         app.launch()
         guard app.windows.firstMatch.frame.width >= 700 else {
             throw XCTSkip("只验收已经展开的 Duo 内屏；不把外屏或 iPad 当作替代")
@@ -3517,10 +3517,10 @@ final class DouYixiaUITests: XCTestCase {
     func testPlaybackRateLockedByLongPressDownAndSetting() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO"]
         addTeardownBlock { app.terminate() }
-        app.launchEnvironment["DOUDUO_VIDEO_ID"] = "7678628867820506406"
+        app.launchEnvironment["DOUYIXIA_VIDEO_ID"] = "7678628867820506406"
         app.launch()
         XCTAssertTrue(wait(label: "7678628867820506406", on: app.staticTexts["douyin.currentID"], timeout: 60))
         sleep(3)
@@ -3566,10 +3566,10 @@ final class DouYixiaUITests: XCTestCase {
     /// 「更多」第一层的倍速：点开选速度，当前视频立刻变速（不用换视频）。
     func testQuickSpeedMenuAppliesToCurrentVideo() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "classic"
-        app.launchEnvironment["DOUDUO_VIDEO_ID"] = "7705789488781932361"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "classic"
+        app.launchEnvironment["DOUYIXIA_VIDEO_ID"] = "7705789488781932361"
         app.launch()
         XCTAssertTrue(app.staticTexts["douyin.currentID"].waitForExistence(timeout: 40))
         XCTAssertTrue(wait(label: "7705789488781932361", on: app.staticTexts["douyin.currentID"], timeout: 45))
@@ -3599,10 +3599,10 @@ final class DouYixiaUITests: XCTestCase {
     /// 复现：滑到下一条视频后，在「更多」里改倍速，当前视频应立刻变速（看 ddlog 里的 DDRATETEST）。
     func testSpeedChangeOnSecondVideoAppliesImmediately() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "classic"
-        app.launchEnvironment["DOUDUO_VIDEO_ID"] = "7705789488781932361"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "classic"
+        app.launchEnvironment["DOUYIXIA_VIDEO_ID"] = "7705789488781932361"
         app.launch()
         XCTAssertTrue(app.staticTexts["douyin.currentID"].waitForExistence(timeout: 40))
         sleep(5)
@@ -3636,10 +3636,10 @@ final class DouYixiaUITests: XCTestCase {
     /// 右侧按钮栏：五个按钮水平居中对齐、竖向等距。
     func testRailButtonsAlignedAndEvenlySpaced() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "classic"
-        app.launchEnvironment["DOUDUO_VIDEO_ID"] = "7705789488781932361"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "classic"
+        app.launchEnvironment["DOUYIXIA_VIDEO_ID"] = "7705789488781932361"
         app.launch()
         XCTAssertTrue(app.staticTexts["douyin.currentID"].waitForExistence(timeout: 40))
         sleep(4)
@@ -3666,14 +3666,14 @@ final class DouYixiaUITests: XCTestCase {
 
     /// 三档界面模式：默认=顶部页签+原右侧栏；简洁=侧边功能栏；极简=简洁且隐藏作者标题。
     /// 注意：不能用 -key value 启动参数——它是只读的参数域，会盖住运行时在「更多」里的修改。
-    /// 改用 DOUDUO_CHROME_MODE 环境变量，只在首次启动时写入存储。
+    /// 改用 DOUYIXIA_CHROME_MODE 环境变量，只在首次启动时写入存储。
     private func launchChrome(_ mode: String) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-        app.launchEnvironment["DOUDUO_VIDEO_ID"] = "7678628867820506406"
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = mode
-        app.launchArguments += ["-douduo_dismissed_update_v1", "1.5.4", "-duoduomain_tab_v1", "首页", "-douyin_autoplay_v1", "NO"]
+        app.launchEnvironment["DOUYIXIA_VIDEO_ID"] = "7678628867820506406"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = mode
+        app.launchArguments += ["-douyixia_dismissed_update_v1", "1.5.4", "-duoduomain_tab_v1", "首页", "-douyin_autoplay_v1", "NO"]
         app.launch()
         XCTAssertTrue(app.staticTexts["douyin.currentID"].waitForExistence(timeout: 40))
         XCTAssertTrue(wait(label: "7678628867820506406", on: app.staticTexts["douyin.currentID"], timeout: 45))
@@ -3716,11 +3716,11 @@ final class DouYixiaUITests: XCTestCase {
         continueAfterFailure = false
         for mode in ["classic", "rail", "minimal", "duoClassic"] {
             let app = XCUIApplication()
-            app.launchEnvironment["DOUDUO_CHROME_MODE"] = mode
-            app.launchEnvironment["DOUDUO_HASHTAG_FIXTURE"] = "1"
-            app.launchEnvironment["DOUDUO_REFRESH_PROBE"] = "1"
+            app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = mode
+            app.launchEnvironment["DOUYIXIA_HASHTAG_FIXTURE"] = "1"
+            app.launchEnvironment["DOUYIXIA_REFRESH_PROBE"] = "1"
             app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO",
-                                    "-douduo_dismissed_update_v1", "9.9.9", "-duoduomain_tab_v1", "首页"]
+                                    "-douyixia_dismissed_update_v1", "9.9.9", "-duoduomain_tab_v1", "首页"]
             app.launch()
             let current = app.staticTexts["douyin.currentID"].firstMatch
             XCTAssertTrue(wait(label: "hashtag-cat", on: current, timeout: 20), "\(mode): 首屏没出来")
@@ -3748,9 +3748,9 @@ final class DouYixiaUITests: XCTestCase {
         continueAfterFailure = false
         for mode in ["rail", "classic", "minimal", "duoClassic"] {
             let app = XCUIApplication()
-            app.launchEnvironment["DOUDUO_CHROME_MODE"] = mode
-            app.launchEnvironment["DOUDUO_VIDEO_ID"] = "7707707401935336335"   // 1920x1080 横屏视频
-            app.launchArguments += ["-douduo_dismissed_update_v1", "9.9.9", "-duoduomain_tab_v1", "首页",
+            app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = mode
+            app.launchEnvironment["DOUYIXIA_VIDEO_ID"] = "7707707401935336335"   // 1920x1080 横屏视频
+            app.launchArguments += ["-douyixia_dismissed_update_v1", "9.9.9", "-duoduomain_tab_v1", "首页",
                                     "-douyin_autoplay_v1", "NO", "-douyin_muted_v1", "YES"]
             app.launch()
             XCTAssertTrue(wait(label: "7707707401935336335", on: app.staticTexts["douyin.currentID"].firstMatch, timeout: 45), mode)
@@ -3779,10 +3779,10 @@ final class DouYixiaUITests: XCTestCase {
         continueAfterFailure = false
         for mode in ["rail", "classic", "minimal", "duoClassic"] {
             let app = XCUIApplication()
-            app.launchEnvironment["DOUDUO_CHROME_MODE"] = mode
-            app.launchEnvironment["DOUDUO_HASHTAG_FIXTURE"] = "1"
+            app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = mode
+            app.launchEnvironment["DOUYIXIA_HASHTAG_FIXTURE"] = "1"
             app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO",
-                                    "-douduo_dismissed_update_v1", "9.9.9", "-duoduomain_tab_v1", "首页"]
+                                    "-douyixia_dismissed_update_v1", "9.9.9", "-duoduomain_tab_v1", "首页"]
             app.launch()
             XCTAssertTrue(wait(label: "hashtag-cat", on: app.staticTexts["douyin.currentID"].firstMatch, timeout: 20), mode)
             let button = app.buttons.matching(identifier: "douyin.comments").allElementsBoundByIndex.first { $0.isHittable }
@@ -3808,10 +3808,10 @@ final class DouYixiaUITests: XCTestCase {
         let modes = ProcessInfo.processInfo.environment["DD_ONLY_MODE"].map { [$0] } ?? ["classic", "rail", "minimal", "duoClassic"]
         for mode in modes {
             let app = XCUIApplication()
-            app.launchEnvironment["DOUDUO_CHROME_MODE"] = mode
-            app.launchEnvironment["DOUDUO_COMMENT_ENTRY"] = "mine"
-            if mode == "rail" || mode == "minimal" { app.launchEnvironment["DOUDUO_OPEN"] = "mine" }
-            app.launchEnvironment["DOUDUO_VIDEO_ID"] = "7678628867820506406"
+            app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = mode
+            app.launchEnvironment["DOUYIXIA_COMMENT_ENTRY"] = "mine"
+            if mode == "rail" || mode == "minimal" { app.launchEnvironment["DOUYIXIA_OPEN"] = "mine" }
+            app.launchEnvironment["DOUYIXIA_VIDEO_ID"] = "7678628867820506406"
             // 上一轮停在「我的」会被记住，固定从首页起
             app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO", "-duoduomain_tab_v1", "首页"]
             addTeardownBlock { app.terminate() }
@@ -3822,7 +3822,7 @@ final class DouYixiaUITests: XCTestCase {
                 app.buttons["我的"].firstMatch.tap()
             } else if mode == "classic" {
                 app.buttons["douyin.mine.top"].firstMatch.tap()
-            }   // 简洁 / 极简：启动时 DOUDUO_OPEN=mine 直接打开「我的」
+            }   // 简洁 / 极简：启动时 DOUYIXIA_OPEN=mine 直接打开「我的」
             XCTAssertTrue(app.descendants(matching: .any).matching(identifier: "douyin.list.player").firstMatch.waitForExistence(timeout: 30))
             let comment = app.buttons.matching(identifier: "douyin.comments").allElementsBoundByIndex.first { $0.isHittable }
             XCTAssertNotNil(comment)
@@ -3987,9 +3987,9 @@ final class DouYixiaUITests: XCTestCase {
     func testChromeModeSwitchKeepsCurrentVideo() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "classic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "classic"
         // 固定从首页起：上一个用例停在「我的」会被记住，切到经典就落在「我的」，未登录还会弹登录页盖住视频
-        app.launchArguments += ["-douyin_muted_v1", "YES", "-douduo_dismissed_update_v1", "9.9.9", "-douyin_autoplay_v1", "NO",
+        app.launchArguments += ["-douyin_muted_v1", "YES", "-douyixia_dismissed_update_v1", "9.9.9", "-douyin_autoplay_v1", "NO",
                                 "-duoduomain_tab_v1", "首页"]
         addTeardownBlock { app.terminate() }
         app.launch()
@@ -4059,11 +4059,11 @@ final class DouYixiaUITests: XCTestCase {
 
     func testClassicTopTabsFrame() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-        app.launchEnvironment["DOUDUO_VIDEO_ID"] = "7705789488781932361"
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "classic"
-        app.launchArguments += ["-douduo_dismissed_update_v1", "1.3.12"]
+        app.launchEnvironment["DOUYIXIA_VIDEO_ID"] = "7705789488781932361"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "classic"
+        app.launchArguments += ["-douyixia_dismissed_update_v1", "1.3.12"]
         app.launch()
         XCTAssertTrue(app.staticTexts["douyin.currentID"].waitForExistence(timeout: 40))
         sleep(4)
@@ -4234,10 +4234,10 @@ final class DouYixiaUITests: XCTestCase {
     /// 压测：连续滑 8 条视频，每条停几秒（触发预加载解码音频），期间改倍速。App 不能崩。
     func testSwipeManyVideosWithSeamlessAudioDoesNotCrash() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "classic"
-        app.launchArguments += ["-douduo_dismissed_update_v1", "1.3.12"]
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "classic"
+        app.launchArguments += ["-douyixia_dismissed_update_v1", "1.3.12"]
         app.launch()
         XCTAssertTrue(app.staticTexts["douyin.currentID"].waitForExistence(timeout: 40))
         sleep(5)
@@ -4295,10 +4295,10 @@ final class DouYixiaUITests: XCTestCase {
     func testSystemBarsDockAndComments() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
         addTeardownBlock { app.terminate() }
-        app.launchEnvironment["DOUDUO_VIDEO_ID"] = "7678628867820506406"
+        app.launchEnvironment["DOUYIXIA_VIDEO_ID"] = "7678628867820506406"
         app.launch()
         let current = app.staticTexts["douyin.currentID"]
         XCTAssertTrue(current.waitForExistence(timeout: 40))
@@ -4396,12 +4396,12 @@ final class DouYixiaUITests: XCTestCase {
         var reference: CGRect?
         for entry in ["home", "follow", "mine"] {
             let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
             app.launchArguments += ["-douyin_muted_v1", "YES"]
-            app.launchEnvironment["DOUDUO_VIDEO_ID"] = "7678628867820506406"
+            app.launchEnvironment["DOUYIXIA_VIDEO_ID"] = "7678628867820506406"
             addTeardownBlock { app.terminate() }
-            app.launchEnvironment["DOUDUO_COMMENT_ENTRY"] = entry
+            app.launchEnvironment["DOUYIXIA_COMMENT_ENTRY"] = entry
             app.launch()
             let current = app.staticTexts["douyin.currentID"]
             XCTAssertTrue(current.waitForExistence(timeout: 40))
@@ -4455,9 +4455,9 @@ final class DouYixiaUITests: XCTestCase {
     func testPinchZoomAndBoostWithoutAccountWrites() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_playback_rate_v1", "1"]
-        app.launchEnvironment["DOUDUO_VIDEO_ID"] = "7678628867820506406"
+        app.launchEnvironment["DOUYIXIA_VIDEO_ID"] = "7678628867820506406"
         addTeardownBlock { app.terminate() }
         app.launch()
         let current = app.staticTexts["douyin.currentID"]
@@ -4505,9 +4505,9 @@ final class DouYixiaUITests: XCTestCase {
     func testDragAndHoldDoesNotStartBoost() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_playback_rate_v1", "1"]
-        app.launchEnvironment["DOUDUO_VIDEO_ID"] = "7678628867820506406"
+        app.launchEnvironment["DOUYIXIA_VIDEO_ID"] = "7678628867820506406"
         addTeardownBlock { app.terminate() }
         app.launch()
         let current = app.staticTexts["douyin.currentID"]
@@ -4532,9 +4532,9 @@ final class DouYixiaUITests: XCTestCase {
     func testVideoSwipesNavigateAndProgressStillSeeks() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-        app.launchEnvironment["DOUDUO_VIDEO_ID"] = "7705789488781932361"
+        app.launchEnvironment["DOUYIXIA_VIDEO_ID"] = "7705789488781932361"
         addTeardownBlock { app.terminate() }
         app.launch()
         let current = app.staticTexts["douyin.currentID"]
@@ -4585,7 +4585,7 @@ final class DouYixiaUITests: XCTestCase {
 
     func testCommentImages() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
         app.launch()
         let current = app.staticTexts["douyin.currentID"]
@@ -4631,9 +4631,9 @@ final class DouYixiaUITests: XCTestCase {
     /// Both compact and split: inspect the composer without typing or sending.
     func testConversationListAndDetail() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-        app.launchEnvironment["DOUDUO_OPEN"] = "messages"
+        app.launchEnvironment["DOUYIXIA_OPEN"] = "messages"
         app.launch()
         let row = app.buttons.matching(identifier: "douyin.conversation.row").firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 50), app.debugDescription)
@@ -4672,10 +4672,10 @@ final class DouYixiaUITests: XCTestCase {
     /// 评论通知：下方有「回复」（只验证弹出输入框，不真发）、长评论可展开、点评论进视频并定位高亮那条评论
     func testCommentNoticeActions() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-        app.launchEnvironment["DOUDUO_OPEN"] = "messages"
-        app.launchEnvironment["DOUDUO_LONGNOTICE"] = "1"
+        app.launchEnvironment["DOUYIXIA_OPEN"] = "messages"
+        app.launchEnvironment["DOUYIXIA_LONGNOTICE"] = "1"
         app.launch()
         let entry = app.buttons["douyin.messages.interactive"]
         XCTAssertTrue(entry.waitForExistence(timeout: 35))
@@ -4711,9 +4711,9 @@ final class DouYixiaUITests: XCTestCase {
     /// No text input, sends, likes or follows.
     func testMessageMasterDetailCategories() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-        app.launchEnvironment["DOUDUO_OPEN"] = "messages"
+        app.launchEnvironment["DOUYIXIA_OPEN"] = "messages"
         app.launch()
         let interactive = app.buttons["douyin.messages.interactive"]
         XCTAssertTrue(interactive.waitForExistence(timeout: 35))
@@ -4754,10 +4754,10 @@ final class DouYixiaUITests: XCTestCase {
 
     func testMessageReadAndVideoReturn() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-        app.launchEnvironment["DOUDUO_OPEN"] = "messages"
-        app.launchEnvironment["DOUDUO_READ_AUDIT"] = "1"
+        app.launchEnvironment["DOUYIXIA_OPEN"] = "messages"
+        app.launchEnvironment["DOUYIXIA_READ_AUDIT"] = "1"
         app.launch()
         let entry = app.buttons["douyin.messages.interactive"]
         XCTAssertTrue(entry.waitForExistence(timeout: 35))
@@ -4800,7 +4800,7 @@ final class DouYixiaUITests: XCTestCase {
 
     /// 只读采样手机上已安装的正式抖音 UI；默认跳过，不能用dou一下页面冒充原版。
     func testOriginalLiveReference() throws {
-        guard ProcessInfo.processInfo.environment["DOUDUO_ORIGINAL_REF"] == "1" else {
+        guard ProcessInfo.processInfo.environment["DOUYIXIA_ORIGINAL_REF"] == "1" else {
             throw XCTSkip("仅在连接已安装正式抖音的真机时手动启用")
         }
         let app = XCUIApplication(bundleIdentifier: "com.ss.iphone.ugc.Aweme")
@@ -4829,9 +4829,9 @@ final class DouYixiaUITests: XCTestCase {
 
     func testLivePagesFillViewport() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-        app.launchEnvironment["DOUDUO_STARTLIVE"] = "1"
+        app.launchEnvironment["DOUYIXIA_STARTLIVE"] = "1"
         app.launch()
         let current = app.staticTexts["live.currentID"]
         XCTAssertTrue(current.waitForExistence(timeout: 30))
@@ -4857,9 +4857,9 @@ final class DouYixiaUITests: XCTestCase {
 
     func testNativeLiveRoomFlow() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-        app.launchEnvironment["DOUDUO_STARTLIVE"] = "1"
+        app.launchEnvironment["DOUYIXIA_STARTLIVE"] = "1"
         app.launch()
         let categories = app.buttons["live.discover"]
         XCTAssertTrue(categories.waitForExistence(timeout: 15), "发现更多应收成一个按钮")
@@ -4904,9 +4904,9 @@ final class DouYixiaUITests: XCTestCase {
     func testVideoMetadataAIAndPublication() throws {
         for (id, isAI, name) in [("7705789488781932361", true, "ai"), ("7705458913226935590", false, "normal")] {
             let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-            app.launchEnvironment["DOUDUO_VIDEO_ID"] = id
+            app.launchEnvironment["DOUYIXIA_VIDEO_ID"] = id
             app.launch()
             let current = app.staticTexts["douyin.currentID"]
             XCTAssertTrue(current.waitForExistence(timeout: 30))
@@ -4926,10 +4926,10 @@ final class DouYixiaUITests: XCTestCase {
     /// 只输入草稿、不点击发送；验证真实隐藏网页就绪后，原生发送按钮才可用。
     func testLiveComposerReadyWithoutSending() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-        app.launchEnvironment["DOUDUO_STARTLIVE"] = "1"
-        app.launchEnvironment["DOUDUO_AUTOLIVEROOM"] = "1"
+        app.launchEnvironment["DOUYIXIA_STARTLIVE"] = "1"
+        app.launchEnvironment["DOUYIXIA_AUTOLIVEROOM"] = "1"
         app.launch()
         let input = app.textFields["live.chat.input"]
         XCTAssertTrue(input.waitForExistence(timeout: 35))
@@ -4948,10 +4948,10 @@ final class DouYixiaUITests: XCTestCase {
     /// 真机/模拟器均可跑；计时以 App 的 DDLIVE_READY 日志为准，截图另证是否实际出画。
     func testNativeLivePerformance() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-        app.launchEnvironment["DOUDUO_STARTLIVE"] = "1"
-        app.launchEnvironment["DOUDUO_LIVEPROBE"] = "1"
+        app.launchEnvironment["DOUYIXIA_STARTLIVE"] = "1"
+        app.launchEnvironment["DOUYIXIA_LIVEPROBE"] = "1"
         app.launch()
         let current = app.staticTexts["live.currentID"]
         let status = app.staticTexts["live.status"]
@@ -4974,7 +4974,7 @@ final class DouYixiaUITests: XCTestCase {
     /// 头部缓存起播：先让当前条缓存 + 预取后面 2 条，再上滑看是否本地起播并在安全点切回在线
     func testHeadCachePlayback() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
         app.launch()
         let current = app.staticTexts["douyin.currentID"]
@@ -4998,7 +4998,7 @@ final class DouYixiaUITests: XCTestCase {
     /// 幕2 合盖外屏：刷推荐流
     func testTourOuter() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
         app.launch()
         sleep(13)
@@ -5013,7 +5013,7 @@ final class DouYixiaUITests: XCTestCase {
     /// 幕6 设置：竖屏 70% + 短视频 70%
     func testTourSettings() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
         app.launch()
         sleep(13)
@@ -5041,7 +5041,7 @@ final class DouYixiaUITests: XCTestCase {
     /// 幕7 液态玻璃胶囊：点赞 / 收藏反馈
     func testTourRail() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
         app.launch()
         sleep(13)
@@ -5071,9 +5071,9 @@ final class DouYixiaUITests: XCTestCase {
     /// 幕5 半折叠桌面式：滑评论
     func testTourFold() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-        app.launchEnvironment["DOUDUO_FOLD"] = "1"
+        app.launchEnvironment["DOUYIXIA_FOLD"] = "1"
         app.launch()
         sleep(26)
         let s = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
@@ -5087,7 +5087,7 @@ final class DouYixiaUITests: XCTestCase {
     /// 幕9 直播：分类按钮 → 进原生直播间
     func testTourLive() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
         app.launch()
         sleep(13)
@@ -5104,7 +5104,7 @@ final class DouYixiaUITests: XCTestCase {
     /// 幕3 展开宽屏（iPad）：点评论 → 右侧滑出
     func testTourWide() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
         app.launch()
         XCUIDevice.shared.orientation = .portrait
@@ -5121,7 +5121,7 @@ final class DouYixiaUITests: XCTestCase {
     /// 截图用（iPad 宽屏）：点开评论 → 右侧滑出
     func testCaptureWideComment() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
         app.launch()
         XCUIDevice.shared.orientation = .portrait
@@ -5135,9 +5135,9 @@ final class DouYixiaUITests: XCTestCase {
     /// 截图用（iPad 横屏 + 半折叠）：书本式左右分
     func testCaptureBookFold() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-        app.launchEnvironment["DOUDUO_FOLD"] = "1"
+        app.launchEnvironment["DOUYIXIA_FOLD"] = "1"
         app.launch()
         XCUIDevice.shared.orientation = .landscapeLeft
         sleep(16)
@@ -5147,9 +5147,9 @@ final class DouYixiaUITests: XCTestCase {
     /// 截图用：保持横屏 40 秒，外部用 simctl 抓物理屏
     func testHoldLandscape() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-        app.launchEnvironment["DOUDUO_FOLD"] = "1"
+        app.launchEnvironment["DOUYIXIA_FOLD"] = "1"
         app.launch()
         sleep(10)
         XCUIDevice.shared.orientation = .landscapeLeft
@@ -5159,7 +5159,7 @@ final class DouYixiaUITests: XCTestCase {
     /// 截图用：横屏 + 宽屏布局（评论右侧滑出）
     func testCaptureLandscapeWide() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
         app.launch()
         XCUIDevice.shared.orientation = .landscapeLeft
@@ -5173,9 +5173,9 @@ final class DouYixiaUITests: XCTestCase {
     /// 截图用：横屏 + 强制半折叠（书本式左右分）
     func testCaptureLandscapeFold() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-        app.launchEnvironment["DOUDUO_FOLD"] = "1"
+        app.launchEnvironment["DOUYIXIA_FOLD"] = "1"
         app.launch()
         XCUIDevice.shared.orientation = .landscapeLeft
         sleep(14)
@@ -5185,7 +5185,7 @@ final class DouYixiaUITests: XCTestCase {
     /// 录屏版：先手动启动 App 再开录，这里只接管前台，画面从第一帧就是 App
     func testFeatureTourActive() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
         app.activate()
         sleep(2)
@@ -5234,7 +5234,7 @@ final class DouYixiaUITests: XCTestCase {
     /// 功能演示脚本（录屏用）：按固定节奏走一遍新功能，不做断言，只保证画面走位
     func testFeatureTour() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
         app.launch()
         let current = app.staticTexts["douyin.currentID"]
@@ -5279,10 +5279,10 @@ final class DouYixiaUITests: XCTestCase {
 
     func testConditionalTitleExpansion() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "classic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "classic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
         addTeardownBlock { app.terminate() }
-        app.launchEnvironment["DOUDUO_TITLETEST"] = "1"
+        app.launchEnvironment["DOUYIXIA_TITLETEST"] = "1"
         app.launch()
         let short = app.otherElements["title.short"]
         let long = app.otherElements["title.long"]
@@ -5306,7 +5306,7 @@ final class DouYixiaUITests: XCTestCase {
 
     func testCompactLayoutAndAuthorEntry() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
         app.launch()
         let current = app.staticTexts["douyin.currentID"]
@@ -5333,7 +5333,7 @@ final class DouYixiaUITests: XCTestCase {
 
     func testCoreFlow() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
         app.launch()
         let current = app.staticTexts["douyin.currentID"]
@@ -5391,10 +5391,10 @@ final class DouYixiaUITests: XCTestCase {
     func testLocalNarrowFill() throws {
         for fit in ["1", "0"] {
             let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-            app.launchEnvironment["DOUDUO_LOCALVIDEO"] = "narrow.mp4"
-            app.launchEnvironment["DOUDUO_LOCALFIT"] = fit
+            app.launchEnvironment["DOUYIXIA_LOCALVIDEO"] = "narrow.mp4"
+            app.launchEnvironment["DOUYIXIA_LOCALFIT"] = fit
             app.launch()
             sleep(6)
             attach(app, "narrow-fit-\(fit)")
@@ -5406,10 +5406,10 @@ final class DouYixiaUITests: XCTestCase {
     /// ⚠️ XCUIDevice 转屏在这台机器上时好时坏（无头/屏幕休眠时静默失败），重试 3 次仍不转就 skip，不当作 App 缺陷
     func testRotationSanity() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-        app.launchEnvironment["DOUDUO_LOCALVIDEO"] = "wide.mp4"
-        app.launchEnvironment["DOUDUO_LOCALFIT"] = "1"
+        app.launchEnvironment["DOUYIXIA_LOCALVIDEO"] = "wide.mp4"
+        app.launchEnvironment["DOUYIXIA_LOCALFIT"] = "1"
         XCUIDevice.shared.orientation = .portrait
         app.launch()
         sleep(4)
@@ -5439,10 +5439,10 @@ final class DouYixiaUITests: XCTestCase {
                                     ("narrow.mp4", .landscapeLeft, "landscape"),
                                     ("wide.mp4", .landscapeLeft, "landscape")] {
             let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-            app.launchEnvironment["DOUDUO_LOCALVIDEO"] = file
-            app.launchEnvironment["DOUDUO_LOCALFIT"] = "1"
+            app.launchEnvironment["DOUYIXIA_LOCALVIDEO"] = file
+            app.launchEnvironment["DOUYIXIA_LOCALFIT"] = "1"
             XCUIDevice.shared.orientation = .portrait
             app.launch()
             sleep(4)
@@ -5457,7 +5457,7 @@ final class DouYixiaUITests: XCTestCase {
     /// 「更多」菜单：一排快捷图标 + 播放组 + 设置子菜单；竖屏占比子菜单可选
     func testMoreMenuLayout() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
         app.launch()
         let current = app.staticTexts["douyin.currentID"]
@@ -5488,9 +5488,9 @@ final class DouYixiaUITests: XCTestCase {
     /// VLC 兜底路径：强制 VLC 起播，画面时间要走、能上滑切换
     func testVLCFallback() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-        app.launchEnvironment["DOUDUO_FORCE_VLC"] = "1"
+        app.launchEnvironment["DOUYIXIA_FORCE_VLC"] = "1"
         app.launch()
         let current = app.staticTexts["douyin.currentID"]
         XCTAssertTrue(current.waitForExistence(timeout: 30))
@@ -5511,12 +5511,12 @@ final class DouYixiaUITests: XCTestCase {
     }
 
 
-    /// 停声链路（不依赖切后台事件）：DOUDUO_BGTEST=1 → 20 秒后自动 pauseAll，进度必须冻住
+    /// 停声链路（不依赖切后台事件）：DOUYIXIA_BGTEST=1 → 20 秒后自动 pauseAll，进度必须冻住
     func testPauseAllPlumbing() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-        app.launchEnvironment["DOUDUO_BGTEST"] = "1"
+        app.launchEnvironment["DOUYIXIA_BGTEST"] = "1"
         app.launch()
         let current = app.staticTexts["douyin.currentID"]
         XCTAssertTrue(current.waitForExistence(timeout: 30))
@@ -5536,9 +5536,9 @@ final class DouYixiaUITests: XCTestCase {
     /// 同样的构建用 simctl 启动播放正常）→ 这里只做冒烟：能进直播页、能拿到房间、不崩
     func testLivePlayback() throws {
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
-        app.launchEnvironment["DOUDUO_STARTLIVE"] = "1"
+        app.launchEnvironment["DOUYIXIA_STARTLIVE"] = "1"
         app.launch()
         let liveID = app.staticTexts["live.currentID"]
         XCTAssertTrue(liveID.waitForExistence(timeout: 30), "直播页没打开")
@@ -5560,12 +5560,12 @@ final class DouYixiaUITests: XCTestCase {
     func testFollowedLivePickerRestoresRecommendation() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = "duoClassic"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = "duoClassic"
         app.launchArguments += ["-douyin_muted_v1", "YES"]
         addTeardownBlock { app.terminate() }
-        app.launchEnvironment["DOUDUO_STARTLIVE"] = "1"
-        app.launchEnvironment["DOUDUO_LIVEMOCK"] = "1"
-        app.launchEnvironment["DOUDUO_FOLLOWMOCK"] = "rooms"
+        app.launchEnvironment["DOUYIXIA_STARTLIVE"] = "1"
+        app.launchEnvironment["DOUYIXIA_LIVEMOCK"] = "1"
+        app.launchEnvironment["DOUYIXIA_FOLLOWMOCK"] = "rooms"
         app.launch()
         let current = app.staticTexts["live.currentID"]
         XCTAssertTrue(current.waitForExistence(timeout: 15))
@@ -5599,9 +5599,9 @@ final class DouYixiaUITests: XCTestCase {
 
     func testFollowedLiveStatesStayDistinct() throws {
         let empty = XCUIApplication()
-        empty.launchEnvironment["DOUDUO_STARTLIVE"] = "1"
-        empty.launchEnvironment["DOUDUO_LIVEMOCK"] = "1"
-        empty.launchEnvironment["DOUDUO_FOLLOWMOCK"] = "empty"
+        empty.launchEnvironment["DOUYIXIA_STARTLIVE"] = "1"
+        empty.launchEnvironment["DOUYIXIA_LIVEMOCK"] = "1"
+        empty.launchEnvironment["DOUYIXIA_FOLLOWMOCK"] = "empty"
         empty.launch()
         XCTAssertTrue(empty.buttons["live.follow"].waitForExistence(timeout: 10))
         empty.buttons["live.follow"].tap()
@@ -5610,9 +5610,9 @@ final class DouYixiaUITests: XCTestCase {
         empty.terminate()
 
         let login = XCUIApplication()
-        login.launchEnvironment["DOUDUO_STARTLIVE"] = "1"
-        login.launchEnvironment["DOUDUO_LIVEMOCK"] = "1"
-        login.launchEnvironment["DOUDUO_FOLLOWMOCK"] = "login"
+        login.launchEnvironment["DOUYIXIA_STARTLIVE"] = "1"
+        login.launchEnvironment["DOUYIXIA_LIVEMOCK"] = "1"
+        login.launchEnvironment["DOUYIXIA_FOLLOWMOCK"] = "login"
         login.launch()
         XCTAssertTrue(login.buttons["live.follow"].waitForExistence(timeout: 10))
         login.buttons["live.follow"].tap()
@@ -5627,9 +5627,9 @@ final class DouYixiaUITests: XCTestCase {
         let live = XCUIApplication()
         live.launchArguments += ["-douyin_muted_v1", "YES"]
         addTeardownBlock { live.terminate() }
-        live.launchEnvironment["DOUDUO_STARTLIVE"] = "1"
-        live.launchEnvironment["DOUDUO_LIVEMOCK"] = "1"
-        live.launchEnvironment["DOUDUO_FOLLOWMOCK"] = "rooms"
+        live.launchEnvironment["DOUYIXIA_STARTLIVE"] = "1"
+        live.launchEnvironment["DOUYIXIA_LIVEMOCK"] = "1"
+        live.launchEnvironment["DOUYIXIA_FOLLOWMOCK"] = "rooms"
         live.launch()
         XCTAssertTrue(live.buttons["live.follow"].waitForExistence(timeout: 10), "「我的关注」入口保留")
         sleep(2)
@@ -5641,8 +5641,8 @@ final class DouYixiaUITests: XCTestCase {
         let follow = XCUIApplication()
         follow.launchArguments += ["-douyin_muted_v1", "YES"]
         addTeardownBlock { follow.terminate() }
-        follow.launchEnvironment["DOUDUO_STARTFOLLOW"] = "1"
-        follow.launchEnvironment["DOUDUO_FOLLOWMOCK"] = "rooms"
+        follow.launchEnvironment["DOUYIXIA_STARTFOLLOW"] = "1"
+        follow.launchEnvironment["DOUYIXIA_FOLLOWMOCK"] = "rooms"
         follow.launch()
         XCTAssertTrue(follow.otherElements["douyin.follow.feed"].waitForExistence(timeout: 15))
         attach(follow, "follow-no-live-row")
@@ -5672,8 +5672,8 @@ extension DouYixiaUITests {
     private func verifyFastPaging(mode: String?) throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        if let mode { app.launchEnvironment["DOUDUO_CHROME_MODE"] = mode }
-        app.launchArguments += ["-douyin_muted_v1", "YES", "-douduo_dismissed_update_v1", "9.9.9"]
+        if let mode { app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = mode }
+        app.launchArguments += ["-douyin_muted_v1", "YES", "-douyixia_dismissed_update_v1", "9.9.9"]
         app.launch()
         let current = app.staticTexts["douyin.currentID"]
         XCTAssertTrue(current.waitForExistence(timeout: 30))
@@ -5857,14 +5857,14 @@ extension DouYixiaUITests {
     private func launchOnlineRegression(pinned: Bool = true, forceWide: Bool = false, mode: String = "duoClassic") -> XCUIApplication {
         let app = XCUIApplication()
         addTeardownBlock { app.terminate() }
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = mode
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = mode
         if forceWide {
-            app.launchEnvironment["DOUDUO_FORCEWIDE"] = "1"
+            app.launchEnvironment["DOUYIXIA_FORCEWIDE"] = "1"
             app.launchArguments += ["-douyin_wide_landscape_v1", "YES"]
         }
-        if pinned { app.launchEnvironment["DOUDUO_VIDEO_ID"] = "7678628867820506406" }
+        if pinned { app.launchEnvironment["DOUYIXIA_VIDEO_ID"] = "7678628867820506406" }
         app.launchArguments += ["-duoduomain_tab_v1", "首页", "-douyin_muted_v1", "YES",
-                                "-douyin_autoplay_v1", "NO", "-douduo_dismissed_update_v1", "1.5.4",
+                                "-douyin_autoplay_v1", "NO", "-douyixia_dismissed_update_v1", "1.5.4",
                                 "-douyin_danmaku_v1", "NO"]
         app.launch()
         let current = app.staticTexts["douyin.currentID"].firstMatch
@@ -5965,8 +5965,8 @@ extension DouYixiaUITests {
     func testColdStartFirstSwipeAdvances() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        if let mode = ProcessInfo.processInfo.environment["DD_MODE"] { app.launchEnvironment["DOUDUO_CHROME_MODE"] = mode }
-        app.launchArguments += ["-douyin_muted_v1", "YES", "-douduo_dismissed_update_v1", "9.9.9"]
+        if let mode = ProcessInfo.processInfo.environment["DD_MODE"] { app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = mode }
+        app.launchArguments += ["-douyin_muted_v1", "YES", "-douyixia_dismissed_update_v1", "9.9.9"]
         if let n = ProcessInfo.processInfo.environment["DD_CACHE_COUNT"] { app.launchArguments += ["-douyin_cache_count_v2", n] }
         addTeardownBlock { app.terminate() }
         app.launch()
@@ -6002,9 +6002,9 @@ extension DouYixiaUITests {
     func testChatKeyboardLiftsComposerAndCanDismiss() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
-        app.launchEnvironment["DOUDUO_MESSAGE_LAYOUT"] = "1"
-        app.launchEnvironment["DOUDUO_MESSAGE_FIXTURE"] = "1"
-        app.launchEnvironment["DOUDUO_CHROME_MODE"] = ProcessInfo.processInfo.environment["DD_MODE"] ?? "classic"
+        app.launchEnvironment["DOUYIXIA_MESSAGE_LAYOUT"] = "1"
+        app.launchEnvironment["DOUYIXIA_MESSAGE_FIXTURE"] = "1"
+        app.launchEnvironment["DOUYIXIA_CHROME_MODE"] = ProcessInfo.processInfo.environment["DD_MODE"] ?? "classic"
         app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO"]
         addTeardownBlock { app.terminate() }
         app.launch()
@@ -6082,8 +6082,8 @@ final class DYForwardSearchKeyboardTests: XCTestCase {
     func testMoreSearchShowsKeyboard() throws {
         for mode in ["classic", "duoClassic"] {
             let app = XCUIApplication()
-            app.launchEnvironment = ["DOUDUO_SHARE_LAYOUT": "1", "DOUDUO_FORWARD_LAYOUT_FIXTURE": "1",
-                                     "DOUDUO_MESSAGE_FIXTURE": "1", "DOUDUO_CHROME_MODE": mode]
+            app.launchEnvironment = ["DOUYIXIA_SHARE_LAYOUT": "1", "DOUYIXIA_FORWARD_LAYOUT_FIXTURE": "1",
+                                     "DOUYIXIA_MESSAGE_FIXTURE": "1", "DOUYIXIA_CHROME_MODE": mode]
             app.launchArguments += ["-douyin_muted_v1", "YES", "-douyin_autoplay_v1", "NO"]
             app.launch()
             XCTAssertTrue(app.buttons["douyin.share"].waitForExistence(timeout: 10))

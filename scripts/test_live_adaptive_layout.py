@@ -523,7 +523,7 @@ class LiveAdaptiveLayoutTests(unittest.TestCase):
         self.assertNotIn("model.ready", placement)
         anchor = feed.split("private func liveModuleAnchor", 1)[1].split("private func layoutTogglePlacement", 1)[0]
         self.assertIn("shown.layout == .layoutA", anchor)
-        self.assertIn(".named(\"douduo.feed\")", anchor)
+        self.assertIn(".named(\"douyixia.feed\")", anchor)
         self.assertIn("offsetBy(dx: origin.x, dy: origin.y)", anchor)
         screen = (ROOT / "dou-yixia/DouyinFeedView.swift").read_text()
         button = screen.split("private var layoutAModuleButton", 1)[1].split("private var moduleCircleLabel", 1)[0]

@@ -13,9 +13,9 @@ start = banner.index("// BEGIN DYDMBannerPolicy\n")
 end = banner.index("// END DYDMBannerPolicy\n", start)
 policy = banner[start:end].replace("// BEGIN DYDMBannerPolicy\n", "").replace("// END DYDMBannerPolicy\n", "")
 assert 'notifyKey = "doudou.dm.notify.v2"' in banner and "?? true" in banner and "static let showsDetail = true" in banner, "私信通知默认开、可关；会话名称固定开"
-assert "DOUDUO_DM_SENDER" not in banner and "DOUDUO_DM_BANNER" not in banner
-assert "DOUDUO_DM_SHAPE" not in banner
-shape_at = probe.index("DOUDUO_DM_SHAPE")
+assert "DOUYIXIA_DM_SENDER" not in banner and "DOUYIXIA_DM_BANNER" not in banner
+assert "DOUYIXIA_DM_SHAPE" not in banner
+shape_at = probe.index("DOUYIXIA_DM_SHAPE")
 assert "#if DEBUG" in probe[max(0, shape_at - 240):shape_at]
 assert "noteIncoming" in probe
 assert probe.index("DDDM event class=") < probe.index("noteIncoming")

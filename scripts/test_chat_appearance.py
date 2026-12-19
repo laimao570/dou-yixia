@@ -153,7 +153,7 @@ runner = runner.replace('OPTIONS', raw(bridge, 'optionsJS')).replace('PERFORM', 
 runner = runner.replace('SNAPSHOT', 'JSON.parse(' + raw(bridge, 'snapshotJS') + ')')
 fixture = fixture.replace('</head>', '<style>' + css + '</style><script>' + appearance + '</script></head>')
 fixture = fixture.replace('</body>', '<script>' + runner + '</script></body>')
-with tempfile.TemporaryDirectory(prefix='douduo-chat-css-') as directory:
+with tempfile.TemporaryDirectory(prefix='douyixia-chat-css-') as directory:
     scratch = pathlib.Path(directory)
     for width, height in [(336, 600), (720, 600)]:
         page = scratch / f'fixture-{width}.html'

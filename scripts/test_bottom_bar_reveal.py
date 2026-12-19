@@ -35,13 +35,13 @@ ck("card chat open force hide", "if hidden { DYBottomBarReveal.shared.hide() }" 
 ck("card capsule reveal modifier", "DYBottomBarCapsuleReveal(shown: barShown)" in home)
 ck("card select hides", "private func selectMainTab(_ tab: DYMainTab) {\n        DYBottomBarReveal.shared.hide()" in home)
 ck("card items stagger index", home.count("index: ") >= 4 and "DYBottomBarItemReveal(index: index" in home)
-ck("card search retained", "DYDraggableSearchButton(storageKey: DYFloatingSearch.homeKey, diameter: 62, onTap:" in home)
+ck("card search retained", "DYDraggableSearchButton(storageKey: DYFloatingSearch.homeKey, diameter: 62," in home)
 
 feed = read("dou-yixia/DouyinFeedView.swift")
 ck("classic tab change hides", ".onChange(of: mainTab) { old, selected in\n            DYBottomBarReveal.shared.hide()" in feed)
 ck("card root swipe fallback gated by chat", "DYBottomRevealSwipe(enabled: !hidesBottomBar)" in home)
-ck("classic root swipe fallback gated", "DYBottomRevealSwipe(enabled: !conceptMode" in feed
-   and "DYClassicBarState.shared.hidden.contains(mainTab)" in feed)
+ck("classic root swipe fallback gated", "DYBottomRevealSwipe(enabled: !(cleanScreen && mainTab == .home)" in feed
+   and "!DYClassicBarState.shared.hidden.contains(mainTab)" in feed)
 
 failed = [n for n, ok in checks if not ok]
 for n, ok in checks:

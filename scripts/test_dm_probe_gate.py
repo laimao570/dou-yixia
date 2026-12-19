@@ -8,7 +8,7 @@ import tempfile
 root = Path(__file__).resolve().parents[1]
 source = (root / "dou-yixia/DYDMProbe.swift").read_text()
 scheme = (root / "dou-yixia.xcodeproj/xcshareddata/xcschemes/dou-yixia.xcscheme").read_text()
-if "DOUDUO_DM_SHAPE" in scheme or "DOUDUO_DM_DIRECT_CHAT" in scheme:
+if "DOUYIXIA_DM_SHAPE" in scheme or "DOUYIXIA_DM_DIRECT_CHAT" in scheme:
     raise SystemExit("shape and direct-chat gates must stay out of the shared scheme")
 if "isShapeBody(body), !DYDMProbe.shapeEnabled" not in source or "acceptShape: DYDMProbe.shapeEnabled" not in source:
     raise SystemExit("shape reports must be ignored unless the environment gate is on")

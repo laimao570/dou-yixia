@@ -1,24 +1,16 @@
 #!/usr/bin/env python3
-"""概念模式藏时间 / 信号只针对 Duo 外屏播放时；直板机、Duo 内屏不藏；沉浸模式照旧藏。不联网、不编译。"""
+"""旧界面模式下线后：状态栏策略只剩直播间 / 沉浸两路，不再有概念模式藏时间 / 信号的遮罩窗口。不联网、不编译。"""
 from pathlib import Path
 import sys
-feed = (Path(__file__).resolve().parents[1] / "DouDuo" / "DouyinFeedView.swift").read_text()
+root = Path(__file__).resolve().parents[1]
+feed = (root / "dou-yixia" / "DouyinFeedView.swift").read_text()
+app = (root / "dou-yixia" / "DouYixiaApp.swift").read_text()
 ok = all([
-    "guard immersiveOn, DYDuoMetrics.isDuoHardware else { return false }" in feed,
-    "return DYImmersiveState.shared.on || hingeClosed" in feed,
-    "return (DYDuoMetrics.isDuoHardware && (cleanScreen || menuImmersive)) || conceptPlaying" in feed,
-    ".onChange(of: statusBarHidden, initial: true)" in feed,
-    "!DYPlaybackVisibility.shared.paused && DYDuoMetrics.isDuoHardware && hingeClosed" in feed,
-    "statusBar.concept = raw == DDChromeMode.conceptRail.rawValue" not in (Path(__file__).resolve().parents[1] / "DouDuo" / "DouDuoApp.swift").read_text(),
-    feed.count(".onChange(of: coverStatusHidden, initial: true) { _, on in DDStatusBarPolicy.shared.concept = on }") == 2,
-    "chromeMode == .conceptRail && DYDuoMetrics.isDuoHardware && hingeClosed && !outerStatusShown && (showMessages || showMine)" in feed,
-    "conceptMode && DYDuoMetrics.isDuoHardware && hingeClosed && !outerStatusShown && (showMessages || showMine)" in feed,
-    # 设置「外屏显示时间 / 电池」打开时外屏不藏
-    "if hingeClosed && outerStatusShown { return false }" in feed,
-    "if DYDuoMetrics.isDuoHardware && hingeClosed && outerStatusShown { return false }" in feed,
-    "DYDuoMetrics.isDuoHardware && (hingeClosed ? alignOuter : alignInner)" in feed,
-    feed.count("DDStatusBarPolicy.shared.concept = false }") == 2,
-    "guard tab != .live, !DYPlaybackVisibility.shared.paused else { return false }" in feed,
+    "var hidden: Bool { liveRoom || immersive }" in app,
+    "DDStatusBarShield" not in app and "statusBar.concept" not in app,
+    "concept" not in feed.lower(),
+    ".statusBarHidden(statusBar.hidden)" in app,
+    "DDStatusBarPolicy.shared.immersive" in feed,
 ])
-print(("PASS" if ok else "FAIL") + " 概念模式只在 Duo 外屏播放时藏时间；外屏消息 / 我的也藏；直板机沉浸不藏")
+print(("PASS" if ok else "FAIL") + " 状态栏只剩直播间/沉浸两路，无概念遮罩")
 sys.exit(0 if ok else 1)

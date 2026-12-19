@@ -51,7 +51,7 @@ class ImageXUploadTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        with tempfile.TemporaryDirectory(prefix="douduo-imagex-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="douyixia-imagex-") as tmp:
             binary = Path(tmp) / "imagex-logic"
             completed = subprocess.run(
                 ["swiftc", "-parse-as-library", "-D", "DY_IMAGEX_MAIN", str(SOURCE), "-o", str(binary)],

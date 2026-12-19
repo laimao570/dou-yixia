@@ -16,7 +16,7 @@ STORE = ROOT / "dou-yixia/DYAccounts.swift"
 
 class AccountSnapshotTests(unittest.TestCase):
     def test_logic_suite(self):
-        with tempfile.TemporaryDirectory(prefix="douduo-account-snapshot-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="douyixia-account-snapshot-") as tmp:
             binary = Path(tmp) / "account-snapshot"
             built = subprocess.run(
                 ["swiftc", "-parse-as-library", "-D", "ACCOUNT_SNAPSHOT_MAIN", str(SOURCE), "-o", str(binary)],

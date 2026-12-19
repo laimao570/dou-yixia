@@ -2,7 +2,7 @@
 """直播飘屏弹幕（带昵称、视频弹幕同区域）+ 概念模式博主名上方「弹」发弹幕入口。不联网、不编译。"""
 from pathlib import Path
 import sys
-R = Path(__file__).resolve().parents[1] / "DouDuo"
+R = Path(__file__).resolve().parents[1] / "dou-yixia"
 dv = (R / "DYLiveDanmakuView.swift").read_text()
 room = (R / "DouyinLiveRoom.swift").read_text()
 feed = (R / "DouyinFeedView.swift").read_text()

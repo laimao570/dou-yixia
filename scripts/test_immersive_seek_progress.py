@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """沉浸模式横滑快进：要有预览 / 目标时间，并临时显示进度条；平时仍不画。"""
 import pathlib, re, sys
-p = (pathlib.Path(__file__).resolve().parent.parent / "DouDuo" / "ShortVideoPlayer.swift").read_text()
+p = (pathlib.Path(__file__).resolve().parent.parent / "dou-yixia" / "ShortVideoPlayer.swift").read_text()
 fails = []
 def check(ok, msg):
     print(("PASS " if ok else "FAIL ") + msg)
