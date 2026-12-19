@@ -269,7 +269,9 @@ extension PlayerPage {
                    topInset: topInset, danmaku: danmaku, altURL: altURL, quality: quality, fastURL: fastURL,
                    posterURL: posterURL, headEndSeconds: headEndSeconds,
                    continuationURL: continuationURL, videoAspect: videoAspect, title: title,
-                   navigationSwipes: onSwipeLeft != nil || onSwipeRight != nil || onContextMenu != nil || onHorizontalDrag != nil,
+                   // 长按菜单（onContextMenu）不是横滑，不能算导航：原版 DYUpstreamVideoPage
+                   // 不传它才有横滑快进；经典页要保留长按菜单，算进来会把快进挡掉。
+                   navigationSwipes: onSwipeLeft != nil || onSwipeRight != nil || onHorizontalDrag != nil,
                    onSwipeLeft: onSwipeLeft, onSwipeRight: onSwipeRight,
                    onContextMenu: onContextMenu, boost: boost,
                    onHorizontalDrag: onHorizontalDrag, onHorizontalDragEnd: onHorizontalDragEnd)
@@ -454,6 +456,11 @@ struct PlayerPage: View {
         nonmutating set {
             guard clock.current != newValue else { return }
             clock.current = newValue
+            // 右下悬浮菜单外圈彩虹进度：只有当前页发布，拖动中由 seekPreview 发布
+            if isActive && !seeking {
+                DDMenuProgress.shared.update(
+                    fraction: duration > 0 ? newValue / duration : 0, seeking: false)
+            }
         }
     }
     @State private var pendingOfflineSeek: Double?
@@ -467,7 +474,13 @@ struct PlayerPage: View {
     @State private var seekBox = DDSeekBox()
     private var seekPreview: Double {
         get { seekBox.preview }
-        nonmutating set { seekBox.preview = newValue }
+        nonmutating set {
+            seekBox.preview = newValue
+            if isActive && seeking {
+                DDMenuProgress.shared.update(
+                    fraction: duration > 0 ? newValue / duration : 0, seeking: true)
+            }
+        }
     }
     private var seekDelta: Double {
         get { seekBox.delta }
@@ -524,7 +537,6 @@ struct PlayerPage: View {
     @State private var stallReasonGuard: NSKeyValueObservation?
     @State private var unstallCount = 0
     @State private var endObserver: NSObjectProtocol?
-    @State private var barWidth: CGFloat = 1
     @State private var vlc: VLCPlayerController?        // AVPlayer 起播失败 → VLC 软解兜底
     @State private var vlcURL: URL?
     @State private var playbackIsActive = false
@@ -789,42 +801,10 @@ struct PlayerPage: View {
                     .allowsHitTesting(false)
             }
         }
-        .overlay(alignment: .topLeading) {
-            // 沉浸模式平时不画进度条；横滑快进期间临时显示一条只读进度，松手即收。
-            // 进度条统一紧贴画幅下端下方：小画面时在小画幅正下方，全屏时钳到
-            // 底栏/安全区之上贴屏底（画幅下端就是屏底，不能探出屏幕）。
-            if isActive && (!cleanScreen || cleanScreen && seeking) {
-                GeometryReader { geo in
-                    // 原贴底位置（轨道中心距容器底）：全屏档的钳制上限，底栏让位口径不变
-                    let bottomPad = bottomInset > 60
-                        ? DYDuoMetrics.mediaBottomPadding(bottomInset)
-                        : max(4, DYDuoMetrics.mediaBottomPadding(bottomInset) - 20)
-                    let maxTrackY = geo.size.height - bottomPad - 22 * ui
-                    let trackY = showsVideoAboveComments
-                        ? maxTrackY
-                        : DYVideoFit.progressTrackY(
-                            container: geo.size, videoAspect: videoAspect, fillWidth: fillsVideoPlane,
-                            topReserve: DYVideoFit.mediaTopReserve(safeTop: DYDuoMetrics.windowSafeTop),
-                            bottomReserve: DYVideoFit.mediaBottomReserve(safeBottom: DYDuoMetrics.windowBottomInset),
-                            isDuo: DYDuoMetrics.isDuoHardware,
-                            gap: 7 * ui, maxTrackY: maxTrackY)
-                    DDClockReader(clock: clock) { cur in
-                    DDSeekReader(box: seekBox) { _ in progressBar(cur) }
-                        .allowsHitTesting(!cleanScreen)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("视频进度")
-                        .accessibilityValue("\(Int(cur.isFinite ? cur : 0)) / \(Int(duration.isFinite ? duration : 0)) 秒")
-                        .accessibilityIdentifier("douyin.progress")
-                        .padding(.leading, chromeInsets.leading)
-                        .padding(.trailing, chromeInsets.trailing)
-                        .frame(width: geo.size.width)
-                        // progressBar 轨道中心在容器顶部下 32*ui（上热区 24 + 半高 8）
-                        .offset(y: trackY - 32 * ui)
-                    }
-                }
-            }
-        }
         .clipped()
+        .onChange(of: duration) { _, _ in publishMenuProgress() }
+        .onChange(of: seeking) { _, _ in publishMenuProgress() }
+        .onChange(of: isActive) { _, active in if active { publishMenuProgress() } }
         .task(id: offlinePosition) {
             offlineBadgeVisible = offlinePosition != nil
             guard offlineBadgeVisible else { return }
@@ -1355,6 +1335,14 @@ struct PlayerPage: View {
             .accessibilityIdentifier("douyin.playbackSpeedHint")
     }
 
+    /// 把当前进度发给右下悬浮菜单外圈的彩虹环（底部进度条已删，进度只画在那一圈）
+    private func publishMenuProgress() {
+        guard isActive else { return }
+        let pos = seeking ? seekPreview : current
+        DDMenuProgress.shared.update(
+            fraction: duration > 0 ? pos / duration : 0, seeking: seeking)
+    }
+
     private var seekHUD: some View {
         // 预览框按视频真实比例（竖屏就竖框）：以前写死 196×110 横框，
         // 竖屏帧被 fill 裁掉大半再拉糊，比例完全不对
@@ -1384,57 +1372,6 @@ struct PlayerPage: View {
             }
         }
         .dyPlaybackHintStyle()
-    }
-
-    private func progressBar(_ cur: Double) -> some View {
-        let pos = seeking ? seekPreview : cur
-        let frac = duration > 0 ? max(0, min(1, pos / duration)) : 0
-        // 滑块半径恒定内缩轨道：滑块中心 = 手指落点，拖动/显示同一映射，不错位
-        let knobR: CGFloat = 7.5 * ui
-        // 不显示时间（拖动时预览气泡里有），只留细进度条
-        return VStack(spacing: 0) {
-            GeometryReader { g in
-                let usable = max(g.size.width - knobR * 2, 1)
-                let centerX = knobR + usable * frac
-                ZStack(alignment: .leading) {
-                    // 平时半透明不挡画面，只有进度条拖动时才变实
-                    Capsule().fill(.white.opacity(seeking ? 0.28 : 0.12)).frame(height: (seeking ? 6 : 2) * ui)
-                    Capsule().fill(.white.opacity(seeking ? 1 : 0.4)).frame(width: centerX, height: (seeking ? 6 : 2) * ui)
-                    Circle().fill(.white.opacity(seeking ? 1 : 0.45)).frame(width: (seeking ? 15 : 6) * ui, height: (seeking ? 15 : 6) * ui)
-                        .offset(x: centerX - (seeking ? knobR : 3 * ui))
-                }
-                .frame(maxHeight: .infinity)
-                .onAppear { barWidth = g.size.width }
-                .onChange(of: g.size.width) { _, w in barWidth = w }
-            }
-            .frame(height: 16 * ui)
-            .padding(.horizontal, 16 * ui)
-            // 拖动区：往上多 24pt、往下多 14pt 好按（原热区太薄贴底边，
-            // 又被底部边缘手势条盖住，真机拖不动）
-            .padding(.top, 24 * ui)
-            .padding(.bottom, 14 * ui)
-            .contentShape(Rectangle())
-            .highPriorityGesture(DragGesture(minimumDistance: 0)
-                    .onChanged { v in
-                        guard duration > 0 else { return }
-                        if !seeking {
-                            // 锚点刷成真实位置，增量/预览时间才对得上
-                            guard refreshCurrentForSeek() else { return }
-                            holdAnchor = current
-                            previewImage = nil
-                            seeking = true
-                        }
-                        // 绝对定位：手指在哪进度到哪（以前是相对位移，
-                        // 按在进度条后段拖，预览还停在当前时间附近，滑块与手对不上）
-                        let usable = max(barWidth - knobR * 2, 1)
-                        seekFingerX = v.location.x
-                        let x = v.location.x - 16 * ui - knobR
-                        seekPreview = max(0, min(duration, Double(x / usable) * duration))
-                        seekDelta = seekPreview - holdAnchor
-                        requestPreview(seekPreview)
-                    }
-                    .onEnded { _ in if seeking { finishSeek() } })
-        }
     }
 
     // MARK: 播放
@@ -2973,6 +2910,20 @@ enum DYResumePolicy {
 /// 播放进度（见 PlayerPage.clock）：只让读它的小视图跟着刷新
 @MainActor final class DDPlaybackClock: ObservableObject {
     @Published var current: Double = 0
+}
+
+/// 右下悬浮菜单外圈彩虹环的进度：播放器发布、只有那一圈订阅，
+/// 进度每 0.25 秒更新时不惊动视频页和菜单其余部分。
+@MainActor final class DDMenuProgress: ObservableObject {
+    static let shared = DDMenuProgress()
+    @Published private(set) var fraction: Double = 0
+    @Published private(set) var seeking = false
+    func update(fraction newFraction: Double, seeking newSeeking: Bool) {
+        let clamped = newFraction.isFinite ? max(0, min(1, newFraction)) : 0
+        guard abs(clamped - fraction) > 0.0005 || newSeeking != seeking else { return }
+        fraction = clamped
+        seeking = newSeeking
+    }
 }
 
 struct DDClockReader<Content: View>: View {

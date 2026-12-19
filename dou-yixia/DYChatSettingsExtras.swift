@@ -58,15 +58,18 @@ final class DYChatBackgroundStore: ObservableObject {
 struct DYChatBackgroundView: View {
     let conversationID: String
     @ObservedObject private var store = DYChatBackgroundStore.shared
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
         Group {
             if let img = store.image(conversationID) {
                 Image(uiImage: img).resizable().scaledToFill()
-                    .overlay(Color.black.opacity(0.08))
+                    .overlay(Color.black.opacity(0.04))
             } else if let p = store.preset(conversationID) {
                 LinearGradient(colors: p.colors, startPoint: .top, endPoint: .bottom)
             } else {
-                Color.ddMessageChatBackground
+                // 微信式默认底：浅灰 / 深灰；设过背景图或预设的会话照旧全屏铺图
+                scheme == .dark ? Color(red: 0.07, green: 0.07, blue: 0.07)
+                                : Color(red: 0.93, green: 0.93, blue: 0.93)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

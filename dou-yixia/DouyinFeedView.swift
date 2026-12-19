@@ -1577,8 +1577,6 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
     @State private var showAppLogin = false
     @State private var showSettings = false
     @State private var settingsCoverID = UUID()
-    /// 第十四轮追加：发现板块（朋友/直播并入），简洁/极简从模块菜单打开
-    @State private var showDiscover = false
     @State var tab: DYTab = {
         let e = ProcessInfo.processInfo.environment
         if e["DOUYIXIA_STARTLIVE"] == "1" { return .live }
@@ -2200,29 +2198,6 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
         // 沉浸模式同时藏时间 / 信号（根视图按 DDStatusBarPolicy 藏）
         .onChange(of: statusBarHidden, initial: true) { _, on in DDStatusBarPolicy.shared.immersive = on }
         .onDisappear { DDStatusBarPolicy.shared.immersive = false }
-        .fullScreenCover(isPresented: $showDiscover, onDismiss: { DDPlayback.shared.releaseCover() }) {
-            ZStack(alignment: .topLeading) {
-                DYDiscoverScreen(onFriends: {
-                    showDiscover = false
-                    tapChannel(.follow, switchTab: selectTab)
-                }, onLive: {
-                    showDiscover = false
-                    tapChannel(.live, switchTab: selectTab)
-                }, bottomInset: 24)
-                Button { showDiscover = false } label: {
-                    Image(systemName: "chevron.backward")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(DDPalette.textPrimary)
-                        .frame(width: 44, height: 44).contentShape(Circle())
-                }
-                .buttonStyle(.plain)
-                .ddSystemGlassStatic(in: .circle)
-                .padding(.leading, 8).padding(.top, 4)
-                .accessibilityLabel("返回")
-                .accessibilityIdentifier("douyin.discover.back")
-            }
-            .onAppear { DDPlayback.shared.pauseAll(reason: .cover) }
-        }
         .fullScreenCover(isPresented: $showMine, onDismiss: { DDPlayback.shared.releaseCover() }) {
             DYMineScreen(bridge: bridge,
                          onLogin: { reloadAfterLogin() },
@@ -2240,7 +2215,7 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
     }
 
     /// 第十四轮追加：顶栏除左上角界面模式按钮不动，其他全部去掉（推荐/直播文字去掉）；
-    /// 主页默认为推荐，朋友（关注）与直播并入底栏「发现」板块（模块菜单「发现」）。
+    /// 主页默认为推荐，朋友（关注）与直播由搜索扇形直达。
     private var topBar: some View {
         DDLayoutModeButton(onBack: onBackHome, backTitle: "返回首页")
             .padding(.leading, 14)
@@ -2340,7 +2315,7 @@ struct DDClassicTopInset: ViewModifier {
     }
 }
 
-/// 播放页排版只剩 dou一下自己的底部横胶囊（首页/消息/发现/我的）：
+/// 播放页排版只剩 dou一下自己的底部横胶囊（首页/消息/我的）：
 /// 旧的默认/简洁/极简/概念等界面模式已全部下线，存过的旧值启动时自动切回。
 enum DDChromeMode: String, CaseIterable, Identifiable {
     case duoClassic
@@ -3206,16 +3181,6 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
                 .tint(nil)
             }
             .badge(noticeUnread)
-            Tab("发现", systemImage: "safari", value: DYMainTab.discover) {
-                DYDiscoverScreen(onFriends: {
-                    mainTab = .home
-                    tapChannel(.follow)
-                }, onLive: {
-                    mainTab = .home
-                    tapChannel(.live)
-                }, bottomInset: DYClassicBottomBarHeight)
-                .tint(nil)
-            }
             Tab("首页", systemImage: "house", value: DYMainTab.home) {
                 NavigationStack {
                     layoutRoot
@@ -3263,9 +3228,8 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
                                            }
                                        } else { mainTab = target }
                                    },
-                                   onDiscover: { mainTab = .discover },
                                    // 首页视频右下互动簇中心就是搜索，底栏搜索扇形让位不重复；
-                                   // 发现/我的没有互动簇，底栏搜索保留（消息页有自己的）
+                                   // 我的没有互动簇，底栏搜索保留（消息页有自己的）
                                    showsSearch: mainTab != .home,
                                    onSearch: { openSearch() },
                                    onChannelFanSelect: { index in
@@ -3296,7 +3260,7 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
         .onChange(of: mainTab) { old, selected in
             DYBottomBarReveal.shared.hide()
             saveSession()
-            // 只在「离开首页」时加一层覆盖、回首页释放一层：消息↔我的↔发现之间切换
+            // 只在「离开首页」时加一层覆盖、回首页释放一层：消息↔我的之间切换
             // 旧逻辑每切一次都 +1、回首页只 -1，计数泄漏后覆盖永远不清、停声/恢复全乱
             if old == .home && selected != .home { DDPlayback.shared.pauseAll(reason: .cover) }
             else if old != .home && selected == .home { DDPlayback.shared.releaseCover() }
@@ -3638,7 +3602,7 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
     }
 
     /// 第十四轮追加：顶栏除左上角界面模式按钮不动，其他全部去掉（推荐/直播文字与右上角搜索去掉，
-    /// 搜索走底栏可拖动搜索圆钮）；主页默认为推荐，朋友/直播并入底栏「发现」板块。
+    /// 搜索走底栏可拖动搜索圆钮）；主页默认为推荐，朋友/直播由搜索扇形直达。
     private var topBar: some View {
         DDLayoutModeButton(onBack: onBackHome, backTitle: "返回首页")
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
@@ -4279,12 +4243,16 @@ struct DYClassicVideoPage: View {
                                         videoAspect: item.videoAspect,
                                         headEndSeconds: nil,
                                         continuationURL: nil,
+                                        // 原版分工（docs/ui-modes.md）：经典模式横滑切频道，默认/简洁/极简横滑快进快退，
+                                        // 靠调用方传不传 onChannelDrag/onSwipe 决定，手势层不做边缘仲裁。
+                                        // 旧模式下线后只剩经典页，滑动快进被带没了；现在推荐流恢复原版快进：
+                                        // 不传频道拖动和左右滑导航，整屏横滑走 onSeek（同原版 DYUpstreamVideoPage）。
+                                        // 频道切换点顶部标签（tapChannel）不变。独立播放页（搜索/作者/我的，
+                                        // onChannelDrag 为 nil）保持原经典行为：左滑进作者、右滑看关注。
                                         onSwipeLeft: onChannelDrag == nil && !cleanScreen ? { (onNavigateLeft ?? onAuthor)() } : nil,
                                         onSwipeRight: onChannelDrag == nil && !cleanScreen ? { onShowFollowing?() } : nil,
                                         onContextMenu: { if !cleanScreen { showOptions = true } },
-                                        boost: boost,
-                                        onHorizontalDrag: cleanScreen ? nil : onChannelDrag,
-                                        onHorizontalDragEnd: cleanScreen ? nil : onChannelDragEnd)
+                                        boost: boost)
                         .environment(\.duoContentInsets, contentInsets)
                         .environment(\.dyUsesClassicVideoLayout, true)
                 }
@@ -4537,6 +4505,151 @@ struct DYClassicVideoPage: View {
 /// 不再惊动整个视频页（播放器/信息/弹幕）整树重算；
 /// 外圈用静态玻璃（零逐帧采样）+ 深色底衬，不挂图标/文字阴影；
 /// 松手立即触发，不再等释放特效播完。
+/// 悬浮菜单外圈彩虹进度环：单独订阅 DDMenuProgress，进度变化只重画这一圈。
+private struct DYMenuRainbowRingReader: View {
+    @ObservedObject private var progress = DDMenuProgress.shared
+    var body: some View {
+        DYMenuRainbowRing(fraction: max(progress.fraction, 0.004), seeking: progress.seeking)
+            .allowsHitTesting(false)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("视频进度")
+            .accessibilityValue("\(Int(progress.fraction * 100))%")
+            .accessibilityIdentifier("douyin.menu.progress")
+    }
+}
+
+/// 交给 Core Animation 画：每 0.25s 只改一次 strokeEnd 并补间，
+/// 彩虹流转在渲染服务里跑，不占主线程、不抢滑动帧。
+private struct DYMenuRainbowRing: UIViewRepresentable {
+    let fraction: Double
+    let seeking: Bool
+    func makeUIView(context: Context) -> DYMenuRainbowRingView { DYMenuRainbowRingView() }
+    func updateUIView(_ v: DYMenuRainbowRingView, context: Context) {
+        v.setSeeking(seeking)
+        v.set(fraction)
+    }
+}
+
+/// 玻璃边彩虹反光进度：角向彩虹（低饱和、缓慢流转）+ 极淡柔光，
+/// 底下一圈几乎看不见的白色描边当轨道；快进拖动时变粗变亮。
+final class DYMenuRainbowRingView: UIView {
+    private let track = CAShapeLayer()
+    private let lineBox = CALayer(), lineGradient = CAGradientLayer(), lineMask = CAShapeLayer()
+    private let glowBox = CALayer(), glowGradient = CAGradientLayer(), glowMask = CAShapeLayer()
+    private var last: Double = -1
+    private var seeking = false
+    private var lineWidth: CGFloat { seeking ? 4.5 : 3 }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        isAccessibilityElement = false
+        accessibilityElementsHidden = true
+        backgroundColor = .clear
+        track.fillColor = UIColor.clear.cgColor
+        track.strokeColor = UIColor.white.withAlphaComponent(0.14).cgColor
+        layer.addSublayer(track)
+        // 彩虹首尾同色，角向渐变接缝看不出来
+        let hues: [CGFloat] = [0.0, 0.08, 0.15, 0.33, 0.5, 0.6, 0.75, 0.88, 1.0]
+        let colors = hues.map {
+            UIColor(hue: $0.truncatingRemainder(dividingBy: 1),
+                    saturation: 0.5, brightness: 1, alpha: 1).cgColor
+        }
+        for (box, gradient, mask) in [(glowBox, glowGradient, glowMask),
+                                      (lineBox, lineGradient, lineMask)] {
+            gradient.type = .conic
+            gradient.startPoint = CGPoint(x: 0.5, y: 0.5)
+            gradient.endPoint = CGPoint(x: 0.5, y: 0)
+            gradient.colors = colors
+            box.addSublayer(gradient)
+            mask.fillColor = UIColor.clear.cgColor
+            mask.strokeColor = UIColor.black.cgColor
+            mask.lineCap = .round
+            mask.strokeStart = 0
+            mask.strokeEnd = 0
+            box.mask = mask
+            layer.addSublayer(box)
+        }
+        applyOpacity()
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    private func applyOpacity() {
+        lineBox.opacity = seeking ? 0.95 : 0.8
+        glowBox.opacity = seeking ? 0.3 : 0.16
+    }
+
+    func setSeeking(_ value: Bool) {
+        guard value != seeking else { return }
+        seeking = value
+        applyOpacity()
+        setNeedsLayout()
+    }
+
+    func set(_ fraction: Double) {
+        let target = max(0, min(1, fraction))
+        guard abs(target - last) > 0.0005 else { return }
+        let animate = last >= 0 && abs(target - last) < 0.2
+        last = target
+        for mask in [lineMask, glowMask] {
+            if animate {
+                let a = CABasicAnimation(keyPath: "strokeEnd")
+                a.fromValue = mask.presentation()?.strokeEnd ?? mask.strokeEnd
+                a.toValue = target
+                a.duration = 0.25
+                a.timingFunction = CAMediaTimingFunction(name: .linear)
+                mask.add(a, forKey: "strokeEnd")
+            }
+            mask.strokeEnd = target
+        }
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        spin()
+    }
+
+    /// 彩虹缓慢转圈，进度头的颜色一直在变；减弱动态效果时不转
+    private func spin() {
+        guard window != nil, !UIAccessibility.isReduceMotionEnabled else { return }
+        for g in [lineGradient, glowGradient] where g.animation(forKey: "spin") == nil {
+            let a = CABasicAnimation(keyPath: "transform.rotation.z")
+            a.fromValue = 0
+            a.toValue = 2 * Double.pi
+            a.duration = 8
+            a.repeatCount = .infinity
+            a.isRemovedOnCompletion = false
+            g.add(a, forKey: "spin")
+        }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        let inset = lineWidth / 2 + 0.5
+        let r = bounds.insetBy(dx: inset, dy: inset)
+        // 顶端正中出发，顺时针一圈
+        let path = UIBezierPath(arcCenter: CGPoint(x: r.midX, y: r.midY),
+                                radius: min(r.width, r.height) / 2,
+                                startAngle: -.pi / 2, endAngle: 3 * .pi / 2,
+                                clockwise: true).cgPath
+        let side = hypot(bounds.width, bounds.height) + 24
+        let square = CGRect(x: bounds.midX - side / 2, y: bounds.midY - side / 2,
+                            width: side, height: side)
+        track.frame = bounds; track.path = path; track.lineWidth = lineWidth
+        for (box, gradient, mask, width) in [(lineBox, lineGradient, lineMask, lineWidth),
+                                            (glowBox, glowGradient, glowMask, lineWidth * 3.5)] {
+            box.frame = bounds
+            gradient.frame = square
+            mask.frame = bounds
+            mask.path = path
+            mask.lineWidth = width
+        }
+        CATransaction.commit()
+        spin()
+    }
+}
+
 private struct DYVideoInteractionCluster: View {
     let authorName: String
     let avatarURL: URL?
@@ -4647,6 +4760,9 @@ private struct DYVideoInteractionCluster: View {
         .frame(width: 58, height: 58)
         .clipShape(Circle())
         .overlay { Circle().stroke(.white.opacity(0.92), lineWidth: 1.5) }
+        // 菜单外加一圈彩虹进度（像 DouDuo 胶囊外圈）：顶端出发顺时针，
+        // 底部进度条已删，播放/快进进度只看这一圈；不挡手势
+        .overlay { DYMenuRainbowRingReader().frame(width: 67, height: 67) }
         .shadow(color: .black.opacity(0.28), radius: 6, y: 2)
         .contentShape(Circle())
         .onTapGesture { centerTap() }

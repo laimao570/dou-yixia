@@ -240,13 +240,11 @@ struct DYNativeChatView: View {
     /// 查找聊天内容定位：高亮行 + 每次定位自增触发滚动
     var highlightKey: String? = nil
     var locateTick: Int = 0
-    @Environment(\.appTheme) private var theme
-    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 10) {
+                LazyVStack(spacing: 14) {
                     if model.hasMore, !model.messages.isEmpty {
                         ProgressView()
                             .frame(maxWidth: .infinity).padding(.vertical, 8)
@@ -255,7 +253,9 @@ struct DYNativeChatView: View {
                     ForEach(Array(model.messages.enumerated()), id: \.element.rowKey) { i, m in
                         if showsTime(at: i) {
                             Text(DYNativeChatView.timeLabel(m.createdMS))
-                                .font(.caption2).foregroundStyle(DDPalette.textSecondary)
+                                .font(.caption2).foregroundStyle(.white)
+                                .padding(.horizontal, 8).padding(.vertical, 3)
+                                .background(Color.black.opacity(0.18), in: .capsule)
                                 .padding(.top, 6)
                         }
                         bubbleRow(m).id(m.rowKey)
@@ -319,10 +319,11 @@ struct DYNativeChatView: View {
         let body = m.body
         if case .system(let t) = body {
             if !t.isEmpty {
-                Text(t).font(.caption).foregroundStyle(DDPalette.textSecondary).frame(maxWidth: .infinity)
-                    .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(highlightKey == m.rowKey ? Color.yellow.opacity(0.35) : Color.clear,
-                                in: .rect(cornerRadius: 8))
+                Text(t).font(.caption).foregroundStyle(.white)
+                    .padding(.horizontal, 10).padding(.vertical, 4)
+                    .background(highlightKey == m.rowKey ? Color.yellow.opacity(0.55) : Color.black.opacity(0.18),
+                                in: .capsule)
+                    .frame(maxWidth: .infinity)
             }
         } else {
             HStack(alignment: .top, spacing: 8) {
@@ -356,7 +357,7 @@ struct DYNativeChatView: View {
         let image = CachedAsyncImage(url: url, thumbnailMaxPixel: 144) { $0.resizable().scaledToFill() } placeholder: {
             Image(systemName: "person.crop.circle.fill").resizable().scaledToFit().foregroundStyle(DDPalette.textSecondary)
         }
-        .frame(width: 36, height: 36).clipShape(.circle)
+        .frame(width: 40, height: 40).clipShape(.rect(cornerRadius: 6))
         // 没有主页可开时不渲染按钮（死按钮会误导，也让无障碍标签撒谎）
         return Group {
             if let onProfile {
@@ -373,7 +374,7 @@ struct DYNativeChatView: View {
         CachedAsyncImage(url: DYAccountStore.shared.accounts.first(where: { $0.id == DYAccountStore.shared.currentID })?.avatar.flatMap(URL.init(string:)), thumbnailMaxPixel: 144) { $0.resizable().scaledToFill() } placeholder: {
             Image(systemName: "person.crop.circle.fill").resizable().scaledToFit().foregroundStyle(DDPalette.textSecondary)
         }
-        .frame(width: 36, height: 36).clipShape(.circle)
+        .frame(width: 40, height: 40).clipShape(.rect(cornerRadius: 6))
         .accessibilityHidden(true)
     }
 
@@ -382,13 +383,13 @@ struct DYNativeChatView: View {
         switch body {
         case .text(let t):
             emojiStore.rich(t)
-                .font(.body)
-                .foregroundStyle(mine ? Color.white : Color.primary)
+                .font(.system(size: 16))
+                .foregroundStyle(Color.black)
                 .textSelection(.enabled)
-                .padding(.horizontal, 12).padding(.vertical, 9)
-                .background(mine ? theme.accent.color(for: scheme) : DDPalette.card,
-                            in: .rect(cornerRadius: 16))
-                .frame(maxWidth: 248, alignment: mine ? .trailing : .leading)
+                .padding(.horizontal, 12).padding(.vertical, 10)
+                .background(mine ? Color(red: 0.584, green: 0.925, blue: 0.412) : Color.white,
+                            in: DYWeChatBubbleShape(mine: mine))
+                .frame(maxWidth: 260, alignment: mine ? .trailing : .leading)
         case .sticker(let url, let w, let h):
             media(url, w: w, h: h, maxSide: 100, corner: 0)
                 .onTapGesture { if let url { onPhoto([url], 0) } }
@@ -430,9 +431,10 @@ struct DYNativeChatView: View {
             Text(t).font(.caption).foregroundStyle(DDPalette.textSecondary)
         case .unsupported:
             Text("[暂不支持的消息类型，请到抖音查看]")
-                .font(.footnote).foregroundStyle(DDPalette.textSecondary)
-                .padding(.horizontal, 12).padding(.vertical, 9)
-                .background(DDPalette.card, in: .rect(cornerRadius: 16))
+                .font(.footnote).foregroundStyle(Color.black.opacity(0.65))
+                .padding(.horizontal, 12).padding(.vertical, 10)
+                .background(mine ? Color(red: 0.584, green: 0.925, blue: 0.412) : Color.white,
+                            in: DYWeChatBubbleShape(mine: mine))
         }
     }
 
@@ -588,5 +590,36 @@ struct DYSendStateBadge: View {
             try? await Task.sleep(for: .milliseconds(600))
             if !Task.isCancelled { withAnimation(.easeIn(duration: 0.15)) { slow = true } }
         }
+    }
+}
+
+/// 微信式气泡：小圆角 + 朝头像的尖角（自己绿、对方白，底色在调用处给）
+struct DYWeChatBubbleShape: Shape {
+    let mine: Bool
+    func path(in rect: CGRect) -> Path {
+        let r: CGFloat = 6, tail: CGFloat = 5, tailY: CGFloat = 16
+        var p = Path()
+        let x0 = rect.minX + (mine ? 0 : tail), x1 = rect.maxX - (mine ? tail : 0)
+        p.move(to: CGPoint(x: x0 + r, y: rect.minY))
+        p.addLine(to: CGPoint(x: x1 - r, y: rect.minY))
+        p.addQuadCurve(to: CGPoint(x: x1, y: rect.minY + r), control: CGPoint(x: x1, y: rect.minY))
+        if mine {
+            p.addLine(to: CGPoint(x: x1, y: rect.minY + tailY - 5))
+            p.addLine(to: CGPoint(x: rect.maxX, y: rect.minY + tailY))
+            p.addLine(to: CGPoint(x: x1, y: rect.minY + tailY + 5))
+        }
+        p.addLine(to: CGPoint(x: x1, y: rect.maxY - r))
+        p.addQuadCurve(to: CGPoint(x: x1 - r, y: rect.maxY), control: CGPoint(x: x1, y: rect.maxY))
+        p.addLine(to: CGPoint(x: x0 + r, y: rect.maxY))
+        p.addQuadCurve(to: CGPoint(x: x0, y: rect.maxY - r), control: CGPoint(x: x0, y: rect.maxY))
+        if !mine {
+            p.addLine(to: CGPoint(x: x0, y: rect.minY + tailY + 5))
+            p.addLine(to: CGPoint(x: rect.minX, y: rect.minY + tailY))
+            p.addLine(to: CGPoint(x: x0, y: rect.minY + tailY - 5))
+        }
+        p.addLine(to: CGPoint(x: x0, y: rect.minY + r))
+        p.addQuadCurve(to: CGPoint(x: x0 + r, y: rect.minY), control: CGPoint(x: x0, y: rect.minY))
+        p.closeSubpath()
+        return p
     }
 }

@@ -73,7 +73,7 @@ ck("首页底栏搜索让位", "showsSearch: mainTab != .home" in feed)
 # 外围继续收缩：主页/底栏/上游四项 124→104，消息五项 152→130
 ck("主页外圈104", "homeFanRadius: CGFloat = 104" in home)
 ck("底栏外圈104", "channelFanRadius: CGFloat { 104 }" in dock)
-ck("消息外圈130", "fanRadius: CGFloat = 130" in msgs)
+ck("消息外圈74与视频统一", "fanRadius: CGFloat = 74" in msgs)
 
 failed = [label for label, ok in checks if not ok]
 for label, ok in checks:

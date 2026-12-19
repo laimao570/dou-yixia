@@ -130,16 +130,6 @@ enum DYVideoFit {
         return container.height / 2 + offset + fitted.height / 2
     }
 
-    /// 进度条轨道中心 y：紧贴画幅下端下方 gap 处；全屏档画幅下端就是屏底，
-    /// 钳到 maxTrackY（底栏/安全区之上）贴底显示，不探出屏幕。
-    static func progressTrackY(container: CGSize, videoAspect: Double, fillWidth: Bool,
-                               topReserve: CGFloat, bottomReserve: CGFloat, isDuo: Bool,
-                               gap: CGFloat, maxTrackY: CGFloat) -> CGFloat {
-        let bottom = frameBottomY(container: container, videoAspect: videoAspect, fillWidth: fillWidth,
-                                  topReserve: topReserve, bottomReserve: bottomReserve, isDuo: isDuo)
-        return min(bottom + gap, maxTrackY)
-    }
-
     /// Keep the pager and player at their original size while moving the rendered image.
     static func commentPlacement(viewport: CGRect, fitted: CGSize, target: CGRect?) -> (scale: CGFloat, offset: CGSize) {
         guard let target, fitted.width > 0, fitted.height > 0 else { return (1, .zero) }

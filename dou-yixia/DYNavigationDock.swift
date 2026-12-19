@@ -5,7 +5,7 @@ import UIKit
 enum DYMainTab: String, CaseIterable, Hashable {
     /// 当前大页的持久化键（重启恢复要和代码状态一致）
     static let storageKey = "duoduomain_tab_v1"
-    case home = "首页", messages = "消息", discover = "发现", mine = "我的"
+    case home = "首页", messages = "消息", mine = "我的"
 }
 
 /// Reject Home reselection at the native tab controller, before the system
@@ -125,7 +125,7 @@ final class DYClassicBarState {
 /// 视频信息/进度条与消息/我的内容都按这个高度上移避让。
 let DYClassicBottomBarHeight: CGFloat = 100
 
-/// 第十四轮追加：下方功能栏（底栏胶囊 首页/消息/发现/我的）默认不展示，
+/// 第十四轮追加：下方功能栏（底栏胶囊 首页/消息/我的）默认不展示，
 /// 从屏幕下方边缘上滑出现（弹簧上浮 + 淡入，图标依次浮现）；出现后几秒无操作
 /// 自动下滑隐藏，下滑手势也可隐藏；切页/点选后隐藏。搜索圆钮不参与隐藏、一直保留；
 /// 聊天页原本整栏隐藏不变（边缘手势条随整栏一起不挂，不会把胶囊唤到输入框上）。
@@ -854,7 +854,6 @@ struct DYClassicBottomBar<More: View>: View {
     let unread: Int
     let immersive: Bool
     let onSelect: (DYMainTab) -> Void
-    var onDiscover: () -> Void = {}
     var showsSearch = true
     var onSearch: () -> Void = {}
     /// 第二十二轮追加：搜索圆钮扇形外圈选择（0推荐 1朋友 2直播 3搜索），
@@ -868,9 +867,6 @@ struct DYClassicBottomBar<More: View>: View {
     @Environment(\.colorScheme) private var scheme
     /// 第十四轮追加：胶囊默认隐藏，底部边缘上滑唤出（搜索圆钮一直保留）
     private var barShown: Bool { DYBottomBarReveal.shared.shown }
-    private var discoverSelected: Bool {
-        tab == .discover || (tab == .home && channel != nil && channel != .recommend)
-    }
     // 第二十二轮：胶囊清透底衬跟随系统（浅近白/深深蓝），字图标同跟系统高对比，
     // 不再压视频就白字（浅色玻璃上白字看不清）
     private var ink: Color { DDPalette.textPrimary }
@@ -907,8 +903,8 @@ struct DYClassicBottomBar<More: View>: View {
                 .frame(maxWidth: .infinity)
             } else {
                 // 第十二轮：与卡片主页同一悬浮功能区——液态玻璃胶囊 + 右侧搜索圆钮。
-                // 第二十一轮追加（洋洋：去掉胶囊设置按钮）：胶囊四项
-                // 首页/消息/发现/我的 水平居中；设置走「我的」页右上齿轮。
+                // 第二十一轮追加（洋洋：去掉胶囊设置按钮）：胶囊三项
+                // 首页/消息/我的 水平居中；设置走「我的」页右上齿轮。
                 // 搜索圆钮不占胶囊一行，胶囊出现时浮到上方右侧，隐藏时回右下。
                 // 原经典底栏「更多」菜单改长按胶囊打开，功能不丢。
                 ZStack(alignment: .bottom) {
@@ -921,17 +917,13 @@ struct DYClassicBottomBar<More: View>: View {
                              selected: tab == .messages, badge: unread, index: 1) {
                             DYBottomBarReveal.shared.hide(); onSelect(.messages)
                         }
-                        item("发现", symbol: discoverSelected ? "safari.fill" : "safari",
-                             selected: discoverSelected, index: 2) {
-                            DYBottomBarReveal.shared.hide(); onDiscover()
-                        }
                         item("我的", symbol: tab == .mine ? "person.crop.circle.fill" : "person.crop.circle",
-                             selected: tab == .mine, index: 3) {
+                             selected: tab == .mine, index: 2) {
                             DYBottomBarReveal.shared.hide(); onSelect(.mine)
                         }
                     }
                     .padding(.horizontal, 4)
-                    .frame(maxWidth: 288)
+                    .frame(maxWidth: 216)
                     .frame(height: 62)
                     .ddLiquidGlassCapsule()
                     .modifier(DYBottomBarCapsuleReveal(shown: barShown))
@@ -1376,7 +1368,6 @@ struct DYClassicBottomBarHost<More: View>: View {
     let unread: Int
     let immersive: Bool
     let onSelect: (DYMainTab) -> Void
-    var onDiscover: () -> Void = {}
     var showsSearch = true
     var onSearch: () -> Void = {}
     var onChannelFanSelect: (Int) -> Void = { _ in }
@@ -1391,7 +1382,7 @@ struct DYClassicBottomBarHost<More: View>: View {
                     DYBottomEdgeRevealArea(shown: DYBottomBarReveal.shared.shown)
                 }
                 DYClassicBottomBar(tab: tab, channel: channel, unread: unread, immersive: immersive, onSelect: onSelect,
-                                   onDiscover: onDiscover, showsSearch: showsSearch, onSearch: onSearch, onChannelFanSelect: onChannelFanSelect, onSettings: onSettings,
+                                   showsSearch: showsSearch, onSearch: onSearch, onChannelFanSelect: onChannelFanSelect, onSettings: onSettings,
                                    onImmersive: onImmersive, more: more)
                     .padding(.leading, g.safeAreaInsets.leading)
                     .frame(width: g.size.width + g.safeAreaInsets.leading + g.safeAreaInsets.trailing)
