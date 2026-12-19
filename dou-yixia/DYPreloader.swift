@@ -208,6 +208,7 @@ final class DYPreloader {
         }
         p.pause()
         p.isMuted = true
+        item.preferredForwardBufferDuration = 6   // 归还池中别再按播放档往前下，抢当前条带宽
         players[id] = p
         if item.status == .readyToPlay {
             DYReadiness.mark(id)
@@ -239,6 +240,7 @@ final class DYPreloader {
         for (id, p) in players { release(id, p) }
         DDAudioPreloadPool.shared.clear()
         handedOut.removeAll()
+        retried.removeAll()
         window = [:]
         last = nil
     }

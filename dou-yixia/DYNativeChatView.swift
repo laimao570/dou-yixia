@@ -370,7 +370,7 @@ struct DYNativeChatView: View {
     }
 
     private var avatarMine: some View {
-        CachedAsyncImage(url: DYAccountStore.shared.accounts.first(where: { $0.id == DYAccountStore.shared.currentID })?.avatar.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() } placeholder: {
+        CachedAsyncImage(url: DYAccountStore.shared.accounts.first(where: { $0.id == DYAccountStore.shared.currentID })?.avatar.flatMap(URL.init(string:)), thumbnailMaxPixel: 144) { $0.resizable().scaledToFill() } placeholder: {
             Image(systemName: "person.crop.circle.fill").resizable().scaledToFit().foregroundStyle(DDPalette.textSecondary)
         }
         .frame(width: 36, height: 36).clipShape(.circle)
@@ -444,7 +444,7 @@ struct DYNativeChatView: View {
 
     private func media(_ url: URL?, w: Int, h: Int, maxSide: CGFloat, corner: CGFloat) -> some View {
         let size = Self.fit(w: w, h: h, maxSide: maxSide)
-        return CachedAsyncImage(url: url) { $0.resizable().scaledToFill() } placeholder: {
+        return CachedAsyncImage(url: url, thumbnailMaxPixel: 720) { $0.resizable().scaledToFill() } placeholder: {
             Rectangle().fill(DDPalette.card)
         }
         .frame(width: size.width, height: size.height)

@@ -1400,7 +1400,7 @@ struct DYGrid: View {
             .frame(maxWidth: .infinity)
             .aspectRatio(3/4, contentMode: .fit)
             .overlay {
-                CachedAsyncImage(url: (a.cover ?? a.images.first ?? a.coverAlt).flatMap(URL.init(string:))) { img in img.resizable().scaledToFill() }
+                CachedAsyncImage(url: (a.cover ?? a.images.first ?? a.coverAlt).flatMap(URL.init(string:)), thumbnailMaxPixel: 540) { img in img.resizable().scaledToFill() }
                     placeholder: { Color.white.opacity(0.06) }
             }
             .clipped()
@@ -3287,7 +3287,7 @@ struct DYUserHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 14) {
-                CachedAsyncImage(url: user.avatar.flatMap(URL.init(string:))) { img in img.resizable().scaledToFill() }
+                CachedAsyncImage(url: user.avatar.flatMap(URL.init(string:)), thumbnailMaxPixel: 252) { img in img.resizable().scaledToFill() }
                     placeholder: { Color.primary.opacity(0.1) }
                     .frame(width: 72, height: 72).clipShape(Circle())
                 VStack(alignment: .leading, spacing: 4) {
@@ -3538,7 +3538,7 @@ struct DYAuthorScreen: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 14) {
-                CachedAsyncImage(url: displayAvatar.flatMap(URL.init(string:))) { img in img.resizable().scaledToFill() }
+                CachedAsyncImage(url: displayAvatar.flatMap(URL.init(string:)), thumbnailMaxPixel: 288) { img in img.resizable().scaledToFill() }
                     placeholder: { Color.primary.opacity(0.1) }
                     .frame(width: 84, height: 84).clipShape(Circle())
                 VStack(alignment: .leading, spacing: 4) {

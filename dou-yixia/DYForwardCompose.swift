@@ -22,7 +22,7 @@ struct DYForwardCompose: View {
                     .focused($focused)
                     .disabled(sending)
                     .accessibilityIdentifier("douyin.forward.note")
-                CachedAsyncImage(url: item.cover.flatMap(URL.init(string:))) {
+                CachedAsyncImage(url: item.cover.flatMap(URL.init(string:)), thumbnailMaxPixel: 240) {
                     $0.resizable().scaledToFill()
                 } placeholder: {
                     RoundedRectangle(cornerRadius: 8).fill(.white.opacity(0.08))

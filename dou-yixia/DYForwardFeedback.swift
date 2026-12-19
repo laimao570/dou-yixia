@@ -75,7 +75,7 @@ struct DYForwardSuccessBanner: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            CachedAsyncImage(url: receipt.contact.avatar.flatMap(URL.init(string:))) {
+            CachedAsyncImage(url: receipt.contact.avatar.flatMap(URL.init(string:)), thumbnailMaxPixel: 144) {
                 $0.resizable().scaledToFill()
             } placeholder: {
                 Image(systemName: receipt.contact.kind == 2 ? "person.2.circle.fill" : "person.crop.circle.fill")

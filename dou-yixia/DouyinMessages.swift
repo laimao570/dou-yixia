@@ -992,13 +992,17 @@ struct DYMessagesScreen: View {
                         }
                     }
                     .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
+                    // 单栏详情页去掉右上角重复返回后，导航栏整行收起，标题/内容上拉到状态栏下
+                    .toolbarVisibility(navigation.hasDetail && !sidebarVisible ? .hidden : .visible, for: .navigationBar)
                     .scrollEdgeEffectHidden(true, for: .all)
                     .toolbar {
                         // iOS 27.1+ 简洁/极简：返回 / 分类 / 更多 / 我的 全在自绘右侧栏（messageRail），样式和位置跟视频页右侧栏一致。
                         // 经典模式：系统竖栏本身有 我的/消息/首页 Tab，再画一根栏会叠在同一列 →
                         // 返回、分类、更多改成系统竖栏里的项，由系统跟 Tab 一起排（同视频页经典模式），「我的」用系统 Tab 那个。
                         if #available(iOS 27.1, *) {
-                            if navigation.hasDetail {
+                            // 手机单栏：分类/聊天左上角已有返回键，右上角不再重复挂一颗；
+                            // 只在分栏分类页（左上角没有返回键）保留系统工具栏返回。
+                            if sidebarVisible, navigation.category != nil, !navigation.isChat {
                                 ToolbarItem(placement: .primaryAction) { detailBackButton }
                                     .axisBehavior(.verticalPreferred)
                                     .visibilityPriority(.high)
@@ -2179,11 +2183,13 @@ struct DYMessagesScreen: View {
             if navigation.category != nil && !navigation.isChat && !sidebarVisible {
                 Button { backFromMessage() } label: {
                     Image(systemName: "chevron.backward").font(.body.weight(.semibold))
+                        .foregroundStyle(DDPalette.textPrimary)
                         .frame(width: 44, height: 44).contentShape(Circle())
                 }
                 .buttonStyle(.plain)
+                .ddLiquidGlassCircle()
                 // 左上角与子页居中标题同一行：标题行 vertical 14 + headline，44pt 键顶上 +3 对齐中心
-                .padding(.leading, 8).padding(.top, messageTopInset + 3)
+                .padding(.leading, 12).padding(.top, messageTopInset + 3)
                 .accessibilityLabel("返回")
                 .accessibilityIdentifier("douyin.messages.back")
             }
@@ -2259,9 +2265,12 @@ struct DYMessagesScreen: View {
                 HStack(spacing: 4) {
                     Button { backFromMessage() } label: {
                         Image(systemName: "chevron.backward").font(.body.weight(.semibold))
-                            .frame(width: 40, height: 44).contentShape(Rectangle())
+                            .foregroundStyle(DDPalette.textPrimary)
+                            .frame(width: 40, height: 40).contentShape(Circle())
                     }
-                    .buttonStyle(.plain).disabled(openingChat != nil)
+                    .buttonStyle(.plain)
+                    .ddLiquidGlassCircle()
+                    .disabled(openingChat != nil)
                     .accessibilityLabel("返回")
                     .accessibilityIdentifier("douyin.messages.back")
                     DYChatHeader(row: row, maximumWidth: max(160, messageSize.width - (sidebarVisible ? sidebarWidth : 0) - 120),
@@ -2607,7 +2616,7 @@ struct DYMessagesScreen: View {
     /// 按住圆钮扇形跟手展开，手指滑到外圈项高亮（放大+描边+震动），
     /// 松手释放触发该项；滑回中心/空白处松手回收。轻点搜索、短按拖动移位不变。
     private static let fanAngles: [Double] = [180, 157.5, 135, 112.5, 90]
-    private static let fanRadius: CGFloat = 152
+    private static let fanRadius: CGFloat = 130
 
     private func fanScrubBegan() {
         if showMessageSearch { closeMessageSearch() }
@@ -2617,7 +2626,7 @@ struct DYMessagesScreen: View {
     }
 
     private func fanScrubChanged(_ offset: CGSize) {
-        if hypot(offset.width, offset.height) > 64 { fanScrubMovedOut = true }
+        if hypot(offset.width, offset.height) > 56 { fanScrubMovedOut = true }
         let hit = Self.fanHitIndex(offset)
         guard hit != fanHighlightIndex else { return }
         if fanHighlightIndex != hit { fanHighlightIndex = hit } // 同值不写状态，滑选逐帧不整簇重绘
@@ -2656,7 +2665,7 @@ struct DYMessagesScreen: View {
     /// 手指偏移 → 外圈项：离中心太近（内圈区）不高亮；否则取最近的外圈圆心，
     /// 距离过远（空白处）不高亮。
     private static func fanHitIndex(_ offset: CGSize) -> Int? {
-        DYFanScrub.hitIndex(offset: offset, angles: fanAngles, radius: fanRadius, inner: 64, maxDistance: 64)
+        DYFanScrub.hitIndex(offset: offset, angles: fanAngles, radius: fanRadius, inner: 56, maxDistance: 56)
     }
 
     /// 第十三轮追加：原整排悬浮胶囊（互动/粉丝/系统/陌生人）合并进右方搜索圆钮。
@@ -2766,8 +2775,8 @@ struct DYMessagesScreen: View {
         }
     }
 
-    /// 扇形展开的一项：54pt 独立清透玻璃小圆钮（图标+文字），绕内圈半径 152 排布，
-    /// 相邻两项圆心距约 68pt > 直径 54pt，颗颗分开不融合（角标也不压邻钮）
+    /// 扇形展开的一项：50pt 独立清透玻璃小圆钮（图标+文字），绕内圈半径 130 排布，
+    /// 相邻两项圆心距约 51pt > 直径 50pt，颗颗分开不融合（角标也不压邻钮）
     private func fanItem(title: String, icon: String, tint: Color, badge: Int,
                          selected: Bool, index: Int, angle: Double, id: String,
                          label: String? = nil, value: String = "",
@@ -2775,14 +2784,14 @@ struct DYMessagesScreen: View {
         return Button(action: action) {
             VStack(spacing: 1) {
                 Image(systemName: icon)
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.system(size: 16, weight: .semibold))
                     .foregroundStyle(tint)
                 Text(title)
                     .font(.system(size: 10, weight: selected ? .semibold : .regular))
                     .foregroundStyle(DDPalette.textPrimary)
                     .lineLimit(1).minimumScaleFactor(0.8)
             }
-            .frame(width: 54, height: 54)
+            .frame(width: 50, height: 50)
             .ddLiquidGlassFan(expanded: showCategoryFan)
             .contentShape(Circle())
             .overlay {
@@ -2807,7 +2816,7 @@ struct DYMessagesScreen: View {
         }
         .buttonStyle(DYFanPressStyle())
         // 展开方向自适应：默认朝左上，拖到左/上半屏后镜像朝右/下，不超出屏幕。
-        // 共用包围扇形动效：从内圈中心逐项回弹弹出/回收（半径 152）。
+        // 共用包围扇形动效：从内圈中心逐项回弹弹出/回收（半径 130，外围继续收缩）。
         .modifier(DYFanItemModifier(expanded: showCategoryFan, index: index, angle: angle,
                                     radius: Self.fanRadius, expandsLeft: fanExpandsLeft, expandsUp: fanExpandsUp,
                                     total: 5, highlighted: fanHighlightIndex == index,
@@ -2823,11 +2832,11 @@ struct DYMessagesScreen: View {
     private var friendStrip: some View {
         if !friends.isEmpty {
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(alignment: .top, spacing: 13) {
+                LazyHStack(alignment: .top, spacing: 13) {
                     ForEach(friends) { p in
                         Button { openFriend(p) } label: {
                             VStack(spacing: 5) {
-                                CachedAsyncImage(url: p.avatar.flatMap(URL.init(string:))) { img in
+                                CachedAsyncImage(url: p.avatar.flatMap(URL.init(string:)), thumbnailMaxPixel: 192) { img in
                                     img.resizable().scaledToFill()
                                 } placeholder: {
                                     Circle().fill(Color.primary.opacity(0.1))
@@ -3489,19 +3498,20 @@ struct DYNoticeListScreen: View {
         if group.filtersLocally { base = items.filter { DYNoticeKind.recommend.contains($0.type) } }
         else if route == .interactive, group == .all { base = items.filter(DYNoticeKind.isInteractive) }
         else { base = items }
-        // 左滑本地偏好：不显示/已删除的剔掉，置顶排最前（组内保持原时间序）
-        return base.filter { cache.rowPref("notice:" + $0.id).hidden != true }
-            .enumerated()
-            .sorted { a, b in
-                let pa = cache.rowPref("notice:" + a.element.id).pinned == true
-                let pb = cache.rowPref("notice:" + b.element.id).pinned == true
-                return pa != pb ? pa : a.offset < b.offset
-            }
-            .map(\.element)
+        // 左滑本地偏好：不显示/已删除的剔掉，置顶排最前（组内保持原时间序）。
+        // 一遍分区代替排序：比较器里反复查偏好是滚动每帧的 O(n log n) 浪费
+        var pinned: [DYNotice] = []; var rest: [DYNotice] = []
+        for n in base {
+            let pref = cache.rowPref("notice:" + n.id)
+            if pref.hidden == true { continue }
+            if pref.pinned == true { pinned.append(n) } else { rest.append(n) }
+        }
+        return pinned + rest
     }
 
     @ViewBuilder
     private var list: some View {
+        let visible = visibleItems   // 一帧只算一次，不在分支里重复过滤
         if let error, items.isEmpty {
             VStack(spacing: 12) {
                 Text(error).font(.footnote).foregroundStyle(DDPalette.textPrimary.opacity(0.75)).multilineTextAlignment(.center)
@@ -3511,20 +3521,20 @@ struct DYNoticeListScreen: View {
             .padding()
         } else if items.isEmpty && loading {
             ProgressView().tint(DDPalette.textPrimary).frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if visibleItems.isEmpty && hasMore {
+        } else if visible.isEmpty && hasMore {
             // 本页被本地过滤（互动只留互动类/隐藏偏好）滤空但服务端还有下一页：
             // 自动续拉下一页，不停在空白页（点开无显示修复）
             ProgressView().tint(DDPalette.textPrimary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .task(id: items.count) { if !loading { await reload(reset: false) } }
-        } else if visibleItems.isEmpty && !hasMore {
+        } else if visible.isEmpty && !hasMore {
             Text("暂无消息").font(.footnote).foregroundStyle(DDPalette.textPrimary.opacity(0.5))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             // List 才能用系统左滑露出整高彩色块（微信式）；行内边距/分隔线自己画，与原 ScrollView 一致
             List {
                 Group {
-                    ForEach(visibleItems) { n in
+                    ForEach(visible) { n in
                         VStack(alignment: .leading, spacing: 0) {
                             Button { Task { await open(n) } } label: { row(n) }
                                 .buttonStyle(.plain)
@@ -3596,7 +3606,7 @@ struct DYNoticeListScreen: View {
         let pref = cache.rowPref("notice:" + n.id)
         return HStack(alignment: .top, spacing: 10) {
             ZStack(alignment: .topTrailing) {
-                CachedAsyncImage(url: n.avatar.flatMap(URL.init(string:))) { img in
+                CachedAsyncImage(url: n.avatar.flatMap(URL.init(string:)), thumbnailMaxPixel: 192) { img in
                     img.resizable().scaledToFill()
                 } placeholder: {
                     Color.primary.opacity(0.08)
@@ -3642,7 +3652,7 @@ struct DYNoticeListScreen: View {
                 if let imgs = n.images, !imgs.isEmpty {
                     HStack(spacing: 4) {
                         ForEach(Array(imgs.prefix(3)), id: \.self) { s in
-                            CachedAsyncImage(url: URL(string: s)) { img in img.resizable().scaledToFill() } placeholder: { Color.primary.opacity(0.06) }
+                            CachedAsyncImage(url: URL(string: s), thumbnailMaxPixel: 168) { img in img.resizable().scaledToFill() } placeholder: { Color.primary.opacity(0.06) }
                                 .frame(width: 52, height: 52)
                                 .clipShape(RoundedRectangle(cornerRadius: 4))
                         }
@@ -4817,7 +4827,7 @@ struct DYForwardScreen: View {
                     }
                     ForEach(visibleContacts) { contact in
                         HStack(spacing: 12) {
-                            CachedAsyncImage(url: contact.avatar.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() }
+                            CachedAsyncImage(url: contact.avatar.flatMap(URL.init(string:)), thumbnailMaxPixel: 192) { $0.resizable().scaledToFill() }
                                 placeholder: { Image(systemName: contact.kind == 2 ? "person.2.circle" : "person.circle") }
                                 .frame(width: 44, height: 44).clipShape(Circle())
                             Text(contact.name).foregroundStyle(.themeTextPrimary).lineLimit(1)

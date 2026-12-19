@@ -209,7 +209,7 @@ struct DYVideoCaptionHeader: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
                 if closeAtLeading { closeButton }
-                CachedAsyncImage(url: aweme.author.avatar.flatMap(URL.init(string:))) { image in
+                CachedAsyncImage(url: aweme.author.avatar.flatMap(URL.init(string:)), thumbnailMaxPixel: 144) { image in
                     image.resizable().scaledToFill()
                 } placeholder: {
                     Image(systemName: "person.crop.circle.fill")

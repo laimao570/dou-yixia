@@ -27,19 +27,22 @@ iPhone / iPad 原生第三方抖音客户端 · iOS 26+ · 开源免费 · 非�
 
 ## 🆕 最新版本更新
 
-### `v1.2.6`
+### `v1.2.7`
 
 **修复**
 
-- 播放页排版变概念竖排，自动切回底部横胶囊。
+- 陌生人消息页返回键重复，只留左上角玻璃返回，内容上拉。
+- 视频页去掉竖排功能区，改回右下角互动。
+- 标题正常不动，点哪个哪个滚动。
 
 **优化**
 
-- 旧界面模式全下线，只剩我们的排版；内部标识全改名，设置与账号自动迁移不丢；软件源改名，旧订阅需重新添加新源。
+- 全界面流畅度优化：小玻璃零采样、图片缩略图、划走视频及时释放播放器。
+- 搜索胶囊群外围继续收缩。
 
 **新增**
 
-- 设置里玻璃四档：透明 / 浅磨砂 / 常规 / 混合。
+- 视频右下角环绕互动簇：搜索为中心，作者 / 点赞 / 评论 / 收藏 / 转发 / 更多环绕。
 
 ---
 
@@ -200,12 +203,12 @@ open dou-yixia.xcodeproj
 
 ## 四、迭代版本历史
 
-只保留最新版本，完整说明见 [CHANGES-KAI.md](CHANGES-KAI.md) 与 [`docs/releases/v1.2.6.md`](docs/releases/v1.2.6.md)。
+只保留最新版本，完整说明见 [CHANGES-KAI.md](CHANGES-KAI.md) 与 [`docs/releases/v1.2.7.md`](docs/releases/v1.2.7.md)。
 
 <table width="100%">
 <colgroup><col width="14%"><col width="86%"></colgroup>
 <tr><th align="left" nowrap>版本</th><th align="left" nowrap>内容</th></tr>
-<tr><td valign="top" nowrap>v1.2.6</td><td valign="top" nowrap><b>修复</b>：播放页排版自动切回；<b>优化</b>：旧界面模式下线、内部标识全改名带迁移；<b>新增</b>：玻璃四档</td></tr>
+<tr><td valign="top" nowrap>v1.2.7</td><td valign="top" nowrap><b>修复</b>：返回键重复、视频竖排、标题乱滚；<b>优化</b>：全界面流畅度、胶囊群收缩；<b>新增</b>：右下环绕互动簇</td></tr>
 </table>
 
 ---

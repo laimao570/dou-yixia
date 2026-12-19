@@ -23,7 +23,7 @@ struct DYProductPill: View {
                     .font(.caption.weight(.bold))
                     .foregroundStyle(theme.status.warning.color(for: scheme))
                 if let s = product.image, let u = URL(string: s) {
-                    CachedAsyncImage(url: u) { img in img.resizable().scaledToFill() } placeholder: { Color.clear }
+                    CachedAsyncImage(url: u, thumbnailMaxPixel: 96) { img in img.resizable().scaledToFill() } placeholder: { Color.clear }
                         .frame(width: 22, height: 22)
                         .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
                 }

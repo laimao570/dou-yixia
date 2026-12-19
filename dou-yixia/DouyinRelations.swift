@@ -258,7 +258,7 @@ struct DYRelationsScreen: View {
 
     private func row(_ u: DYRelationUser) -> some View {
         HStack(spacing: 12) {
-            CachedAsyncImage(url: u.avatar.flatMap(URL.init(string:))) { img in img.resizable().scaledToFill() }
+            CachedAsyncImage(url: u.avatar.flatMap(URL.init(string:)), thumbnailMaxPixel: 192) { img in img.resizable().scaledToFill() }
                 placeholder: { Color.primary.opacity(0.1) }
                 .frame(width: 48, height: 48).clipShape(Circle())
             VStack(alignment: .leading, spacing: 3) {

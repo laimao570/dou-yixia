@@ -2151,7 +2151,7 @@ struct DYLiveFeed: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("全部分类").font(.subheadline.weight(.semibold))
             ScrollView(.horizontal) {
-                HStack(spacing: 8) {
+                LazyHStack(spacing: 8) {
                     ForEach(ddLiveCategories) { c in
                         Button { pickCategory(c) } label: {
                             Text(c.name)
@@ -2260,7 +2260,7 @@ struct DYLiveFeed: View {
             HStack(spacing: 4) {
                 HStack(spacing: -10) {
                     ForEach(shown) { r in
-                        CachedAsyncImage(url: r.avatar.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() }
+                        CachedAsyncImage(url: r.avatar.flatMap(URL.init(string:)), thumbnailMaxPixel: 108) { $0.resizable().scaledToFill() }
                             placeholder: { theme.media.chromeFill.color(for: scheme) }
                             .frame(width: 26, height: 26).clipShape(Circle())
                             .overlay(Circle().stroke(theme.status.danger.color(for: scheme), lineWidth: 1.5))
@@ -2284,14 +2284,14 @@ struct DYLiveFeed: View {
 
     private func followStrip(scrollTail: CGFloat) -> some View {
         ScrollView(.horizontal) {
-            HStack(spacing: 14) {
+            LazyHStack(spacing: 14) {
                 ForEach(model.followLive) { r in
                     Button {
                         followStripExpanded = false
                         resolveListedFollow(r, enter: true)
                     } label: {
                         VStack(spacing: 4) {
-                            CachedAsyncImage(url: r.avatar.flatMap(URL.init(string:))) { img in img.resizable().scaledToFill() }
+                            CachedAsyncImage(url: r.avatar.flatMap(URL.init(string:)), thumbnailMaxPixel: 192) { img in img.resizable().scaledToFill() }
                                 placeholder: { theme.media.chromeFill.color(for: scheme) }
                                 .frame(width: 54, height: 54).clipShape(Circle())
                                 .padding(3)
@@ -2729,7 +2729,7 @@ private struct DYLiveRoomPage: View {
                             if let frame {
                                 Image(uiImage: frame).resizable().aspectRatio(contentMode: .fill)
                             } else if let cover = room.cover, let url = URL(string: cover) {
-                                CachedAsyncImage(url: url) { $0.resizable().aspectRatio(contentMode: .fill) }
+                                CachedAsyncImage(url: url, thumbnailMaxPixel: 1080) { $0.resizable().aspectRatio(contentMode: .fill) }
                                     placeholder: { Color.black }
                             }
                         }
@@ -3046,7 +3046,7 @@ private struct DYLiveRoomPage: View {
     }
 
     private var avatar: some View {
-        CachedAsyncImage(url: room.avatar.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() }
+        CachedAsyncImage(url: room.avatar.flatMap(URL.init(string:)), thumbnailMaxPixel: 192) { $0.resizable().scaledToFill() }
             placeholder: { theme.media.chromeFill.color(for: scheme) }
             .frame(width: 36, height: 36).clipShape(Circle())
     }
@@ -3149,7 +3149,7 @@ private struct DYLiveRoomPage: View {
             if avatars, let tops = stats.topViewers, !tops.isEmpty {
                 HStack(spacing: -8) {
                     ForEach(Array(tops.prefix(3).enumerated()), id: \.offset) { _, url in
-                        CachedAsyncImage(url: URL(string: url)) { $0.resizable().scaledToFill() }
+                        CachedAsyncImage(url: URL(string: url), thumbnailMaxPixel: 108) { $0.resizable().scaledToFill() }
                             placeholder: { Color.white.opacity(0.18) }
                             .frame(width: 30, height: 30).clipShape(Circle())
                             .overlay(Circle().stroke(.white.opacity(0.55), lineWidth: 1))
@@ -3869,7 +3869,7 @@ private struct DYFollowLiveSheet: View {
     }
 
     private func liveAvatar(_ room: DYLiveRoom, side: CGFloat) -> some View {
-        CachedAsyncImage(url: room.avatar.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() }
+        CachedAsyncImage(url: room.avatar.flatMap(URL.init(string:)), thumbnailMaxPixel: 192) { $0.resizable().scaledToFill() }
             placeholder: { theme.media.chromeFill.color(for: scheme) }
             .frame(width: side, height: side)
             .clipShape(Circle())

@@ -470,7 +470,7 @@ struct DYSearchChips: View {
     @Binding var selected: String?
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
+            LazyHStack(spacing: 8) {
                 chip("全部", on: selected == nil) { selected = nil }
                 ForEach(words, id: \.self) { w in chip(w, on: selected == w) { selected = w } }
             }
@@ -493,7 +493,7 @@ struct DYSearchUserRow: View {
     let user: DYSearchUser
     var body: some View {
         HStack(spacing: 12) {
-            CachedAsyncImage(url: user.avatar.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() }
+            CachedAsyncImage(url: user.avatar.flatMap(URL.init(string:)), thumbnailMaxPixel: 192) { $0.resizable().scaledToFill() }
                 placeholder: { Color.primary.opacity(0.08) }
                 .frame(width: 56, height: 56).clipShape(Circle())
                 .overlay(alignment: .bottom) {
@@ -591,7 +591,7 @@ struct DYSearchLiveList: View {
     }
     private func cell(_ room: DYLiveRoom) -> some View {
         Color.black.frame(maxWidth: .infinity).aspectRatio(3/4, contentMode: .fit)
-            .overlay { CachedAsyncImage(url: room.cover.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() } placeholder: { Color.white.opacity(0.06) } }
+            .overlay { CachedAsyncImage(url: room.cover.flatMap(URL.init(string:)), thumbnailMaxPixel: 540) { $0.resizable().scaledToFill() } placeholder: { Color.white.opacity(0.06) } }
             .clipped()
             .overlay(alignment: .topLeading) {
                 Text("直播中").font(.caption2.weight(.bold)).foregroundStyle(DDPalette.onMedia)

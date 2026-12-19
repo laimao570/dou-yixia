@@ -425,7 +425,7 @@ struct DYAccountsScreen: View {
 
     private func row(_ a: DYSavedAccount) -> some View {
         HStack(spacing: 12) {
-            CachedAsyncImage(url: a.avatar.flatMap(URL.init(string:))) { img in img.resizable().scaledToFill() }
+            CachedAsyncImage(url: a.avatar.flatMap(URL.init(string:)), thumbnailMaxPixel: 144) { img in img.resizable().scaledToFill() }
                 placeholder: { Color.primary.opacity(0.1) }
                 .frame(width: 40, height: 40).clipShape(Circle())
             Text(a.name).foregroundStyle(DDPalette.textPrimary)

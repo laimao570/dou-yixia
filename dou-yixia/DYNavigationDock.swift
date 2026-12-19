@@ -862,7 +862,7 @@ struct DYClassicBottomBar<More: View>: View {
     @State private var channelFanMovedOut = false
     @State private var channelFanGeneration = 0
     private static var channelFanAngles: [Double] { [180, 150, 120, 90] }
-    private static var channelFanRadius: CGFloat { 124 }
+    private static var channelFanRadius: CGFloat { 104 }
 
     var body: some View {
         Group {
@@ -1037,7 +1037,7 @@ struct DYClassicBottomBar<More: View>: View {
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(DDPalette.textPrimary)
             }
-            .frame(width: 56, height: 56)
+            .frame(width: 50, height: 50)
             .contentShape(Circle())
             .ddLiquidGlassFan(expanded: channelFanExpanded)
             .overlay {

@@ -15,7 +15,7 @@ ck("同一存储键", theme.count('"douyin_glass_style_v1"')==1 and "DDGlassStyl
 ck("浅磨砂配方", "Glass.clear.interactive(interactive)" in theme and "shape.fill(DDPalette.glassFrost)" in theme)
 ck("浅雾面数值", "glassFrost = dyn(rgb(1, 1, 1, 0.34), rgb(0, 0, 0, 0.34))" in theme)
 ck("常规玻璃配方", "Glass.regular.interactive(interactive)" in theme)
-ck("只浅磨砂叠底衬", "if effective == .frosted { shape.fill(DDPalette.glassFrost) }" in theme)
+ck("浅磨砂/静态面叠底衬", "if effective == .frosted || !on { shape.fill(DDPalette.glassFrost) }" in theme)
 ck("混合分工", "role == .floating ? .clear : .regular" in theme and "enum DDGlassRole" in theme)
 ck("圆钮扇形悬浮", theme.count("role: .floating")==3)
 ck("带字面默认常规侧", "var role: DDGlassRole = .readability" in theme)

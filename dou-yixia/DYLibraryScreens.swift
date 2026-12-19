@@ -177,7 +177,7 @@ struct DYCollectsFoldersScreen: View {
 
     private func folderRow(_ f: DYCollectsFolder) -> some View {
         HStack(spacing: 12) {
-            CachedAsyncImage(url: f.cover.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() }
+            CachedAsyncImage(url: f.cover.flatMap(URL.init(string:)), thumbnailMaxPixel: 192) { $0.resizable().scaledToFill() }
                 placeholder: { Color.primary.opacity(0.08).overlay(Image(systemName: "folder").foregroundStyle(DDPalette.textSecondary)) }
                 .frame(width: 56, height: 56).clipShape(RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 3) {
@@ -382,7 +382,7 @@ struct DYCollectedMixesScreen: View {
                                 Image(systemName: picked.contains(m.id) ? "checkmark.circle.fill" : "circle")
                                     .foregroundStyle(picked.contains(m.id) ? Color.pink : .secondary)
                             }
-                            CachedAsyncImage(url: m.cover.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() }
+                            CachedAsyncImage(url: m.cover.flatMap(URL.init(string:)), thumbnailMaxPixel: 240) { $0.resizable().scaledToFill() }
                                 placeholder: { Color.primary.opacity(0.08) }
                                 .frame(width: 56, height: 74).clipShape(RoundedRectangle(cornerRadius: 6))
                             VStack(alignment: .leading, spacing: 3) {
@@ -468,7 +468,7 @@ struct DYCollectedMusicScreen: View {
                 if let message { Text(message).font(.caption).foregroundStyle(.orange) }
                 ForEach(pager.items) { m in
                     HStack(spacing: 12) {
-                        CachedAsyncImage(url: m.cover.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() }
+                        CachedAsyncImage(url: m.cover.flatMap(URL.init(string:)), thumbnailMaxPixel: 168) { $0.resizable().scaledToFill() }
                             placeholder: { Color.primary.opacity(0.08).overlay(Image(systemName: "music.note").foregroundStyle(DDPalette.textSecondary)) }
                             .frame(width: 48, height: 48).clipShape(RoundedRectangle(cornerRadius: 6))
                         VStack(alignment: .leading, spacing: 3) {
@@ -569,7 +569,7 @@ struct DYDiggUsersScreen: View {
                         onUser(DYAweme.Author(name: u.name, avatar: u.avatar, secUid: u.secUid, uid: u.uid))
                     } label: {
                         HStack(spacing: 12) {
-                            CachedAsyncImage(url: u.avatar.flatMap(URL.init(string:))) { $0.resizable().scaledToFill() }
+                            CachedAsyncImage(url: u.avatar.flatMap(URL.init(string:)), thumbnailMaxPixel: 144) { $0.resizable().scaledToFill() }
                                 placeholder: { Color.primary.opacity(0.08) }
                                 .frame(width: 40, height: 40).clipShape(Circle())
                             Text(u.name.isEmpty ? "抖音用户" : u.name).font(.subheadline)

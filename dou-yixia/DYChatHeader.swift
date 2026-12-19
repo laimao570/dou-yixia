@@ -24,7 +24,7 @@ struct DYChatHeader: View {
 
     private var label: some View {
         HStack(spacing: 8) {
-            CachedAsyncImage(url: row.avatar.flatMap(URL.init(string:))) { image in
+            CachedAsyncImage(url: row.avatar.flatMap(URL.init(string:)), thumbnailMaxPixel: 144) { image in
                 image.resizable().scaledToFill()
             } placeholder: {
                 Image(systemName: "person.crop.circle.fill").resizable().scaledToFit()

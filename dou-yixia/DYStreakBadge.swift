@@ -5,7 +5,7 @@ struct DYStreakBadge: View {
 
     var body: some View {
         HStack(spacing: 3) {
-            CachedAsyncImage(url: streak.icon.flatMap(URL.init(string:))) { image in
+            CachedAsyncImage(url: streak.icon.flatMap(URL.init(string:)), thumbnailMaxPixel: 96) { image in
                 image.resizable().scaledToFit()
             } placeholder: {
                 Image(systemName: "flame.fill").foregroundStyle(DDPalette.textSecondary)

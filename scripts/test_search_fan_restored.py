@@ -19,7 +19,7 @@ has("dou-yixia/DYNavigationDock.swift", "channelFanCluster", "经典底栏扇形
 has("dou-yixia/DYNavigationDock.swift", "if tab != .messages, showsSearch", "经典底栏显示条件")
 for t in ["推荐", "朋友", "直播", "搜索"]:
     has("dou-yixia/DYNavigationDock.swift", f'channelFanItem(title: "{t}"', f"经典外圈-{t}")
-has("dou-yixia/DouyinFeedView.swift", "showsSearch: true", "视频页开启搜索钮")
+has("dou-yixia/DouyinFeedView.swift", "showsSearch: mainTab != .home", "首页互动簇中心搜索、底栏让位")
 
 # 消息页五项扇形
 has("dou-yixia/DouyinMessages.swift", "floatingCategoryFan", "消息扇形群存在")

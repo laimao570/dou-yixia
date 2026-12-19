@@ -123,6 +123,7 @@ struct DYSettingsScreen: View {
                     DDSettingRow(icon: "leaf.fill", tint: DDSettingTint.orange, title: "省电帧率",
                                  subtitle: "划视频的收尾动画最多 60 帧，省电少发热；手指拖动时不受影响") {
                         Toggle("省电帧率", isOn: $cap60).labelsHidden().tint(Color(uiColor: .systemGreen))
+                            .onChange(of: cap60) { _, _ in DDHighRefreshKeeper.shared.sync() }
                             .accessibilityIdentifier("settings.cap60")
                     }
                     DDSettingRow(icon: "speaker.slash.fill", tint: DDSettingTint.orange, title: "打开时默认静音", subtitle: "不打断正在放的音乐") {

@@ -188,14 +188,16 @@ struct DDLiquidGlassModifier<S: Shape>: ViewModifier {
             .environment(\.dyOnSystemGlass, true)
             .foregroundStyle(DDPalette.textPrimary)
             .background {
-                // 浅磨砂：一层很浅的雾面底衬；透明/常规/混合不叠底衬。
-                if effective == .frosted { shape.fill(DDPalette.glassFrost) }
+                // 浅磨砂：一层很浅的雾面底衬。静态零采样面（列表徽标等）
+                // 没有真玻璃采样，透明/常规也补同一层雾面保观感与可读性，
+                // 滚动时不逐颗重采样背景。
+                if effective == .frosted || !on { shape.fill(DDPalette.glassFrost) }
                 if let tintOverlay { shape.fill(tintOverlay.opacity(0.22)) }
             }
             .glassEffect(glass, in: shape)
             // 悬浮阴影只投边缘描边，绝不加整块内容（字糊根因，第二十四轮）
             .overlay { DDGlassRefractionEdge(shape: shape)
-                .shadow(color: .black.opacity(0.16), radius: 14, y: 5) }
+                .shadow(color: .black.opacity(0.14), radius: 8, y: 3) }
     }
 }
 
@@ -335,13 +337,14 @@ extension EnvironmentValues {
 }
 
 extension View {
-    /// 旧静态入口保留名字（调用点不改），实现已统一到底部胶囊同一组件：
-    /// 不再零采样第二套观感，播放钮/角落钮/数据徽标与胶囊同效果。
+    /// 静态玻璃入口：同配方、同折射边，但零背景采样。列表徽标、角落钮、
+    /// 面板小钮一屏几十颗，真采样会在滚动/视频上逐帧重算；雾面+折射边
+    /// 观感不变。底部胶囊/搜索扇形展开仍走真玻璃。
     func ddSystemGlassStatic<S: Shape>(in shape: S, tintOverlay: Color? = nil) -> some View {
-        modifier(DDLiquidGlassModifier(shape: shape, tintOverlay: tintOverlay))
+        modifier(DDLiquidGlassModifier(shape: shape, interactive: false, sampling: false, tintOverlay: tintOverlay))
     }
     func ddGlassCircle(_ tint: Color? = nil) -> some View {
-        modifier(DDLiquidGlassModifier(shape: Circle(), tintOverlay: tint, role: .floating))
+        modifier(DDLiquidGlassModifier(shape: Circle(), interactive: false, sampling: false, tintOverlay: tint, role: .floating))
     }
     func ddGlassCapsule() -> some View {
         ddSystemGlassStatic(in: .capsule)

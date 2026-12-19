@@ -976,6 +976,9 @@ struct PlayerPage: View {
         }
         .onChange(of: isActive) { _, active in
             playbackIsActive = active
+            // 滑走降缓冲、滑回恢复：相邻页别跟当前条抢带宽/解码
+            player?.currentItem?.preferredForwardBufferDuration = active
+                ? (DYNetPath.shared.cellular ? 15 : 25) : 6
             if active { syncTouchpad() } else { releaseTouchpad() }
             if !active { DDNowPlaying.release(playbackID, whilePlaying: false); handoffPosition = nil }
             if active { DYStreamStore.shared.activate(id, at: initialResumePosition ?? 0) }
@@ -1461,6 +1464,7 @@ struct PlayerPage: View {
         np.seek(to: CMTime(seconds: max(0, h - 0.4), preferredTimescale: 600),
                 toleranceBefore: .zero, toleranceAfter: .zero) { _ in
             DispatchQueue.main.async {
+                guard self.nextPlayer === np else { return }
                 np.play()
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { if self.nextPlayer === np { np.pause() } }
             }
@@ -1490,6 +1494,7 @@ struct PlayerPage: View {
                 self.nextOpacity = 1
                 // 新画面已经在顶层播同一位置 → 把主 player 换过去（此时 layer 换绑不会露黑）
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+                    old.pause()   // 划走/交接的旧播放器立刻停解码，别双路跑
                     if let t = self.timeToken { old.removeTimeObserver(t); self.timeToken = nil }
                     if let o = self.endObserver { NotificationCenter.default.removeObserver(o); self.endObserver = nil }
                     self.player = np
@@ -1548,6 +1553,10 @@ struct PlayerPage: View {
             pre.currentItem?.forwardPlaybackEndTime = CMTime(seconds: h, preferredTimescale: 600)
         }
         p.automaticallyWaitsToMinimizeStalling = true
+        // 预热领走恢复播放档缓冲（预热时只有 6-10s，整条按小缓冲跑会多等）
+        if isActive, DYStream.enabled {
+            p.currentItem?.preferredForwardBufferDuration = DYNetPath.shared.cellular ? 15 : 25
+        }
         player = p
         if knownDuration > 0 { duration = knownDuration }
         // 预览图生成器懒建（requestPreview 时）：每页挂载都建一个纯属浪费，
@@ -1765,6 +1774,7 @@ struct PlayerPage: View {
     }
 
     private func detachObservers() {
+        primeObs?.invalidate(); primeObs = nil
         if let t = timeToken { player?.removeTimeObserver(t); timeToken = nil }
         if let o = endObserver { NotificationCenter.default.removeObserver(o); endObserver = nil }
         stallGuard?.invalidate(); stallGuard = nil; stallReasonGuard?.invalidate(); stallReasonGuard = nil
@@ -1842,6 +1852,7 @@ struct PlayerPage: View {
         // 之前只在 preroll 完成/画面层出帧时登记，登记慢一步，就变成「每次都要滑第二次」。
         func markReady() { DYReadiness.mark(id) }
         if it.status == .readyToPlay { markReady(); prime(); return }
+        primeObs?.invalidate()
         primeObs = it.observe(\.status, options: [.new]) { item, _ in
             guard item.status == .readyToPlay else { return }
             DispatchQueue.main.async { primeObs?.invalidate(); primeObs = nil; markReady(); prime() }
@@ -1972,7 +1983,7 @@ struct PlayerPage: View {
                 return hub.activeOwner == seam.ownerID && hub.playerNode.isPlaying && hub.engine.mainMixerNode.outputVolume > 0
             }
             guard seam.mode == .fallbackAVPlayer, !p.isMuted, p.volume > 0, p.timeControlStatus == .playing else { return false }
-            return p.currentItem?.tracks.contains { $0.assetTrack?.mediaType == .audio && $0.isEnabled } ?? false
+            return !outMuted   // 自己记账，不读音轨 isEnabled（读它偶发整屏顿一下，借鉴 DouDuo 3.0.6 思路）
         }
     }
 

@@ -240,6 +240,7 @@ final class DYDanmakuEngineView: UIView {
     }
 
     fileprivate func tick(_ l: CADisplayLink) {
+        #if DEBUG
         if lastTS > 0 {
             gaps.append(l.timestamp - lastTS)
             if gaps.count >= 480 {
@@ -250,6 +251,7 @@ final class DYDanmakuEngineView: UIView {
                 gaps.removeAll(); maxOn = 0; spawned = 0; dropped = 0
             }
         }
+        #endif
         lastTS = l.timestamp
         // 自适应帧率：屏上弹幕多或机器发热时降到 30 帧（平移仍顺），给视频解码与合成让路
         tickCount &+= 1

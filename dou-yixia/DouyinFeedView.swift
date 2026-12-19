@@ -2474,10 +2474,11 @@ struct DYClassicChannelDrag: Equatable {
 // MARK: - 单页
 
 struct DYVideoPage: View {
+    @Environment(\.dyOpenSearch) private var environmentSearch
     @Environment(\.dySearchCoversVideo) private var searchCoversVideo
     @Environment(\.dyHashtagFilterPresented) private var filterPresented
     @Environment(\.dyStandaloneBack) private var standaloneBack
-    let onSearch: () -> Void
+    let onSearch: (() -> Void)?
     var moreExtras: AnyView
     var onBack: (() -> Void)?
     let item: DYAweme
@@ -2505,7 +2506,7 @@ struct DYVideoPage: View {
     var onChannelDragEnd: ((CGFloat, CGFloat, CGFloat, Bool) -> Void)? = nil
     init(item: DYAweme, isCurrent: Bool, insets: EdgeInsets, resume: Double?, liked: Bool, collected: Bool,
          onLike: @escaping () -> Void, onCollect: @escaping () -> Void, onDoubleTap: @escaping () -> Void,
-         onComments: @escaping () -> Void, onSearch: @escaping () -> Void = {}, onAuthor: @escaping () -> Void, onSavePosition: @escaping (Double) -> Void,
+         onComments: @escaping () -> Void, onSearch: (() -> Void)? = nil, onAuthor: @escaping () -> Void, onSavePosition: @escaping (Double) -> Void,
          preloader: DYPreloader, bridge: DouyinBridge? = nil, onToast: ((String) -> Void)? = nil,
          onDislike: (() -> Void)? = nil, moreExtras: AnyView = AnyView(EmptyView()),
          onEnded: (() -> Void)? = nil,
@@ -2531,14 +2532,14 @@ struct DYVideoPage: View {
             if #available(iOS 27.1, *) {
                 DYClassicVideoPage(item: item, isCurrent: isCurrent && !searchCoversVideo && !filterPresented, insets: insets, resume: resume,
                     liked: liked, collected: collected, onLike: onLike, onCollect: onCollect,
-                    onDoubleTap: onDoubleTap, onComments: onComments, onAuthor: onAuthor,
+                    onDoubleTap: onDoubleTap, onComments: onComments, onSearch: onSearch ?? { environmentSearch?("") }, onAuthor: onAuthor,
                     onSavePosition: onSavePosition, preloader: preloader, bridge: bridge, onToast: onToast,
                     onDislike: onDislike, onEnded: onEnded, onShowFollowing: onShowFollowing, onNavigateLeft: onNavigateLeft,
                     onChannelDrag: onChannelDrag, onChannelDragEnd: onChannelDragEnd)
             } else {
                 DYUpstreamVideoPage(item: item, isCurrent: isCurrent && !searchCoversVideo && !filterPresented, insets: insets, resume: resume,
                     liked: liked, collected: collected, onLike: onLike, onCollect: onCollect,
-                    onDoubleTap: onDoubleTap, onComments: onComments, onSearch: onSearch, onAuthor: onAuthor,
+                    onDoubleTap: onDoubleTap, onComments: onComments, onSearch: onSearch ?? { environmentSearch?("") }, onAuthor: onAuthor,
                     onSavePosition: onSavePosition, preloader: preloader, bridge: bridge, onToast: onToast,
                     onDislike: onDislike, moreExtras: moreExtras, onEnded: onEnded, onBack: onBack ?? standaloneBack)
             }
@@ -3280,8 +3281,9 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
                                        } else { mainTab = target }
                                    },
                                    onDiscover: { mainTab = .discover },
-                                   // 第十四轮追加：顶栏搜索已去掉，底栏可拖动搜索圆钮保留（消息页有自己的，不重复）
-                                   showsSearch: true,
+                                   // 首页视频右下互动簇中心就是搜索，底栏搜索扇形让位不重复；
+                                   // 发现/我的没有互动簇，底栏搜索保留（消息页有自己的）
+                                   showsSearch: mainTab != .home,
                                    onSearch: { openSearch() },
                                    onChannelFanSelect: { index in
                                        // 第二十二轮追加：经典底栏搜索扇形（展开点选/拖动释放同路）
@@ -4134,7 +4136,7 @@ struct DYUpstreamVideoPage: View {
     /// 拖到点赞/收藏/评论/转发高亮放大震动，松开释放触发+扩散环特效；
     /// 没滑出内圈就松手保持展开继续点选，滑出又滑回中心/空白松手回收。
     private static let railFanAngles: [Double] = [180, 150, 120, 90]
-    private static let railFanRadius: CGFloat = 124
+    private static let railFanRadius: CGFloat = 104
 
     private func railScrubBegan() {
         // 第二十三轮：长按搜索扇形不被长按加速拦截（加速 0.3 秒先触发
@@ -4258,8 +4260,8 @@ struct DYUpstreamVideoPage: View {
         .themeShadow(.mediaLabel)
     }
 
-    /// 外圈一项：56pt 独立清透玻璃圆钮（图标+数字），半径 124 绕内圈包围展开，
-    /// 相邻圆心距约 64pt > 直径 56pt，颗颗分开不融合；按压回弹。
+    /// 外圈一项：50pt 独立清透玻璃圆钮（图标+数字），半径 104 绕内圈包围展开，
+    /// 相邻圆心距约 54pt > 直径 50pt，颗颗分开不融合；按压回弹。
     private func railFanItem(_ fg: Color, index: Int, angle: Double, id: String, name: String,
                              icon: String, tint: Color, count: Int,
                              action: @escaping () -> Void) -> some View {
@@ -4275,7 +4277,7 @@ struct DYUpstreamVideoPage: View {
                     .foregroundStyle(DDPalette.textSecondary)
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
-            .frame(width: 56, height: 56)
+            .frame(width: 50, height: 50)
             .contentShape(Circle())
             .ddLiquidGlassFan(expanded: railExpanded)
             .overlay {
@@ -4409,6 +4411,7 @@ struct DYUpstreamVideoPage: View {
 @available(iOS 27.1, *)
 @available(iOS 27.1, *)
 struct DYClassicVideoPage: View {
+    @Environment(\.dyOpenSearch) private var environmentSearch
     @Environment(\.dyOfflineVideoPlayback) private var offlinePlayback
     @Environment(\.dyOpenSettings) private var openSettings
     private var usesOfflineFile: Bool { offlinePlayback?.inLibrary == true }
@@ -4423,10 +4426,6 @@ struct DYClassicVideoPage: View {
     @Environment(\.duoVisibleVideo) private var visibleVideo
     @Environment(\.horizontalSizeClass) private var hSize
     @Environment(\.verticalSizeClass) private var vSize
-    private var lowersActionRail: Bool {
-        bottomBar > 0 || systemBars && ((stacksLandscapeComments && !hingeClosed)
-            || (!DYDuoMetrics.isDuoHardware && vSize == .regular))
-    }
     private var railWidth: CGFloat { hSize == .compact ? 50 : 54 }
     private var chromeSidePadding: CGFloat { 12 }
     private var videoWindow: UIWindow? {
@@ -4440,13 +4439,6 @@ struct DYClassicVideoPage: View {
     // Full-bleed ancestors can report zero insets; use the containing window as a fallback.
     private var systemColumnInset: CGFloat {
         max(insets.trailing, videoWindow?.safeAreaInsets.right ?? 0)
-    }
-    private var actionRailTrailingPadding: CGFloat {
-        guard !inlineNavigation, bottomBar == 0 else { return chromeSidePadding }
-        // Follow the runtime system column, including the existing optical inset
-        // used by Duo chrome. The column midpoint includes the outer side margin.
-        return max(chromeSidePadding, systemColumnInset / 2 - railWidth / 2
-                   + theme.media.expandedRailOpticalInset)
     }
     private var mediaBottomInset: CGFloat {
         // A vertical system toolbar already occupies the side column. After
@@ -4479,6 +4471,7 @@ struct DYClassicVideoPage: View {
     let onCollect: () -> Void
     let onDoubleTap: () -> Void
     let onComments: () -> Void
+    var onSearch: (() -> Void)? = nil
     let onAuthor: () -> Void
     let onSavePosition: (Double) -> Void
     let preloader: DYPreloader
@@ -4492,6 +4485,13 @@ struct DYClassicVideoPage: View {
     var onNavigateLeft: (() -> Void)? = nil
     var onChannelDrag: ((CGFloat, CGFloat) -> Void)? = nil
     var onChannelDragEnd: ((CGFloat, CGFloat, CGFloat, Bool) -> Void)? = nil
+    /// 右下互动簇：搜索为中心，外圈小圆环绕（作者/点赞/评论/收藏/转发/更多）
+    @State private var fanExpanded = false
+    @State private var fanHighlightIndex: Int? = nil
+    @State private var fanBurstIndex: Int? = nil
+    @State private var fanBurstToken = 0
+    @State private var fanScrubMovedOut = false
+    @State private var fanGeneration = 0
     /// 已裁成圆形的头像（只在头像加载完时画一次；以前每次 body 重算都重画两遍，滑动时主线程掉帧）
     @State private var authorImage: UIImage?
     @State private var followedOverride: Bool?
@@ -4514,7 +4514,7 @@ struct DYClassicVideoPage: View {
 
     init(item: DYAweme, isCurrent: Bool, insets: EdgeInsets, resume: Double?, liked: Bool, collected: Bool,
          onLike: @escaping () -> Void, onCollect: @escaping () -> Void, onDoubleTap: @escaping () -> Void,
-         onComments: @escaping () -> Void, onAuthor: @escaping () -> Void, onSavePosition: @escaping (Double) -> Void,
+         onComments: @escaping () -> Void, onSearch: (() -> Void)? = nil, onAuthor: @escaping () -> Void, onSavePosition: @escaping (Double) -> Void,
          preloader: DYPreloader, bridge: DouyinBridge? = nil, onToast: ((String) -> Void)? = nil,
          onDislike: (() -> Void)? = nil,
          onEnded: (() -> Void)? = nil,
@@ -4524,7 +4524,7 @@ struct DYClassicVideoPage: View {
         self.item = item; self.isCurrent = isCurrent; self.insets = insets; self.resume = resume
         self.liked = liked; self.collected = collected
         self.onLike = onLike; self.onCollect = onCollect; self.onDoubleTap = onDoubleTap
-        self.onComments = onComments; self.onAuthor = onAuthor; self.onSavePosition = onSavePosition
+        self.onComments = onComments; self.onSearch = onSearch; self.onAuthor = onAuthor; self.onSavePosition = onSavePosition
         self.preloader = preloader; self.bridge = bridge; self.onToast = onToast
         self.onDislike = onDislike
         self.onEnded = onEnded
@@ -4615,27 +4615,15 @@ struct DYClassicVideoPage: View {
                     .padding(.bottom, DYDuoMetrics.mediaBottomPadding(mediaBottomInset) + (item.images.isEmpty ? 16 * ui : 16) + (bottomBar > 0 ? 14 : 0))
             }
         }
-        .overlay(alignment: .trailing) {
-            if !cleanScreen && !inlineCommentVisible && !inlineNavigation && (!systemBars || verticalBarEdge == nil || bottomBar > 0) {
-                let rail = actionCapsule(fg)
-                    .modifier(DYRailReservedNudge())
-                    .padding(.trailing, actionRailTrailingPadding)
-                if lowersActionRail {
-                    GeometryReader { viewport in
-                        let viewportBottom = viewport.frame(in: .global).maxY
-                        let windowBottom = videoWindow?.bounds.maxY ?? viewportBottom
-                        // Keep the rail beside the description and clear of the home dock.
-                        let bottomPadding = max(0, viewportBottom - windowBottom + 96) + bottomBar
-                        rail.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                            .padding(.bottom, bottomPadding)
-                    }
-                } else {
-                    rail
-                }
+        .overlay(alignment: .bottomTrailing) {
+            // 右下角互动改回搜索中心环绕簇，不再有右侧竖排功能区；
+            // 系统竖栏也不再重复挂互动项（preference 不再发布）。
+            if !cleanScreen && !inlineCommentVisible && !inlineNavigation {
+                interactionCluster
+                    .padding(.trailing, 72)
+                    .padding(.bottom, bottomBar > 0 ? bottomBar + 32 : max(insets.bottom, 24) + 48)
             }
         }
-        .preference(key: DYActiveVideoActionsKey.self,
-                    value: systemBars && isCurrent && !inlineNavigation ? toolbarActions(fg) : nil)
         .preference(key: DYTouchpadActionsKey.self,
                     value: isCurrent && !inlineNavigation ? DYTouchpadActions(id: item.id, view: AnyView(actions(DDPalette.textPrimary).padding(.vertical, 8).ddMediaGlassCapsule())) : nil)
         .overlay(alignment: .bottom) {
@@ -4669,7 +4657,7 @@ struct DYClassicVideoPage: View {
             authorImage = image.map(circularAvatar)
         }
         .animation(.snappy, value: heart)
-        .onChange(of: isCurrent) { _, c in if !c { dm.showInput = false } }
+        .onChange(of: isCurrent) { _, c in if !c { dm.showInput = false; collapseFan() } }
         // 弹幕：轮到这条时才拉（一次拉整条视频的）——共用 DYDanmakuModel
         .task(id: isCurrent) { await dm.load(item, isCurrent: isCurrent, bridge: bridge) }
     }
@@ -4760,28 +4748,206 @@ struct DYClassicVideoPage: View {
         } catch { onToast?("关注失败：" + error.localizedDescription) }
     }
 
-    private func actionCapsule(_ foreground: Color) -> some View {
-        // 胶囊是清透白玻璃：图标数字走 textPrimary/textSecondary，不用压视频白字
-        actions(DDPalette.textPrimary)
-            .padding(.vertical, 8)
-            .frame(width: DYRailCapsule.width)
-            .ddMediaGlassCapsule()
-            .frame(width: DYRailCapsule.columnWidth)
-            .modifier(DYHoldBoostArea(control: item.images.isEmpty ? boost : nil))
+    // MARK: 右下互动簇（搜索中心 + 外圈小圆环绕，无竖排功能区）
+
+    private static let fanAngles: [Double] = [150, 90, 30, -30, -90, -150]
+    private static let fanRadius: CGFloat = 78
+
+    private func collapseFan() {
+        fanGeneration += 1
+        fanHighlightIndex = nil
+        guard fanExpanded else { return }
+        withAnimation(DYFanMotion.collapse) { fanExpanded = false }
     }
 
-    private func toolbarActions(_ fg: Color) -> DYVideoToolbarActions {
-        DYVideoToolbarActions(
-            avatarImage: authorImage, authorName: item.author.name,
-            onAuthor: guardedAuthor, follow: followBadge,
-            like: AnyView(railItem(liked ? "heart.fill" : "heart", DYFormat.count(item.stats.digg + (liked ? 1 : 0)),
-                                  tint: liked ? theme.status.danger.color(for: scheme) : DDPalette.textPrimary, "douyin.like", onLike)),
-            comments: AnyView(railItem("ellipsis.bubble", DYFormat.count(item.stats.comment), tint: DDPalette.textPrimary, "douyin.comments", onComments)),
-            collect: AnyView(railItem(collected ? "star.fill" : "star", DYFormat.count(item.stats.collect + (collected ? 1 : 0)),
-                                     tint: collected ? theme.status.warning.color(for: scheme) : DDPalette.textPrimary, "douyin.collect", onCollect)),
-            share: AnyView(railItem("arrowshape.turn.up.right", DYFormat.count(item.stats.share), tint: DDPalette.textPrimary, "douyin.share") { showShare = true }),
-            boost: item.images.isEmpty ? boost : nil
-        )
+    private func fanMainTap() {
+        if fanExpanded {
+            collapseFan()
+        } else if let onSearch {
+            onSearch()
+        } else {
+            environmentSearch?("")
+        }
+    }
+
+    private func fanSelect(_ index: Int, burst: Bool) {
+        let act = {
+            switch index {
+            case 0:
+                collapseFan()
+                guardedAuthor()
+            case 1:
+                if !boost.blocksTap { onLike() }
+            case 2:
+                collapseFan()
+                onComments()
+            case 3:
+                if !boost.blocksTap { onCollect() }
+            case 4:
+                collapseFan()
+                showShare = true
+            default:
+                collapseFan()
+                showOptions = true
+            }
+        }
+        if burst {
+            fanBurstIndex = index
+            fanBurstToken += 1
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            let generation = fanGeneration
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(300))
+                guard generation == fanGeneration, fanExpanded else { return }
+                act()
+            }
+        } else {
+            act()
+        }
+    }
+
+    private func fanScrubBegan() {
+        boost.end()
+        fanHighlightIndex = nil
+        fanScrubMovedOut = false
+        withAnimation(DYFanMotion.expand) { fanExpanded = true }
+    }
+
+    private func fanScrubChanged(_ offset: CGSize) {
+        if hypot(offset.width, offset.height) > 48 { fanScrubMovedOut = true }
+        let hit = DYFanScrub.hitIndex(offset: offset, angles: Self.fanAngles,
+                                      radius: Self.fanRadius, inner: 48, maxDistance: 48)
+        guard hit != fanHighlightIndex else { return }
+        fanHighlightIndex = hit
+        if hit != nil { UISelectionFeedbackGenerator().selectionChanged() }
+    }
+
+    private func fanScrubEnded(_ offset: CGSize) {
+        let hit = DYFanScrub.hitIndex(offset: offset, angles: Self.fanAngles,
+                                      radius: Self.fanRadius, inner: 48, maxDistance: 48)
+        fanHighlightIndex = nil
+        if let hit {
+            fanSelect(hit, burst: true)
+        } else if fanScrubMovedOut {
+            collapseFan()
+        }
+    }
+
+    private var interactionCluster: some View {
+        ZStack {
+            fanAuthorItem
+            fanItem(index: 1, name: "点赞", id: "douyin.like",
+                    icon: liked ? "heart.fill" : "heart",
+                    tint: liked ? theme.status.danger.color(for: scheme) : DDPalette.textPrimary,
+                    count: item.stats.digg + (liked ? 1 : 0))
+            fanItem(index: 2, name: "评论", id: "douyin.comments",
+                    icon: "ellipsis.bubble", tint: DDPalette.textPrimary,
+                    count: item.stats.comment)
+            fanItem(index: 3, name: "收藏", id: "douyin.collect",
+                    icon: collected ? "star.fill" : "star",
+                    tint: collected ? theme.status.warning.color(for: scheme) : DDPalette.textPrimary,
+                    count: item.stats.collect + (collected ? 1 : 0))
+            fanItem(index: 4, name: "转发", id: "douyin.share",
+                    icon: "arrowshape.turn.up.right.fill", tint: DDPalette.textPrimary,
+                    count: item.stats.share)
+            fanItem(index: 5, name: "更多", id: "douyin.more",
+                    icon: "ellipsis", tint: DDPalette.textPrimary, count: nil)
+            Image(systemName: "magnifyingglass")
+                .font(.system(size: 23, weight: .semibold, design: .rounded))
+                .foregroundStyle(DDPalette.textPrimary)
+                .frame(width: 58, height: 58)
+                .contentShape(Circle())
+                .ddLiquidGlassFan(expanded: fanExpanded)
+                .onTapGesture { fanMainTap() }
+                .scaleEffect(fanExpanded ? 1.06 : 1)
+                .animation(fanExpanded ? DYFanMotion.expand : DYFanMotion.collapse, value: fanExpanded)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint(fanExpanded ? "轻点回收互动" : "轻点搜索，按住拖到外围松开触发，短按拖动移动")
+                .accessibilityAction { fanMainTap() }
+                .accessibilityLabel(fanExpanded ? "收起互动" : "搜索")
+                .accessibilityIdentifier("douyin.rail.searchToggle")
+        }
+        .frame(width: 280, height: 280)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("douyin.video.interactionCluster")
+        .modifier(DYDraggableSearchButton(
+            storageKey: DYFloatingSearch.immersiveKey, diameter: 58,
+            onTap: fanMainTap,
+            onDragStart: { collapseFan() },
+            fanExpanded: fanExpanded,
+            onFanScrubBegan: fanScrubBegan,
+            onFanScrubChanged: fanScrubChanged,
+            onFanScrubEnded: fanScrubEnded,
+            onFanScrubCancelled: { collapseFan() }))
+        .frame(width: 58, height: 58)
+    }
+
+    private var fanAuthorItem: some View {
+        Button { fanSelect(0, burst: false) } label: {
+            ZStack(alignment: .bottomTrailing) {
+                Group {
+                    if let authorImage {
+                        Image(uiImage: authorImage).resizable().scaledToFill()
+                    } else {
+                        Image(systemName: "person.crop.circle")
+                            .font(.system(size: 24, weight: .regular))
+                            .foregroundStyle(DDPalette.textPrimary)
+                    }
+                }
+                .frame(width: 34, height: 34)
+                .clipShape(Circle())
+                if let followBadge {
+                    followBadge.offset(x: 5, y: 5)
+                }
+            }
+            .frame(width: 46, height: 46)
+            .contentShape(Circle())
+            .ddLiquidGlassFan(expanded: fanExpanded)
+            .overlay {
+                if fanHighlightIndex == 0 {
+                    Circle().stroke(DDPalette.accent, lineWidth: 3)
+                }
+            }
+        }
+        .buttonStyle(DYFanPressStyle())
+        .modifier(DYFanItemModifier(expanded: fanExpanded, index: 0, angle: Self.fanAngles[0],
+                                    radius: Self.fanRadius, expandsLeft: true, expandsUp: true,
+                                    total: 6, highlighted: fanHighlightIndex == 0,
+                                    burstToken: fanBurstIndex == 0 ? fanBurstToken : 0))
+        .accessibilityLabel("作者，" + item.author.name)
+        .accessibilityIdentifier("douyin.author.avatar")
+    }
+
+    private func fanItem(index: Int, name: String, id: String, icon: String,
+                         tint: Color, count: Int?) -> some View {
+        Button { fanSelect(index, burst: false) } label: {
+            VStack(spacing: 0) {
+                Image(systemName: icon)
+                    .font(.system(size: 19, weight: .semibold, design: .rounded))
+                    .foregroundStyle(tint)
+                if let count {
+                    Text(DYFormat.count(count))
+                        .font(.system(size: 9, weight: .medium).monospacedDigit())
+                        .foregroundStyle(DDPalette.textSecondary)
+                        .lineLimit(1).minimumScaleFactor(0.7)
+                }
+            }
+            .frame(width: 46, height: 46)
+            .contentShape(Circle())
+            .ddLiquidGlassFan(expanded: fanExpanded)
+            .overlay {
+                if fanHighlightIndex == index {
+                    Circle().stroke(DDPalette.accent, lineWidth: 3)
+                }
+            }
+        }
+        .buttonStyle(DYFanPressStyle())
+        .modifier(DYFanItemModifier(expanded: fanExpanded, index: index, angle: Self.fanAngles[index],
+                                    radius: Self.fanRadius, expandsLeft: true, expandsUp: true,
+                                    total: 6, highlighted: fanHighlightIndex == index,
+                                    burstToken: fanBurstIndex == index ? fanBurstToken : 0))
+        .accessibilityLabel(count.map { "\(name)，\(DYFormat.count($0))" } ?? name)
+        .accessibilityIdentifier(id)
     }
 
     private func circularAvatar(_ image: UIImage) -> UIImage {

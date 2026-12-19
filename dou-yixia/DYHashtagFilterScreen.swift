@@ -48,7 +48,7 @@ struct DYHashtagFilterScreen: View {
                 if !currentTags.isEmpty {
                     Section("当前视频的标签（点一下加为关键词）") {
                         ScrollView(.horizontal) {
-                            HStack(spacing: 8) {
+                            LazyHStack(spacing: 8) {
                                 ForEach(currentTags, id: \.self) { tag in
                                     Button {
                                         add(tag)

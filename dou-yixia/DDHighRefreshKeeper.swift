@@ -43,11 +43,11 @@ final class DDHighRefreshKeeper {
         guard !DDFrameRateCap.on else { return false }          // 用户开了省电帧率就尊重它
         guard !ProcessInfo.processInfo.isLowPowerModeEnabled else { return false }
         let thermal = ProcessInfo.processInfo.thermalState
-        guard thermal == .nominal || thermal == .fair else { return false }
+        guard thermal == .nominal else { return false }   // 已偏热就别再顶满帧，越热越卡
         return UIScreen.main.maximumFramesPerSecond > 60        // 60Hz 设备没必要挂
     }
 
-    private func sync() {
+    func sync() {
         if shouldRun {
             guard displayLink == nil else { return }
             let maximum = Float(min(120, UIScreen.main.maximumFramesPerSecond))

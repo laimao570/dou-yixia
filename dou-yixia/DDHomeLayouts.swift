@@ -424,6 +424,8 @@ struct DDLayoutHomeView: View {
     @State private var homeAppeared = false
     /// 第二十一轮追加：缩略图点选后在该行下方生成的预览（nil=未选）
     @State private var selectedPreviewID: String?
+    /// Bilibili/YouTube 点选卡：标题平时静止，点哪个哪个开始滚动，再点同一张打开
+    @State private var selectedCardID: String?
     /// 下方预览静音自动播放（只播选中这一条）；沉浸页盖住主页时停，揭开恢复
     @StateObject private var previewPlayer = DDNetflixPreviewPlayer()
     @State private var homeCovered = false
@@ -848,7 +850,9 @@ struct DDLayoutHomeView: View {
     private var youtubeList: some View {
         LazyVStack(spacing: 22) {
             ForEach(Array(displayItems.enumerated()), id: \.element.id) { index, item in
-                DDYouTubeCard(item: item, fg: fg, subFg: subFg) { open(item) }
+                DDYouTubeCard(item: item, fg: fg, subFg: subFg, titleActive: selectedCardID == item.id) {
+                    if selectedCardID == item.id { open(item) } else { selectedCardID = item.id }
+                }
                     .id(item.id)
                     .onAppear { cardAppeared(index: index) }
             }
@@ -866,7 +870,10 @@ struct DDLayoutHomeView: View {
         let columns = contentWidth > 900 ? 4 : (contentWidth > 640 ? 3 : 2)
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: columns), spacing: 18) {
             ForEach(Array(displayItems.enumerated()), id: \.element.id) { index, item in
-                DDBilibiliCard(item: item, fg: fg, subFg: subFg, accent: layout.accent) { open(item) }
+                DDBilibiliCard(item: item, fg: fg, subFg: subFg, accent: layout.accent,
+                               titleActive: selectedCardID == item.id) {
+                    if selectedCardID == item.id { open(item) } else { selectedCardID = item.id }
+                }
                     .id(item.id)
                     .onAppear { cardAppeared(index: index) }
             }
@@ -1106,7 +1113,7 @@ struct DDLayoutHomeView: View {
                     DDDurationBadge(item: item).fixedSize().padding(5)
                 }
                 VStack(alignment: .leading, spacing: 6) {
-                    DDMarqueeText(text: item.cardTitle, font: .headline, color: fg, rewind: true)
+                    DDMarqueeText(text: item.cardTitle, font: .headline, color: fg, rewind: true, active: true)
                     HStack(spacing: 6) {
                         DDLayoutAvatar(url: item.author.avatar, size: 22)
                         // 一行无遮挡：作者名静止不滚动（放不下缩小/截断），日期整段保留不截断
@@ -1288,7 +1295,7 @@ struct DDLayoutHomeView: View {
     // MARK: 主页搜索扇形（第二十二轮追加：展开点选 + 拖动释放统一口径）
 
     private static let homeFanAngles: [Double] = [180, 150, 120, 90]
-    private static let homeFanRadius: CGFloat = 124
+    private static let homeFanRadius: CGFloat = 104
 
     private func homeFanMainTap() {
         if homeFanExpanded {
@@ -1412,7 +1419,7 @@ struct DDLayoutHomeView: View {
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(DDPalette.textPrimary)
             }
-            .frame(width: 56, height: 56)
+            .frame(width: 50, height: 50)
             .contentShape(Circle())
             .ddLiquidGlassFan(expanded: homeFanExpanded)
             .overlay {
@@ -1590,8 +1597,8 @@ private struct DDMarqueeText: View {
     let color: Color
     /// 标题模式（洋洋追加）：从第一个字开始滚，滚完回退到开头再循环；放得下静止
     var rewind: Bool = false
-    /// 第二十三轮：false 时静止（Netflix 未选中标题），点选后才滚动
-    var active: Bool = true
+    /// 标题平时静止不动；只有点选/点开的那条 active=true 才滚动
+    var active: Bool = false
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var containerWidth: CGFloat = 0
@@ -1616,8 +1623,8 @@ private struct DDMarqueeText: View {
             .offset(x: offset)
             .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
             .clipped()
-            .onAppear { containerWidth = geo.size.width }
-            .onChange(of: geo.size.width) { _, w in containerWidth = w }
+            .onAppear { if abs(containerWidth - geo.size.width) > 0.5 { containerWidth = geo.size.width } }
+            .onChange(of: geo.size.width) { _, w in if abs(containerWidth - w) > 0.5 { containerWidth = w } }
         }
         .frame(height: lineHeight)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -1626,8 +1633,9 @@ private struct DDMarqueeText: View {
             // 隐藏测宽测高：不参与布局，只报真实文本尺寸
             label.hidden().fixedSize()
                 .onGeometryChange(for: CGSize.self) { $0.size } action: {
-                    textWidth = $0.width
-                    if $0.height > 0 { lineHeight = $0.height }
+                    // 同值不写状态：列表滚动时每张卡反复量宽写状态会整行重绘
+                    if abs(textWidth - $0.width) > 0.5 { textWidth = $0.width }
+                    if $0.height > 0, abs(lineHeight - $0.height) > 0.5 { lineHeight = $0.height }
                 }
         }
             .onAppear { visible = true; restart() }
@@ -1685,6 +1693,16 @@ private struct DDLayoutCover: View {
     @State private var uiImage: UIImage?
     @State private var failedAll = false
 
+    init(item: DYAweme, maxPixel: Int, aspect: CGFloat) {
+        self.item = item
+        self.maxPixel = maxPixel
+        self.aspect = aspect
+        // 构建时同步命中一次，body 不再每帧扫候选 URL + 近黑判定
+        _uiImage = State(initialValue: item.coverURLs.lazy
+            .compactMap { ImageCache.shared.memoryThumb($0, maxPixel: maxPixel) }
+            .first { !Self.isNearBlack($0) })
+    }
+
     var body: some View {
         // 定高底板：宽高比由 Color.clear 决定，封面只做 overlay 裁切填充。
         // 视频封面与图文首图原始比例不同，若让图片参与定高，同列卡片会一高一低。
@@ -1696,7 +1714,7 @@ private struct DDLayoutCover: View {
                     // 占位不用近黑灰：渐变底 + 播放图标，加载中/失败都不出现纯黑块
                     LinearGradient(colors: [DDPalette.placeholder, DDPalette.elevated],
                                    startPoint: .topLeading, endPoint: .bottomTrailing)
-                    if let shown = uiImage ?? memoryHit {
+                    if let shown = uiImage {
                         Image(uiImage: shown).resizable().scaledToFill()
                     } else {
                         VStack(spacing: 6) {
@@ -1803,6 +1821,7 @@ private struct DDYouTubeCard: View {
     let item: DYAweme
     let fg: Color
     let subFg: Color
+    var titleActive: Bool = false
     let action: () -> Void
     var body: some View {
         Button(action: action) {
@@ -1816,7 +1835,7 @@ private struct DDYouTubeCard: View {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(alignment: .center, spacing: 10) {
                         DDLayoutAvatar(url: item.author.avatar).fixedSize()
-                        DDMarqueeText(text: item.cardTitle, font: .body.weight(.semibold), color: fg, rewind: true)
+                        DDMarqueeText(text: item.cardTitle, font: .body.weight(.semibold), color: fg, rewind: true, active: titleActive)
                             // 只占头像右侧剩余宽度并裁剪：滚动不压头像、不出屏
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .clipped()
@@ -1884,6 +1903,7 @@ private struct DDBilibiliCard: View {
     let fg: Color
     let subFg: Color
     let accent: Color
+    var titleActive: Bool = false
     let action: () -> Void
     var body: some View {
         Button(action: action) {
@@ -1940,7 +1960,7 @@ private struct DDBilibiliCard: View {
                         }
                         .padding(6)
                     }
-                DDMarqueeText(text: item.cardTitle, font: .subheadline, color: fg, rewind: true)
+                DDMarqueeText(text: item.cardTitle, font: .subheadline, color: fg, rewind: true, active: titleActive)
                 // 一行无遮挡：头像+作者名（静止不滚动）+点赞+日期；
                 // 收藏/转发按原布局留在封面内左下，不变。
                 HStack(spacing: 5) {

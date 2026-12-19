@@ -728,7 +728,7 @@ struct DYLiveChatOverlay: View {
         if !m.badges.isEmpty {
             HStack(spacing: 3) {
                 ForEach(m.badges, id: \.self) { b in
-                    CachedAsyncImage(url: URL(string: b.url)) { $0.resizable().scaledToFit() } placeholder: { Color.clear }
+                    CachedAsyncImage(url: URL(string: b.url), thumbnailMaxPixel: 192) { $0.resizable().scaledToFit() } placeholder: { Color.clear }
                         .frame(width: 16 * min(max(b.aspect, 0.5), 4), height: 16)
                 }
             }
@@ -744,7 +744,7 @@ struct DYLiveChatOverlay: View {
                 (name(m) + Text(m.text).foregroundStyle(Self.giftColor))
                     .font(.system(size: 15)).lineLimit(1)
                 if let s = m.image, let url = URL(string: s) {
-                    CachedAsyncImage(url: url) { $0.resizable().scaledToFit() } placeholder: { Color.clear }
+                    CachedAsyncImage(url: url, thumbnailMaxPixel: 96) { $0.resizable().scaledToFit() } placeholder: { Color.clear }
                         .frame(width: 24, height: 24)
                 }
                 if m.count > 1 {
@@ -756,7 +756,7 @@ struct DYLiveChatOverlay: View {
             HStack(spacing: 4) {
                 name(m).font(.system(size: 15))
                 if let s = m.image, let url = URL(string: s) {
-                    CachedAsyncImage(url: url) { $0.resizable().scaledToFit() } placeholder: { Color.clear }
+                    CachedAsyncImage(url: url, thumbnailMaxPixel: 144) { $0.resizable().scaledToFit() } placeholder: { Color.clear }
                         .frame(width: 40, height: 40)
                 } else {
                     emoji.rich(m.text).foregroundStyle(DDPalette.onMedia).font(.system(size: 15))

@@ -18,7 +18,7 @@ checks = [
     ("视频外圈带数字", "count: item.stats.digg" in feed and "count: item.stats.collect" in feed
      and "count: item.stats.comment" in feed and "count: item.stats.share" in feed),
     ("视频簇命中范围", ".frame(width: 340, height: 340)" in feed and ".padding(-141)" in feed),
-    ("视频扇形不遮挡", 2 * 124 * math.sin(math.radians(15)) > 56),
+    ("视频扇形不遮挡", 2 * 104 * math.sin(math.radians(15)) > 50),
     ("消息展开点内圈回收", "if showCategoryFan {\n            collapseCategoryFan()\n            return" in msgs),
     ("消息收起轻点搜索", "openMessageSearch()" in msgs and "closeMessageSearch()" in msgs),
     ("消息簇命中范围", ".frame(width: 408, height: 408)" in msgs and ".position(x: geo.size.width - 43" in msgs and ".padding(-175)" not in msgs),

@@ -337,8 +337,8 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
                 placeholder()
             }
         }
-        .task(id: url) {
-            failed = false
+        .task(id: "\(url?.absoluteString ?? "")#\(thumbnailMaxPixel ?? 0)") {
+            if failed { failed = false }
             guard let url else { failed = true; return }
             // 始终按当前 url 取图：
             //  - 命中当前 url 的缓存（内存/磁盘）→ 显示（幂等，无网络）
@@ -354,12 +354,12 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
                 let img = await ImageCache.shared.loadThumb(url, maxPixel: maxPixel)
                 // URL 已变、旧任务被取消：不许把旧图/失败状态写回去覆盖新图
                 guard !Task.isCancelled else { return }
-                if let img { uiImage = img } else { failed = true }
+                if let img { if uiImage !== img { uiImage = img } } else if !failed { failed = true }
                 return
             }
             let img = await ImageCache.shared.load(url)
             guard !Task.isCancelled else { return }
-            if let img { uiImage = img } else { failed = true }
+            if let img { if uiImage !== img { uiImage = img } } else if !failed { failed = true }
         }
     }
 }

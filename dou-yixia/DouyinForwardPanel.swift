@@ -100,7 +100,7 @@ struct DYClassicNativeForwardPanel: View {
                 ForEach(Array(contacts.prefix(10))) { contact in
                     Button { onContact(contact) } label: {
                         VStack(spacing: WuWeiDesign.Spacing.sm) {
-                            CachedAsyncImage(url: contact.avatar.flatMap(URL.init(string:))) { image in
+                            CachedAsyncImage(url: contact.avatar.flatMap(URL.init(string:)), thumbnailMaxPixel: 192) { image in
                                 image.resizable().scaledToFill()
                             } placeholder: {
                                 Circle()
@@ -318,7 +318,7 @@ struct DYUpstreamNativeForwardPanel: View {
                 ForEach(Array(contacts.prefix(10))) { contact in
                     Button { onContact(contact) } label: {
                         VStack(spacing: WuWeiDesign.Spacing.sm) {
-                            CachedAsyncImage(url: contact.avatar.flatMap(URL.init(string:))) { image in
+                            CachedAsyncImage(url: contact.avatar.flatMap(URL.init(string:)), thumbnailMaxPixel: 192) { image in
                                 image.resizable().scaledToFill()
                             } placeholder: {
                                 Circle()
