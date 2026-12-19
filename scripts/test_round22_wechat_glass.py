@@ -2,7 +2,7 @@
 """第二十二轮：所有玻璃统一成截图悬浮按钮外围的系统效果（清透白玻璃+细描边），文字高对比。"""
 import pathlib
 root = pathlib.Path(__file__).resolve().parent.parent
-src = {p.name: p.read_text() for p in (root / "DouDuo").glob("*.swift")}
+src = {p.name: p.read_text() for p in (root / "dou-yixia").glob("*.swift")}
 theme = src["Theme.swift"]
 all_src = "\n".join(src.values())
 

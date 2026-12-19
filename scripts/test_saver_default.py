@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """边看边缓存固定开；蜂窝 / Wi-Fi 省流量固定开；预缓存固定 10 条。"""
 import pathlib, re
-root = pathlib.Path(__file__).resolve().parent.parent / "DouDuo"
+root = pathlib.Path(__file__).resolve().parent.parent / "dou-yixia"
 s = (root / "DYStreamCache.swift").read_text()
 assert "static let enabled = true" in s and "enabledKey" not in s, "边看边缓存固定开"
 assert "static let saverOn = true" in s, "蜂窝省流量固定开"

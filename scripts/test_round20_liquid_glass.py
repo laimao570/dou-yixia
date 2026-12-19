@@ -2,7 +2,7 @@
 """第二十轮追加：全局液态玻璃 chrome 层 + 流畅度口径（层数受控/收起不采样/发热降级）。"""
 import pathlib, re
 root = pathlib.Path(__file__).resolve().parent.parent
-src = {p.name: p.read_text() for p in (root / "DouDuo").glob("*.swift")}
+src = {p.name: p.read_text() for p in (root / "dou-yixia").glob("*.swift")}
 theme = src["Theme.swift"]
 all_src = "\n".join(src.values())
 checks = [

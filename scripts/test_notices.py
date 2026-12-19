@@ -11,7 +11,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = next(ROOT.rglob("ODNotices.swift"))
-APP_ID = "douduo" if "DouDuo" in str(SRC) else "guoduo"
+APP_ID = "douyixia" if "dou-yixia" in str(SRC) else "guoduo"
 
 MAIN = r'''
 import Foundation
@@ -19,10 +19,10 @@ func check(_ ok: Bool, _ name: String) { if !ok { print("FAIL " + name); exit(1)
 let json = """
 {"notices":[
  {"id":"a","title":"全体","body":"大家好"},
- {"id":"b","title":"只给dou一下","body":"x","apps":["douduo"]},
+ {"id":"b","title":"只给dou一下","body":"x","apps":["douyixia"]},
  {"id":"c","title":"只给果多旧版","body":"x","apps":["guoduo"],"versions":{"guoduo":"<1.3.0"}},
  {"id":"d","title":"不弹","body":"x","popup":false,"url":"https://v.douyin.com/abc/","action":"看视频"},
- {"id":"e","title":"dou一下 2.x","body":"x","versions":{"douduo":">=2.0.0 <3.0.0"}}
+ {"id":"e","title":"dou一下 2.x","body":"x","versions":{"douyixia":">=2.0.0 <3.0.0"}}
 ]}
 """.data(using: .utf8)!
 let all = ODNoticeStore.parse(json)
@@ -30,8 +30,8 @@ check(all.count == 5, "解析 5 条")
 check(all[3].popup == false && all[3].link?.host == "v.douyin.com" && all[3].action == "看视频", "字段")
 check(ODNoticeStore.parse("坏的".data(using: .utf8)!).isEmpty, "坏 JSON 不崩")
 func ids(_ app: String, _ v: String) -> String { all.filter { ODNoticeStore.applies($0, app: app, version: v) }.map(\.id).joined() }
-check(ids("douduo", "2.3.0") == "abde", "dou一下 2.3.0 看到 a b d e，实际 " + ids("douduo", "2.3.0"))
-check(ids("douduo", "3.0.0") == "abd", "dou一下 3.0 不看 e")
+check(ids("douyixia", "2.3.0") == "abde", "dou一下 2.3.0 看到 a b d e，实际 " + ids("douyixia", "2.3.0"))
+check(ids("douyixia", "3.0.0") == "abd", "dou一下 3.0 不看 e")
 check(ids("guoduo", "1.2.0") == "acde", "果多 1.2.0 看到旧版专属 c（e 只限dou一下版本）")
 check(ids("guoduo", "1.3.0") == "ade", "果多 1.3.0 不看 c")
 check(ODNoticeStore.compare("1.10.0", "1.9.9") == 1 && ODNoticeStore.compare("v2.3", "2.3.0") == 0, "版本比较")

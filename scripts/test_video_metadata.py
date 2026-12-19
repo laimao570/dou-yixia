@@ -84,7 +84,7 @@ sample.publishedAt = nil; sample.aiDeclaration = nil
 check(sample.metadataText(now: now) == nil, "unknown metadata has no fake label")
 exit(failures == 0 ? 0 : 1)
 '''
-        with tempfile.TemporaryDirectory(prefix='douduo-metadata-', dir=os.environ.get('TMPDIR')) as d:
+        with tempfile.TemporaryDirectory(prefix='douyixia-metadata-', dir=os.environ.get('TMPDIR')) as d:
             d = Path(d)
             (d/'main.swift').write_text('import Foundation\n'+model+harness)
             (d/'samples.json').write_text(json.dumps(mapped_samples(), ensure_ascii=False))

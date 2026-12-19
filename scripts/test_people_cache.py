@@ -146,7 +146,7 @@ class PeopleCacheTests(unittest.TestCase):
         contact = declaration(ROOT / 'dou-yixia/DouyinForwardPanel.swift', 'struct DYForwardContact:')
         contact = contact.replace('Decodable', 'Codable')
         friend = declaration(ROOT / 'dou-yixia/DouyinExtras.swift', 'struct DYFriend:')
-        scratch = Path(os.environ.get('TMPDIR', str(Path.home() / '.cache'))) / 'douduo-people-tests'
+        scratch = Path(os.environ.get('TMPDIR', str(Path.home() / '.cache'))) / 'douyixia-people-tests'
         scratch.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory(dir=scratch) as temporary:
             directory = Path(temporary)

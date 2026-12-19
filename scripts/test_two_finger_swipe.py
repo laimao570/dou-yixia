@@ -80,7 +80,7 @@ def strip_app_types(src: str) -> str:
 
 class TwoFingerSwipeTests(unittest.TestCase):
     def test_logic(self):
-        with tempfile.TemporaryDirectory(prefix="douduo-two-finger-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="douyixia-two-finger-") as tmp:
             lib = Path(tmp) / "swipe.swift"
             lib.write_text(strip_app_types(SRC.read_text(encoding="utf-8")))
             main = Path(tmp) / "main.swift"

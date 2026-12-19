@@ -2,7 +2,7 @@
 """第二十一轮追加：清透独立液态玻璃（图一）+ Netflix 缩略图/下方预览（图四）。"""
 import pathlib, re
 root = pathlib.Path(__file__).resolve().parent.parent
-src = {p.name: p.read_text() for p in (root / "DouDuo").glob("*.swift")}
+src = {p.name: p.read_text() for p in (root / "dou-yixia").glob("*.swift")}
 theme, home = src["Theme.swift"], src["DDHomeLayouts.swift"]
 feed, msgs = src["DouyinFeedView.swift"], src["DouyinMessages.swift"]
 all_src = "\n".join(src.values())

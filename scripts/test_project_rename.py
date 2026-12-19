@@ -18,7 +18,7 @@ ck('workflow 工程/scheme/app', '-project dou-yixia.xcodeproj' in w and '-schem
 r = (R/'README.md').read_text()
 ck('README open 新工程', 'open dou-yixia.xcodeproj' in r and 'DouDuo.xcodeproj' not in r)
 ck('README 致谢 DouDuo 参考保留', '81199000/DouDuo' in r)
-for f in ['docs/source/douduo.json','docs/source/douduo-github.json']:
+for f in ['docs/source/douyixia.json','docs/source/douyixia-github.json']:
     d = json.loads((R/f).read_text())
     ck(f+' 图标路径新目录', '/main/dou-yixia/Assets.xcassets/' in json.dumps(d) and 'main/DouDuo/' not in json.dumps(d))
 p = (R/'dou-yixia.xcodeproj/project.pbxproj').read_text()

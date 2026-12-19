@@ -2,7 +2,7 @@
 """原生发私信必须关：imapi 发送会被风控 KICK 并作废登录。
 转发：好友列表原生，发送交给后台网页分享框；发文字走网页输入框。"""
 from pathlib import Path
-root = Path(__file__).resolve().parent.parent / "DouDuo"
+root = Path(__file__).resolve().parent.parent / "dou-yixia"
 sw = (root / "DYNativeSwitchScreen.swift").read_text()
 im = (root / "DYNativeIM.swift").read_text()
 msg = (root / "DouyinMessages.swift").read_text()

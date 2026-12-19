@@ -10,10 +10,10 @@ fails=[]
 def ck(n,c):
  print(("PASS " if c else "FAIL ")+n)
  if not c: fails.append(n)
-ck("无白色底衬", "glassBacking" not in allswift)
+ck("无旧白色底衬", "glassBacking" not in allswift)
 ck("无tint白雾", "glassTint" not in allswift and ".tint(" not in theme.split("DDLiquidGlassModifier")[1].split("extension View")[0])
-ck("纯Glass.clear折射", allswift.count("Glass.clear.interactive")==1 and "Glass.clear.interactive(interactive)" in theme)
-ck("中心纯透明口径", "中心纯透明" in theme and "去掉白色底衬外罩" in theme)
+ck("浅磨砂Glass.clear折射", allswift.count("Glass.clear.interactive")==1 and "Glass.clear.interactive(interactive)" in theme)
+ck("玻璃形态可调换", "浅磨砂" in theme and "常规磨砂" in theme and "case clear, frosted, regular, muse" in theme and "Glass.regular.interactive(interactive)" in theme)
 ck("边缘折射保留", "DDGlassRefractionEdge(shape: shape)" in theme and "glassRefraction" in theme)
 ck("阴影只投边缘", theme.count(".shadow(")==1 and "悬浮阴影只投边缘描边" in theme)
 ck("字前景高对比", "foregroundStyle(DDPalette.textPrimary)" in theme)

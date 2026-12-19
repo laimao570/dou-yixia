@@ -20,7 +20,7 @@ checks = [
     ("预热释放延后", "let leaving = players.filter" in pre and ".milliseconds(400)" in pre),
     ("退出关会话后台", "一律挪到后台队列" in player and "reason == .cover" not in player.split("deactivateSessionOffMain()")[0][-800:]),
     ("退出清理延后", ".seconds(1.2)" in cache),
-    ("网页缓存清理限频", "douduo_webcache_trim_at_v1" in cache),
+    ("网页缓存清理限频", "douyixia_webcache_trim_at_v1" in cache),
 ]
 failed = [n for n, ok in checks if not ok]
 for n, ok in checks:
