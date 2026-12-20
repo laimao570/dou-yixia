@@ -138,6 +138,13 @@ final class DYNativeJS {
                 DYLiveModel.log("DDNATIVEJS \(name) fallback empty")
                 return nil
             }
+            // 作品详情：原生回 200 空包（item 为空）同样不当成功，交网页再取一次。
+            // 群聊分享视频点开就是这条路：以前空包被当成功、兜底又重跑同一原生引擎，
+            // 永远拿不到详情，只弹「视频暂时打不开」。
+            if name.contains("/aweme/detail/"), o["item"] == nil || o["item"] is NSNull {
+                DYLiveModel.log("DDNATIVEJS \(name) fallback detail-empty")
+                return nil
+            }
         }
         return out
     }

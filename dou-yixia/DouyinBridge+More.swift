@@ -230,20 +230,23 @@ extension DouyinBridge {
     }
 
     /// 点消息进视频。GET，可测。
-    /// 签名页的详情接口回空包（常见于页面被安全验证拦住）时，改用原生引擎再取一次。
+    /// 第一路（原生引擎优先）回空包/被拦时，改走签名网页再取一次（网页有完整安全 SDK 环境）。
+    /// 以前兜底是重跑同一原生引擎，空包只会再空一次——群聊分享视频点开只弹「暂时打不开」。
     func awemeDetail(_ id: String) async throws -> DYAweme {
-        let d = try await call(Self.detailJS, args: ["id": id], attempts: 1)
         do {
+            let d = try await call(Self.detailJS, args: ["id": id], attempts: 1)
             return try parseDetail(d, id: id)
         } catch let first {
-            if DYNative.enabled, !DYNative.nativeOnly,
-               let s = await DYNativeJS.shared.run(prelude: Self.requestJS, body: Self.detailJS, args: ["id": id],
-                                                   name: "/aweme/v1/web/aweme/detail/"),
-               let nd = s.data(using: .utf8), let item = try? parseDetail(nd, id: id) {
-                DYLiveModel.log("DDDETAIL native-fallback ok id=\(id)")
+            guard !DYNative.nativeOnly else { throw first }
+            do {
+                let d = try await call(Self.detailJS, args: ["id": id], attempts: 2, forcePage: true)
+                let item = try parseDetail(d, id: id)
+                DYLiveModel.log("DDDETAIL page-fallback ok id=\(id)")
                 return item
+            } catch {
+                DYLiveModel.log("DDDETAIL page-fallback fail id=\(id): \(error.localizedDescription)")
+                throw first
             }
-            throw first
         }
     }
 

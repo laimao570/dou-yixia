@@ -11,11 +11,14 @@ struct VLCPlayerSurface: UIViewRepresentable {
     var fillWidth: Bool = true
     var letterbox: UIColor? = nil
     var alwaysFill: Bool = false
+    /// 父级按容器比例定的统一画幅判定；画框已缩到小画幅框时不能再按框比例重判（1:1 会被误裁）
+    var presentation: DYVideoFit.Presentation? = nil
     func makeUIView(context: Context) -> VLCPlayerUIView {
         let v = VLCPlayerUIView()
         v.controller = controller
         v.fillWidth = fillWidth
         v.alwaysFill = alwaysFill
+        v.presentation = presentation
         v.backgroundColor = letterbox ?? .black   // 视频留边纯黑
         controller.boundSurface = v
         guard !controller.blocksSurfaceAttachment else { return v }
@@ -42,6 +45,7 @@ struct VLCPlayerSurface: UIViewRepresentable {
         uiView.controller = controller
         uiView.fillWidth = fillWidth
         uiView.alwaysFill = alwaysFill
+        uiView.presentation = presentation
         uiView.backgroundColor = letterbox ?? .black
         uiView.applyFill()   // videoSize 要播起来才有，靠 0.25s 刷新补上
     }
@@ -52,6 +56,7 @@ final class VLCPlayerUIView: UIView {
     var handedOff = false
     var fillWidth = true
     var alwaysFill = false { didSet { if alwaysFill != oldValue { applyFill() } } }
+    var presentation: DYVideoFit.Presentation? = nil { didSet { if presentation != oldValue { applyFill() } } }
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .black
@@ -75,7 +80,8 @@ final class VLCPlayerUIView: UIView {
         // 超出屏幕部分看不见（居中缩放，裁切对称）。
         let video = vs.width / vs.height, screen = bounds.width / bounds.height
         // 大画面放大铺满；小画面倍数 1 完整居中，不强制拉大
-        let s = alwaysFill ? CGFloat(max(screen / video, video / screen))
+        let s = alwaysFill || presentation == .aspectFill ? CGFloat(max(screen / video, video / screen))
+            : presentation == .aspectFit ? 1
             : DYVideoFit.vlcScale(fillWidth: fillWidth, videoAspect: video, screenAspect: screen)
         let t = CATransform3DMakeScale(s, s, 1)
         if !CATransform3DEqualToTransform(layer.sublayerTransform, t) { layer.sublayerTransform = t }

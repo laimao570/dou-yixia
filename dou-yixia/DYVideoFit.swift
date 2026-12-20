@@ -74,9 +74,10 @@ enum DYVideoFit {
         (videoAspect < 1) == (screenAspect < 1)
     }
 
-    /// 大/小画幅统一（洋洋定）：大画面一律全屏铺满、尺寸完全一致（9:16 等竖屏
-    /// 与竖屏手机相差约 1.22 倍，归大画面，不再留上下色带）；小画面一律满宽
-    /// 完整居中（3:4、1:1、16:9 同宽同位置，上下留边走同色模糊填充）。
+    /// 大/小画幅统一（洋洋截图）：大画面一律进满宽 9:16 大框、尺寸完全一致、
+    /// 垂直居中、上下纯黑对齐；小画面一律进
+    /// 截图同款满宽 16:9 横幅画框（同尺寸同位置、垂直居中），内容完整等比，
+    /// 画框上下与框内空边一律纯黑一致，不再模糊垫底。
     /// 分界 1.35 倍：大画面裁切封顶约 26%（单边约 13%），等比裁切不拉伸、文字不变形。
     /// 横屏窗口对称：接近窗口比例的大画面铺满，其余满高居中。
     static let largeFrameMaxRatio: Double = 1.35
@@ -91,13 +92,40 @@ enum DYVideoFit {
         fillWidth && isLargeFrame(videoAspect: videoAspect, screenAspect: screenAspect) ? .aspectFill : .aspectFit
     }
 
-    /// 全屏容器不变。Fit 时返回居中内容尺寸，短边留给环境光。
+    /// 小画幅统一画框（洋洋截图）：恒为满宽 16:9 横幅，垂直居中，
+    /// 上下纯黑一致。16:9 / 1:1 / 3:4 / 2:3 等小画幅不再各占一种高度，
+    /// 内容在横幅内完整等比居中，不裁不拉伸。横屏容器高不够时按高收，
+    /// 仍保持 16:9 横幅居中。
+    static let smallFrameAspect: Double = 16.0 / 9
+    static func smallFrameSize(container: CGSize) -> CGSize {
+        let height = min(container.width / CGFloat(smallFrameAspect), container.height)
+        return CGSize(width: height * CGFloat(smallFrameAspect), height: height)
+    }
+
+    /// 大画幅统一画框（洋洋截图）：恒为满宽 9:16 大框，垂直居中，
+    /// 上下纯黑对齐一致。9:19.5 / 9:16 / 3:5 等大画幅同尺寸同位置，
+    /// 内容等比填满画框（Fill 裁切封顶，不拉伸）。横屏容器对称满高 16:9。
+    static let largeFrameAspect: Double = 9.0 / 16
+    static func largeFrameSize(container: CGSize) -> CGSize {
+        if container.width <= container.height {
+            let height = min(container.width / CGFloat(largeFrameAspect), container.height)
+            return CGSize(width: height * CGFloat(largeFrameAspect), height: height)
+        }
+        let width = min(container.height / CGFloat(largeFrameAspect), container.width)
+        return CGSize(width: width, height: width * CGFloat(largeFrameAspect))
+    }
+
+    /// 统一画框尺寸：大画幅恒为满宽 9:16 大框，小画幅恒为满宽 16:9 横幅，
+    /// 均垂直居中、上下纯黑对齐。fillWidth=false（评论小窗/捏合收拢/合屏）
+    /// 是强制完整画面，仍按真实比例尺寸。
     static func contentSize(container: CGSize, videoAspect: Double, fillWidth: Bool) -> CGSize {
         guard container.width > 1, container.height > 1 else { return container }
         let screenAspect = container.width / container.height
         let aspect = videoAspect > 0 ? videoAspect : screenAspect
-        guard presentation(fillWidth: fillWidth, videoAspect: aspect, screenAspect: screenAspect) == .aspectFit else {
-            return container
+        if fillWidth {
+            return isLargeFrame(videoAspect: aspect, screenAspect: screenAspect)
+                ? largeFrameSize(container: container)
+                : smallFrameSize(container: container)
         }
         if aspect > screenAspect {
             return CGSize(width: container.width, height: container.width / aspect)

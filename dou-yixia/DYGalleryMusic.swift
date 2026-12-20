@@ -194,7 +194,11 @@ struct DYImageGallery: View {
                     let fills = frameFullscreen && geo.size.height > 1
                         && DYVideoFit.isLargeFrame(videoAspect: mediaAspect,
                                                    screenAspect: geo.size.width / geo.size.height)
+                    let box = DYVideoFit.contentSize(container: geo.size, videoAspect: mediaAspect,
+                                                     fillWidth: frameFullscreen)
                     ZStack {
+                        // 小图统一满宽 16:9 横幅居中，上下与框内空边纯黑一致，不再模糊垫底
+                        Color.black
                         CachedAsyncImage(url: URL(string: s)) { img in
                             if fills {
                                 img.resizable().scaledToFill()
@@ -204,6 +208,7 @@ struct DYImageGallery: View {
                         } placeholder: {
                             ProgressView()
                         }
+                        .frame(width: box.width, height: box.height)
                         // 实况照片：当前这一页循环播放配套短视频（静音，背景音乐照常），出画面后淡入盖住静态图
                         if let live = liveURL(at: index), isActive, page == index {
                             DYLiveClipView(url: live, fillWidth: fills)

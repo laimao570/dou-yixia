@@ -2,12 +2,13 @@ import SwiftUI
 import CoreImage
 import UIKit
 
-/// 视频 / 直播没铺满时的黑边：关 = 纯黑；开 = 封面模糊铺底。
+/// 视频 / 直播没铺满时的黑边：默认纯黑（洋洋定：小画幅上下纯黑一致）；
+/// 设置里手动打开才用封面模糊铺底。换键重置旧版默认开的存档。
 /// 每条只处理一次封面小图（预热时就算好），之后一帧都不取，屏幕上是一张静止的图。
 /// 跟随画面实时变色的环境光逐帧取图 + 多层合成，播放时发热、掉电快，已去掉。
 enum DYLetterboxFill {
-    static let key = "douyin_letterbox_blur_v1"
-    static let defaultOn = true
+    static let key = "douyin_letterbox_blur_v2"
+    static let defaultOn = false
     static var on: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? defaultOn }
 }
 
@@ -52,6 +53,7 @@ final class DYCoverArt {
 /// 黑边静态填充：封面模糊铺底，只处理一次，之后不取帧、不换图
 struct DYCoverBackdrop: View {
     let url: URL?
+    var dim: Double = 0.22
     @State private var art: DYCoverArt?
 
     init(url: URL?) {
@@ -71,7 +73,7 @@ struct DYCoverBackdrop: View {
                 // 整屏均匀压暗一层，不再底部渐变到纯黑。小画面上下留边是同一张
                 // 模糊图、同一压暗，颜色一致无断层；信息区可读性由播放页底部
                 // 轻 scrim（视频层之上 140pt）负责，不靠这里压黑。
-                Color.black.opacity(0.22)
+                Color.black.opacity(dim)
             }
         }
         .task(id: url) {

@@ -268,9 +268,11 @@ struct DYWarmLiveSurface: UIViewRepresentable {
     let view: VLCPlayerUIView
     var alwaysFill = false
     var fillWidth = true
+    var presentation: DYVideoFit.Presentation? = nil
     func makeUIView(context: Context) -> UIView {
         view.alwaysFill = alwaysFill
         view.fillWidth = fillWidth
+        view.presentation = presentation
         let box = UIView()
         box.backgroundColor = .clear
         box.clipsToBounds = true
@@ -287,6 +289,7 @@ struct DYWarmLiveSurface: UIViewRepresentable {
         }
         view.alwaysFill = alwaysFill
         view.fillWidth = fillWidth
+        view.presentation = presentation
         view.applyFill()
     }
 }
@@ -307,9 +310,13 @@ struct DYFeedLiveVideo: View {
             let fitted = vs.width > 1 && vs.height > 1
                 ? DYVideoFit.contentSize(container: g.size, videoAspect: vs.width / vs.height, fillWidth: fillWidth)
                 : g.size
+            let presentation = vs.width > 1 && vs.height > 1
+                ? DYVideoFit.presentation(fillWidth: fillWidth, videoAspect: vs.width / vs.height,
+                                          screenAspect: g.size.width / max(g.size.height, 1))
+                : nil
             Group {
-                if let warmView { DYWarmLiveSurface(view: warmView, fillWidth: fillWidth) }
-                else { VLCPlayerSurface(controller: controller, fillWidth: fillWidth, letterbox: .clear) }
+                if let warmView { DYWarmLiveSurface(view: warmView, fillWidth: fillWidth, presentation: presentation) }
+                else { VLCPlayerSurface(controller: controller, fillWidth: fillWidth, presentation: presentation, letterbox: .clear) }
             }
             .frame(width: fitted.width, height: fitted.height)
             // 与视频/图文统一：画面真正垂直居中于屏幕正中

@@ -364,7 +364,7 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
     }
 
     /// 在抖音页面里发请求（页面 SDK 自动签名），JS 端把大 JSON 裁成精简结构再回传
-    func call(_ body: String, args: [String: Any], attempts: Int = 3) async throws -> Data {
+    func call(_ body: String, args: [String: Any], attempts: Int = 3, forcePage: Bool = false) async throws -> Data {
         #if DEBUG
         if ProcessInfo.processInfo.environment["DOUYIXIA_HASHTAG_FIXTURE"] == "1" {
             throw DYError.bad("本地标签回归已禁用网络请求")
@@ -373,7 +373,7 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
         let isWrite = DYNativeJS.isWrite(body)
         let hasNativeTicket = DYNativeTicket.hasTicket
         // 读脚本和原生登录的写脚本优先在原生引擎里跑；原生票据写失败时绝不回落到 Safari 网页，防止双端环境混用伤登录态
-        if DYNative.enabled, let name = DYNativeJS.name(of: body) {
+        if !forcePage, DYNative.enabled, let name = DYNativeJS.name(of: body) {
             let started = Date()
             if let s = await DYNativeJS.shared.run(prelude: Self.requestJS, body: body, args: args, name: name),
                let d = s.data(using: .utf8) {
@@ -383,7 +383,7 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
             } else if DYNative.nativeOnly || (isWrite && hasNativeTicket) {
                 throw DYError.bad("原生接口失败：\(name)")
             }
-        } else if DYNative.nativeOnly, !DYNativeJS.isPageOnly(body), !isWrite {
+        } else if !forcePage, DYNative.nativeOnly, !DYNativeJS.isPageOnly(body), !isWrite {
             // 这段脚本依赖网页（DOM / 页面 SDK），原生跑不了：只走原生模式下照实报出来
             let tag = body.range(of: #"/(aweme|webcast|web)/v\d/[a-zA-Z0-9_/]+"#, options: .regularExpression).map { String(body[$0]) } ?? "页面脚本"
             DYLiveModel.log("DDNATIVEJS needs-page \(tag)")

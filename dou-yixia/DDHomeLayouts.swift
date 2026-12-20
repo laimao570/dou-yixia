@@ -1,5 +1,6 @@
 import SwiftUI
 import AVFoundation
+import CoreImage
 
 /// 首页界面排列（设置 → 界面模式）：主体始终是抖音（顶栏页签 + 四项底栏），
 /// 三种布局只换主页刷视频区域的排列方式。
@@ -256,7 +257,7 @@ final class DDNetflixPreviewPlayer: ObservableObject {
         // 直播封面溯源：room.cover 是主播自设静态海报，不是直播画面，
         // 与正在播的内容天然对不上（写真/海报顶着直播标题）。预览改播
         // 该房间真实 HLS（低清优先省流），画面与直播内容同源一致；
-        // 静态封面只垫底，首帧就绪即被真实画面盖住。
+        // 网格与预览都不再用静态海报垫底，真实画面帧就绪才上图。
         if let live = item.live {
             var seen = Set<String>()
             return ["SD2", "SD1", "HD1", "FULL_HD1"].compactMap { live.hls[$0] }
@@ -348,7 +349,8 @@ private struct DDNetflixPreviewLayer: UIViewRepresentable {
     func makeUIView(context: Context) -> DDNetflixPreviewUIView {
         let view = DDNetflixPreviewUIView()
         view.playerLayer.player = player
-        view.playerLayer.videoGravity = .resizeAspectFill
+        // 缩略预览完整画幅：等比适配不裁切，垫底模糊封面填满空边
+        view.playerLayer.videoGravity = .resizeAspect
         view.onReady = onReady
         return view
     }
@@ -1282,7 +1284,7 @@ struct DDLayoutHomeView: View {
             }
         } label: {
             VStack(alignment: .leading, spacing: 5) {
-                DDLayoutCover(item: item, maxPixel: 420, aspect: 3 / 4)
+                DDLayoutCover(item: item, maxPixel: 420, aspect: 3 / 4, completeFrame: true)
                     .clipShape(.rect(cornerRadius: 10))
                     .overlay {
                         RoundedRectangle(cornerRadius: 10)
@@ -1292,10 +1294,14 @@ struct DDLayoutHomeView: View {
                     .overlay(alignment: .bottomTrailing) {
                         DDDurationBadge(item: item).fixedSize().padding(5)
                     }
-                // 洋洋 2026-12-20：Netflix 点击后原视频下方标题不要滚动，
-                // 选中/未选中都静止截断；下方预览卡标题等其他处不改动。
-                DDMarqueeText(text: item.cardTitle, font: .caption.weight(.medium), color: fg,
-                              rewind: true, active: false)
+                // 洋洋 2026-12-20：标题不要滚动，也不要一行截成「黑龙江…」；
+                // 固定两行完整换行显示（超长才尾部省略），同排等高对齐。
+                Text(item.cardTitle)
+                    .font(.caption.weight(.medium)).foregroundStyle(fg)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(2, reservesSpace: true)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .clipped()
@@ -1327,7 +1333,7 @@ struct DDLayoutHomeView: View {
                 ZStack {
                     // 与缩略图同尺寸命中同一缓存，点选当帧就是这条的封面；
                     // 整块按条给身份，切选不复用上一条的封面/画面层状态
-                    DDLayoutCover(item: item, maxPixel: 420, aspect: 3 / 4)
+                    DDLayoutCover(item: item, maxPixel: 420, aspect: 3 / 4, completeFrame: true)
                     if playable {
                         DDNetflixPreviewLayer(player: previewPlayer.player) {
                             previewPlayer.markReady(id: item.id)
@@ -1354,15 +1360,17 @@ struct DDLayoutHomeView: View {
                     DDDurationBadge(item: item).fixedSize().padding(5)
                 }
                 VStack(alignment: .leading, spacing: 6) {
-                    DDMarqueeText(text: item.cardTitle, font: .headline, color: fg, rewind: true, active: true)
+                    Text(item.cardTitle)
+                        .font(.headline).foregroundStyle(fg)
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(3)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     HStack(spacing: 6) {
                         DDLayoutAvatar(url: item.author.avatar, size: 22)
-                        // 一行无遮挡：作者名静止不滚动（放不下缩小/截断），日期整段保留不截断
+                        // 洋洋 2026-12-20：发布时间挪到右栏右下角，作者行只剩
+                        // 头像+作者名，整行宽度都给名字，完整显示不被日期挤截。
                         DDStaticAuthorName(text: item.author.name, font: .subheadline, color: subFg)
-                        if let t = item.publicationText() {
-                            Text("· \(t)").font(.footnote).foregroundStyle(subFg)
-                                .lineLimit(1).fixedSize().layoutPriority(1)
-                        }
                     }
                     Text(item.live != nil ? "点开直播间" : "点开全屏播放")
                         .font(.subheadline.weight(.semibold)).foregroundStyle(DDPalette.onMedia)
@@ -1394,8 +1402,18 @@ struct DDLayoutHomeView: View {
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel("点赞量 \(item.stats.digg)，评论量 \(item.stats.comment)，收藏量 \(item.stats.collect)，转发量 \(item.stats.share)")
                     }
+                    // 发布时间放右栏右下角（洋洋 2026-12-20）：Spacer 把它
+                    // 顶到右栏底部（右栏至少与左侧封面同高 171，日期与封面
+                    // 底边对齐），右对齐贴卡片右下；标题长、右栏更高时
+                    // 日期顺延到数据下方，不与转发量重叠。其他元素不动。
+                    if let t = item.publicationText() {
+                        Spacer(minLength: 6)
+                        Text(t).font(.footnote).foregroundStyle(subFg)
+                            .lineLimit(1).fixedSize()
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .frame(maxWidth: .infinity, minHeight: 171, alignment: .topLeading)
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -1985,13 +2003,15 @@ private extension DYLiveRoom {
 
 private extension DYAweme {
     /// 卡片封面候选（按优先序）：动态/横版备用封面 → 原比例封面 → 图文首图 → 作者头像。
-    /// 直播卡只认直播间封面（live.cover / cover 同源）：拿头像或备用图顶替会
-    /// 出现封面与直播内容不匹配、头像被拉成横幅的异常；没封面就走占位。
+    /// 直播卡绝不用 room.cover：那是主播自设静态海报（写真/商品图），
+    /// 不是直播画面，网格里顶着直播标题就是洋洋说的封面不匹配。
+    /// 直播缩略图改抓该房间真实直播流画面帧（DDLiveFrameCover），
+    /// 抓到前只显示中性占位，海报一帧都不上屏。
     /// origin_cover 是首帧，有些视频首帧纯黑，只用它就会黑块；多级回退 + 黑图检测见 DDLayoutCover。
     var coverURLs: [URL] {
         var seen = Set<String>()
         let candidates: [String?] = live != nil
-            ? [live?.cover, cover]
+            ? [] // 直播不用静态海报，见 DDLiveFrameCover
             : [cover, coverAlt, images.first, author.avatar]
         return candidates
             .compactMap { $0 }
@@ -2173,22 +2193,137 @@ private struct DDMarqueeText: View {
     }
 }
 
+
+/// 直播网格缩略图：抓该房间真实直播流的一帧画面作封面。
+/// 深查结论（洋洋 2026-12-20「依旧没改」）：上一轮只把点选后的下方预览
+/// 改成播真实 HLS，网格缩略图仍走 DDLayoutCover 加载 room.cover 静态
+/// 海报，所以列表里看着还是不匹配。本轮网格本身改抓真实帧：
+/// 低清 HLS 静音起播→AVPlayerItemVideoOutput 取首个像素帧→立即停播释放，
+/// 结果按房间缓存 120 秒（过期且卡片仍可见时后台重抓，旧帧先留着不闪占位）。
+/// 全局最多 3 路并发、同一房间去重，滚动时不把解码器和流量打满；
+/// 抓帧失败只显示中性占位并隔 30 秒重试，绝不回退静态海报凑数。
+@MainActor
+final class DDLiveFrameCover {
+    static let shared = DDLiveFrameCover()
+    private var cache: [String: (image: UIImage, at: Date)] = [:]
+    private var failedAt: [String: Date] = [:]
+    private var inFlight: [String: Task<UIImage?, Never>] = [:]
+    private var running = 0
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
+
+    func cached(roomID: String) -> UIImage? {
+        guard let hit = cache[roomID], Date().timeIntervalSince(hit.at) < 120 else { return nil }
+        return hit.image
+    }
+
+    func frame(for live: DYAweme.FeedLive) async -> UIImage? {
+        if let hit = cached(roomID: live.roomID) { return hit }
+        if let task = inFlight[live.roomID] { return await task.value }
+        if let failed = failedAt[live.roomID], Date().timeIntervalSince(failed) < 30 { return nil }
+        let task = Task<UIImage?, Never> { [weak self] in
+            guard let self else { return nil }
+            await self.acquire()
+            let image = await self.capture(live)
+            self.release()
+            if let image {
+                self.cache[live.roomID] = (image, Date())
+                self.failedAt[live.roomID] = nil
+                if self.cache.count > 120 { self.cache.removeAll() }
+            } else {
+                self.failedAt[live.roomID] = Date()
+            }
+            self.inFlight[live.roomID] = nil
+            return image
+        }
+        inFlight[live.roomID] = task
+        return await task.value
+    }
+
+    private func acquire() async {
+        if running < 3 { running += 1; return }
+        await withCheckedContinuation { waiters.append($0) }
+        running += 1
+    }
+
+    private func release() {
+        running = max(0, running - 1)
+        if !waiters.isEmpty { waiters.removeFirst().resume() }
+    }
+
+    private func capture(_ live: DYAweme.FeedLive) async -> UIImage? {
+        var seen = Set<String>()
+        let urls = ["SD2", "SD1", "HD1", "FULL_HD1"].compactMap { live.hls[$0] }
+            .filter { seen.insert($0).inserted }
+            .compactMap(URL.init(string:))
+            .filter { $0.scheme == "http" || $0.scheme == "https" }
+        for url in urls {
+            if Task.isCancelled { return nil }
+            if let image = await capture(url) { return image }
+        }
+        return nil
+    }
+
+    private func capture(_ url: URL) async -> UIImage? {
+        let item = AVPlayerItem(asset: DYMedia.liveAsset(url))
+        item.preferredForwardBufferDuration = 2
+        let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+        ])
+        item.add(output)
+        let player = AVPlayer(playerItem: item)
+        player.isMuted = true
+        player.volume = 0
+        player.automaticallyWaitsToMinimizeStalling = false
+        player.play()
+        defer {
+            player.pause()
+            player.replaceCurrentItem(with: nil)
+            item.remove(output)
+        }
+        // 最多等 8 秒首帧；期间任务取消（卡片离屏）立即收工释放解码
+        for _ in 0..<80 {
+            if Task.isCancelled { return nil }
+            if item.status == .failed { return nil }
+            let time = item.currentTime()
+            if output.hasNewPixelBuffer(forItemTime: time),
+               let buffer = output.copyPixelBuffer(forItemTime: time, itemTimeForDisplay: nil) {
+                let ci = CIImage(cvPixelBuffer: buffer)
+                // 缩略图只要小图：等比缩到长边约 480，省内存不糊
+                let scale = min(1, 480 / max(ci.extent.width, ci.extent.height))
+                let scaled = scale < 1 ? ci.transformed(by: CGAffineTransform(scaleX: scale, y: scale)) : ci
+                if let cg = ciContext.createCGImage(scaled, from: scaled.extent) {
+                    return UIImage(cgImage: cg)
+                }
+                return nil
+            }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return nil
+    }
+}
+
 private struct DDLayoutCover: View {
     let item: DYAweme
     let maxPixel: Int
     let aspect: CGFloat
+    /// 完整画幅：原图等比适配全露，空边用同图模糊垫底，不裁掉画面文字
+    var completeFrame: Bool = false
     @State private var uiImage: UIImage?
     @State private var shownID: String?
     @State private var failedAll = false
 
-    init(item: DYAweme, maxPixel: Int, aspect: CGFloat) {
+    init(item: DYAweme, maxPixel: Int, aspect: CGFloat, completeFrame: Bool = false) {
         self.item = item
         self.maxPixel = maxPixel
         self.aspect = aspect
-        // 构建时同步命中一次，body 不再每帧扫候选 URL + 近黑判定
-        let hit = item.coverURLs.lazy
-            .compactMap { ImageCache.shared.memoryThumb($0, maxPixel: maxPixel) }
-            .first { !Self.isNearBlack($0) }
+        self.completeFrame = completeFrame
+        // 构建时同步命中一次，body 不再每帧扫候选 URL + 近黑判定。
+        // 直播只命中真实画面帧缓存，静态海报不进这条路。
+        let hit = item.live.flatMap { DDLiveFrameCover.shared.cached(roomID: $0.roomID) }
+            ?? item.coverURLs.lazy
+                .compactMap { ImageCache.shared.memoryThumb($0, maxPixel: maxPixel) }
+                .first { !Self.isNearBlack($0) }
         _uiImage = State(initialValue: hit)
         _shownID = State(initialValue: hit == nil ? nil : item.id)
     }
@@ -2207,9 +2342,31 @@ private struct DDLayoutCover: View {
                     if let shown = uiImage, shownID == item.id {
                         // 按容器实际尺寸等比填充裁切，不拉伸变形（直播方图进横卡也不歪）
                         GeometryReader { geo in
-                            Image(uiImage: shown).resizable().scaledToFill()
+                            if completeFrame {
+                                ZStack {
+                                    Image(uiImage: shown).resizable().scaledToFill()
+                                        .frame(width: geo.size.width, height: geo.size.height)
+                                        .blur(radius: 18)
+                                        .overlay(Color.black.opacity(0.18))
+                                    Image(uiImage: shown).resizable().scaledToFit()
+                                        .frame(width: geo.size.width, height: geo.size.height)
+                                }
                                 .frame(width: geo.size.width, height: geo.size.height)
                                 .clipped()
+                            } else {
+                                Image(uiImage: shown).resizable().scaledToFill()
+                                    .frame(width: geo.size.width, height: geo.size.height)
+                                    .clipped()
+                            }
+                        }
+                    } else if item.live != nil {
+                        // 直播真实帧还没抓到：中性占位（头像只表身份），
+                        // 不拿静态海报顶替，避免封面与内容对不上。
+                        VStack(spacing: 6) {
+                            DDLayoutAvatar(url: item.author.avatar, size: 40)
+                            Text(failedAll ? "直播画面暂时没拉到" : "直播画面加载中")
+                                .font(.caption2).foregroundStyle(DDPalette.textSecondary)
+                                .lineLimit(1).padding(.horizontal, 6)
                         }
                     } else {
                         VStack(spacing: 6) {
@@ -2226,7 +2383,7 @@ private struct DDLayoutCover: View {
                 .clipped()
             }
             .clipped()
-            .task(id: item.id + "|" + (item.coverURLs.first?.absoluteString ?? "")) { await load() }
+            .task(id: item.id + "|" + (item.live?.roomID ?? item.coverURLs.first?.absoluteString ?? "")) { await load() }
     }
 
     /// 同步内存命中（重建/退出主页那帧直接上图，不先闪渐变占位再异步复原）
@@ -2239,6 +2396,10 @@ private struct DDLayoutCover: View {
     /// 依次试候选封面：加载失败或整图近黑（首帧黑图）就换下一张；
     /// 最后一张（多为作者头像）即使偏暗也用，不再回退到纯黑占位。
     private func load() async {
+        if let live = item.live {
+            await loadLiveFrame(live)
+            return
+        }
         // 切条时先清掉上一条的图（只留本条内存命中），不然旧封面顶着新标题（封面未跟上）
         // shownID 绑定条目：异步回来时条目已换，旧图绝不上屏（封面与内容不匹配）
         let id = item.id
@@ -2263,6 +2424,28 @@ private struct DDLayoutCover: View {
             return
         }
         failedAll = true
+    }
+
+    /// 直播缩略图抓真实帧；卡片可见期间每 120 秒重抓保持与正在播的内容一致，
+    /// 失败隔 30 秒重试。离屏后不再重抓；已在抓的那一帧抓完进缓存，下次回来直接用。
+    private func loadLiveFrame(_ live: DYAweme.FeedLive) async {
+        let id = item.id
+        if let hit = DDLiveFrameCover.shared.cached(roomID: live.roomID) {
+            uiImage = hit; shownID = id; failedAll = false
+        } else {
+            uiImage = nil; shownID = nil; failedAll = false
+        }
+        while !Task.isCancelled {
+            if let image = await DDLiveFrameCover.shared.frame(for: live) {
+                if Task.isCancelled { return }
+                uiImage = image; shownID = id; failedAll = false
+                try? await Task.sleep(for: .seconds(120))
+            } else {
+                if Task.isCancelled { return }
+                if uiImage == nil { failedAll = true }
+                try? await Task.sleep(for: .seconds(30))
+            }
+        }
     }
 
     /// 近黑判定结果按图缓存：卡片滚动回收重建时不再每行重画 1×1 取亮度
@@ -2332,7 +2515,7 @@ private struct DDYouTubeCard: View {
     var body: some View {
             VStack(alignment: .leading, spacing: 10) {
                 Button(action: action) {
-                DDLayoutCover(item: item, maxPixel: 1080, aspect: 16 / 9)
+                DDLayoutCover(item: item, maxPixel: 1080, aspect: 16 / 9, completeFrame: true)
                     .overlay {
                         if titleActive, DDNetflixPreviewPlayer.url(for: item) != nil {
                             DDNetflixPreviewLayer(player: previewPlayer.player) {
@@ -2436,7 +2619,7 @@ private struct DDBilibiliCard: View {
     var body: some View {
             VStack(alignment: .leading, spacing: 7) {
                 Button(action: action) {
-                DDLayoutCover(item: item, maxPixel: 600, aspect: 16 / 9)
+                DDLayoutCover(item: item, maxPixel: 600, aspect: 16 / 9, completeFrame: true)
                     .overlay {
                         if titleActive, DDNetflixPreviewPlayer.url(for: item) != nil {
                             DDNetflixPreviewLayer(player: previewPlayer.player) {

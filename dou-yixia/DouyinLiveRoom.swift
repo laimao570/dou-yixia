@@ -1576,6 +1576,7 @@ struct DYLiveVideoHost: UIViewRepresentable {
     let controller: VLCPlayerController
     let view: VLCPlayerUIView
     var fillWidth: Bool = true
+    var presentation: DYVideoFit.Presentation? = nil
     var letterbox: UIColor? = nil
 
     func makeUIView(context: Context) -> UIView {
@@ -1599,6 +1600,7 @@ struct DYLiveVideoHost: UIViewRepresentable {
         }
         view.controller = controller
         view.fillWidth = fillWidth
+        view.presentation = presentation
         view.backgroundColor = letterbox ?? .black
         view.isUserInteractionEnabled = false
         controller.boundSurface = view
@@ -1705,7 +1707,7 @@ struct DYLiveFeed: View {
                 : shown.video
             ZStack {
                 (shown.layout == .existing && model.rooms.isEmpty ? Color.ddBackground : Color.black)
-                if shown.layout == .existing, letterboxBlur {
+                if shown.layout == .existing, letterboxBlur, !fillWidth {
                     DYCoverBackdrop(url: currentRoom?.cover.flatMap(URL.init(string:)))
                         .frame(width: videoFrame.width, height: videoFrame.height)
                         .position(x: videoFrame.midX, y: videoFrame.midY)
@@ -1719,7 +1721,12 @@ struct DYLiveFeed: View {
                                              fillWidth: fillWidth)
                     : videoFrame.size
                 DYLiveVideoHost(controller: model.vlc, view: model.videoView, fillWidth: fillWidth,
-                                letterbox: shown.layout == .existing ? (letterboxBlur ? .clear : .black) : .black)
+                                presentation: DYLiveLayoutAVideo.aspect(of: model.playbackVideoSize) > 0
+                                    ? DYVideoFit.presentation(fillWidth: fillWidth,
+                                                              videoAspect: Double(DYLiveLayoutAVideo.aspect(of: model.playbackVideoSize)),
+                                                              screenAspect: videoFrame.width / max(videoFrame.height, 1))
+                                    : nil,
+                                letterbox: shown.layout == .existing && !fillWidth ? (letterboxBlur ? .clear : .black) : .black)
                     .frame(width: hostSize.width, height: hostSize.height)
                     .position(x: videoFrame.midX + DYDuoMetrics.closedPortraitVideoOffset(
                                   viewport: videoFrame.size,
@@ -2719,9 +2726,9 @@ private struct DYLiveRoomPage: View {
                         let box = DYVideoFit.contentSize(container: geo.size, videoAspect: aspect, fillWidth: model.fillScreen)
                         Group {
                             if let frame {
-                                Image(uiImage: frame).resizable().aspectRatio(contentMode: .fill)
+                                Image(uiImage: frame).resizable().aspectRatio(contentMode: fills ? .fill : .fit)
                             } else if let cover = room.cover, let url = URL(string: cover) {
-                                CachedAsyncImage(url: url, thumbnailMaxPixel: 1080) { $0.resizable().aspectRatio(contentMode: .fill) }
+                                CachedAsyncImage(url: url, thumbnailMaxPixel: 1080) { $0.resizable().aspectRatio(contentMode: fills ? .fill : .fit) }
                                     placeholder: { Color.black }
                             }
                         }

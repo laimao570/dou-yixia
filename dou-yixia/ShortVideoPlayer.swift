@@ -653,7 +653,7 @@ struct PlayerPage: View {
             Color.black
             // 黑边填充：封面模糊铺底，只处理一次封面、不取帧（VLC 兜底时也能用）
             // 不等当前条：相邻条挂上就画好（预热池已提前算好），划过来即有填充
-            if letterboxBlur {
+            if letterboxBlur, !fillsVideoPlane {
                 DYCoverBackdrop(url: posterURL)
                     // 侧栏评论时也铺满上下安全区（左右由外层裁剪），底部不留白边 / 黑边
                     .ignoresSafeArea(edges: restrictsPlaybackToPane ? .vertical : .all)
@@ -668,7 +668,8 @@ struct PlayerPage: View {
                         ? DYVideoFit.commentPlacement(viewport: geometry.frame(in: .global), fitted: fitted, target: commentVideoFrame)
                         : (scale: CGFloat(1), offset: CGSize.zero)
                     ZStack {
-                        videoPlane
+                        videoPlane(container: geometry.size)
+                            .frame(width: fitted.width, height: fitted.height)
                             .modifier(DDOptionalMask(on: DDOptionalMask<Rectangle>.needed(zoom: videoScale, moved: showsVideoAboveComments || restrictsPlaybackToPane)) {
                                 Rectangle()
                                     .frame(width: fitted.width, height: fitted.height)
@@ -703,7 +704,10 @@ struct PlayerPage: View {
                                                       fitted: DYVideoFit.contentSize(container: outer.size, videoAspect: videoAspect, fillWidth: false),
                                                       target: commentVideoFrame)
                         : (scale: CGFloat(1), offset: CGSize.zero)
-                    videoPlane
+                    videoPlane(container: outer.size)
+                    .frame(width: DYVideoFit.contentSize(container: outer.size, videoAspect: videoAspect, fillWidth: fillsVideoPlane).width,
+                           height: DYVideoFit.contentSize(container: outer.size, videoAspect: videoAspect, fillWidth: fillsVideoPlane).height)
+                    .position(x: outer.size.width / 2, y: outer.size.height / 2)
                     .modifier(DDOptionalMask(on: DDOptionalMask<Rectangle>.needed(zoom: videoScale, moved: showsVideoAboveComments || restrictsPlaybackToPane)) {
                     GeometryReader { geometry in
                         let fitted = DYVideoFit.contentSize(container: geometry.size, videoAspect: videoAspect, fillWidth: fillsVideoPlane)
@@ -1087,17 +1091,26 @@ struct PlayerPage: View {
         }
     }
 
-    private var videoPlane: some View {
-        ZStack {
+    /// 统一画框：大画幅满宽 9:16 大框、小画幅满宽 16:9 横幅，均垂直居中、上下纯黑对齐，
+    /// 内容完整等比（Fit），所有小画幅同尺寸同位置。调用方按 contentSize 定框。
+    private func videoPlane(container: CGSize) -> some View {
+        let presentation = videoAspect > 0
+            ? DYVideoFit.presentation(fillWidth: fillsVideoPlane, videoAspect: videoAspect,
+                                      screenAspect: container.width / max(container.height, 1))
+            : nil
+        let safeEdges: Edge.Set = fillsVideoPlane ? [] : (presentation == .aspectFill ? playbackSafeAreaEdges : [])
+        return ZStack {
+            // 统一画框内空边纯黑，不再模糊垫底（洋洋截图：上下纯黑一致）
+            Color.black
             if let vlc {
                 // 画面铺到屏幕边缘（状态栏/底部安全区也盖住）：跟抖音原生一样，不留上下黑边
-                VLCPlayerSurface(controller: vlc, fillWidth: fillsVideoPlane,
-                                 letterbox: letterboxBlur ? .clear : .black).ignoresSafeArea(edges: playbackSafeAreaEdges)
+                VLCPlayerSurface(controller: vlc, fillWidth: fillsVideoPlane, presentation: presentation,
+                                 letterbox: letterboxBlur ? .clear : .black).ignoresSafeArea(edges: safeEdges)
             } else if let player {
                 // 画面层真正有帧可显示（isReadyForDisplay）就撤掉封面：预加载 / 本地缓存的视频滑过来就是真画面，
                 // 不再「先闪一下封面再播」
                 ZStack {
-                    VideoSurface(player: player, fillWidth: fillsVideoPlane, onReady: { if !firstFrame { firstFrame = true }; layerReady = true; DYReadiness.mark(id) },
+                    VideoSurface(player: player, fillWidth: fillsVideoPlane, presentation: presentation, onReady: { if !firstFrame { firstFrame = true }; layerReady = true; DYReadiness.mark(id) },
                                  pictureInPicture: pictureInPicture,
                                  pictureInPictureEnabled: DYAutoPiP.shortVideoWantsAutomaticPiP(
                                      preference: autoPiP, cleanScreen: cleanScreen, isActive: isActive),
@@ -1110,12 +1123,12 @@ struct PlayerPage: View {
                                  onPictureInPictureUnavailable: {
                                      if !DDPlayback.bgPlay { pauseInlineForBackground() }
                                  })
-                        .ignoresSafeArea(edges: playbackSafeAreaEdges)
+                        .ignoresSafeArea(edges: safeEdges)
                     // 头部缓存接在线流：新播放器先叠在上面亮相（已缓冲、时间点对齐），再撤掉旧的，
                     // 避免换 AVPlayerLayer 的 player 时断帧
                     if let np = nextPlayer {
-                        VideoSurface(player: np, fillWidth: fillsVideoPlane)
-                            .ignoresSafeArea(edges: playbackSafeAreaEdges)
+                        VideoSurface(player: np, fillWidth: fillsVideoPlane, presentation: presentation)
+                            .ignoresSafeArea(edges: safeEdges)
                             .opacity(nextOpacity)
                             .allowsHitTesting(false)
                     }
@@ -1125,7 +1138,7 @@ struct PlayerPage: View {
             }
             if vlc == nil, let hd = hdPlayer {
                 // 0.001 而不是 0：完全透明的层可能不出画面，换上来时会黑一下
-                VideoSurface(player: hd, fillWidth: fillsVideoPlane).ignoresSafeArea(edges: playbackSafeAreaEdges)
+                VideoSurface(player: hd, fillWidth: fillsVideoPlane, presentation: presentation).ignoresSafeArea(edges: safeEdges)
                     .opacity(hdVisible ? 1 : 0.001).allowsHitTesting(false)
             }
             // 不再铺首帧图/封面临时顶替：出帧前就是纯黑，出帧即真画面
@@ -2708,6 +2721,7 @@ func ddWrite(_ s: String) {
 struct VideoSurface: UIViewRepresentable {
     let player: AVPlayer
     var fillWidth: Bool = true
+    var presentation: DYVideoFit.Presentation? = nil
     /// 画面层第一次有帧可显示时回调（先按大小规则定好铺满方式再回调，不会先小后跳）
     var onReady: (() -> Void)? = nil
     var pictureInPicture: DYPictureInPicture? = nil
@@ -2717,6 +2731,7 @@ struct VideoSurface: UIViewRepresentable {
     func makeUIView(context: Context) -> PlayerUIView {
         let v = PlayerUIView(player: player)
         v.fillWidth = fillWidth
+        v.presentation = presentation
         v.onReady = onReady
         // 初始用 fit；真正的铺满方式由 applyGravity 按大小规则决定（surface 首帧前隐藏，看不到这中间态）
         v.playerLayer.videoGravity = .resizeAspect
@@ -2727,6 +2742,7 @@ struct VideoSurface: UIViewRepresentable {
     func updateUIView(_ uiView: PlayerUIView, context: Context) {
         if uiView.detached == nil, uiView.playerLayer.player !== player { uiView.playerLayer.player = player; uiView.watchSize() }
         uiView.fillWidth = fillWidth
+        uiView.presentation = presentation
         uiView.onReady = onReady
         uiView.applyGravity()
         configurePictureInPicture(uiView)
@@ -2742,6 +2758,7 @@ struct VideoSurface: UIViewRepresentable {
 final class PlayerUIView: UIView {
     weak var pictureInPicture: DYPictureInPicture?
     var fillWidth = true
+    var presentation: DYVideoFit.Presentation? = nil
     var onReady: (() -> Void)?
     private var readyObs: NSKeyValueObservation?
     /// 后台播放：进后台前把 player 从画面层摘下，系统才不会因「视频不可见」把声音一起停掉；回前台再挂回
@@ -2801,7 +2818,7 @@ final class PlayerUIView: UIView {
         // 按画面本身大小分：大的铺满，小的完整居中。
         let sameOrientation = DYVideoFit.sameOrientation(videoAspect: video, screenAspect: screen)
         let crop = 1 - min(video, screen) / max(video, screen)
-        let g: AVLayerVideoGravity = DYVideoFit.presentation(fillWidth: fillWidth, videoAspect: video, screenAspect: screen) == .aspectFill ? .resizeAspectFill : .resizeAspect
+        let g: AVLayerVideoGravity = (presentation ?? DYVideoFit.presentation(fillWidth: fillWidth, videoAspect: video, screenAspect: screen)) == .aspectFill ? .resizeAspectFill : .resizeAspect
         #if DEBUG
         if playerLayer.videoGravity != g {
             ddWrite("DDGRAVITY video=\(String(format: "%.2f", video)) screen=\(String(format: "%.2f", screen)) bounds=\(bounds.size) fill=\(fillWidth) same=\(sameOrientation) crop=\(String(format: "%.2f", crop)) -> \(g == .resizeAspectFill ? "FILL" : "FIT")")
