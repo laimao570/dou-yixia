@@ -1525,7 +1525,11 @@ struct DDLayoutHomeView: View {
                                 hotPlayer.stop()
                                 Task {
                                     // 视频还没按需拉到就先拉对应条，拉到再进全屏
-                                    guard let item = item ?? await ensureHotItem(hot) else {
+                                    var resolvedItem = item
+                                    if resolvedItem == nil {
+                                        resolvedItem = await ensureHotItem(hot)
+                                    }
+                                    guard let item = resolvedItem else {
                                         feed.showToast("热搜视频暂时没拉到")
                                         syncHotPlayback()
                                         return
