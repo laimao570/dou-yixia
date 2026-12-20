@@ -940,7 +940,7 @@ struct DYMessagesScreen: View {
         NavigationStack {
             GeometryReader { safeGeometry in
                 messageContent
-                    .onChange(of: safeGeometry.safeAreaInsets.top, initial: true) { _, value in messageTopInset = value }
+                    .onChange(of: safeGeometry.safeAreaInsets.top, initial: true) { _, _ in messageTopInset = DYDuoMetrics.windowSafeTop } // 只留状态栏高度：safeGeometry 含导航栏，与自绘标题行重复计算会把列表顶下去（进聊天导航栏隐藏那一瞬的紧凑布局才是对的）
                     .onAppear { if startsOnMine, mineContent != nil { showingMine = true } }
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("douyin.messages.root")
@@ -987,7 +987,7 @@ struct DYMessagesScreen: View {
                     }
                     .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
                     // 单栏详情页去掉右上角重复返回后，导航栏整行收起，标题/内容上拉到状态栏下
-                    .toolbarVisibility(navigation.hasDetail && !sidebarVisible ? .hidden : .visible, for: .navigationBar)
+                    .toolbarVisibility(!sidebarVisible ? .hidden : .visible, for: .navigationBar) // 单栏常驻隐藏空导航栏：列表布局与进聊天那一瞬一致，不再先被顶下去再跳上来
                     .scrollEdgeEffectHidden(true, for: .all)
                     .toolbar {
                         // iOS 27.1+ 简洁/极简：返回 / 分类 / 更多 / 我的 全在自绘右侧栏（messageRail），样式和位置跟视频页右侧栏一致。
@@ -2461,8 +2461,8 @@ struct DYMessagesScreen: View {
     // 中心搜索 58、外圈 46、半径 74、角度/动效/高亮/牵引与视频一致。
     private static let fanAngles: [Double] = [90, 150, 210, 270]
     private static let fanRadius: CGFloat = 74
-    private static let fanExpandMotion = Animation.spring(response: 0.30, dampingFraction: 0.84)
-    private static let fanCollapseMotion = Animation.spring(response: 0.24, dampingFraction: 0.90)
+    private static let fanExpandMotion = Animation.spring(response: 0.24, dampingFraction: 0.86) // 与视频页一致
+    private static let fanCollapseMotion = Animation.spring(response: 0.18, dampingFraction: 0.92) // 与视频页一致
 
     private func fanScrubBegan() {
         if showMessageSearch { closeMessageSearch() }
@@ -2472,7 +2472,7 @@ struct DYMessagesScreen: View {
     }
 
     private func fanScrubChanged(_ offset: CGSize) {
-        withAnimation(.spring(response: 0.20, dampingFraction: 0.82)) { fanScrubOffset = offset }
+        withAnimation(.snappy(duration: 0.12)) { fanScrubOffset = offset } // 与视频页跟手牵引一致
         let hit = Self.fanHitIndex(offset)
         guard hit != fanHighlightIndex else { return }
         fanHighlightIndex = hit
@@ -2540,7 +2540,7 @@ struct DYMessagesScreen: View {
                     fanMainButton
                 }
                 .frame(width: 280, height: 280)
-                .modifier(DYDraggableSearchButton(storageKey: DYFloatingSearch.messagesKey, diameter: 62,
+                .modifier(DYDraggableSearchButton(storageKey: DYFloatingSearch.messagesKey, diameter: 58,
                                                   onTap: fanMainTap,
                                                   onDragStart: { collapseCategoryFan() },
                                                   fanExpanded: showCategoryFan, holdDuration: 0.15,
@@ -2551,8 +2551,8 @@ struct DYMessagesScreen: View {
                                                   onFanScrubEnded: fanScrubEnded,
                                                   onFanScrubCancelled: { collapseCategoryFan() }))
                 // 内圈中心原位：右距 14+29、底距主底栏顶上方 (bottomContentInset-6)+29
-                .position(x: geo.size.width - 45,
-                          y: geo.size.height - (bottomContentInset + 30) - 31)
+                .position(x: geo.size.width - 43,
+                          y: geo.size.height - (bottomContentInset + 30) - 29)
         }
         }
         .animation(showCategoryFan ? Self.fanExpandMotion : Self.fanCollapseMotion, value: showCategoryFan)
@@ -2572,9 +2572,9 @@ struct DYMessagesScreen: View {
     private var fanMainButton: some View {
             Image(systemName: "magnifyingglass")
                 .font(.system(size: 22, weight: .semibold))
-                // 与我的页悬浮钮同款液态玻璃：清透玻璃+主色图标
-                .foregroundStyle(DDPalette.textPrimary)
-                .frame(width: 62, height: 62)
+                // 与视频页悬浮钮一致：58 中心、深色菜单玻璃、白图标
+                .foregroundStyle(.white)
+                .frame(width: 58, height: 58)
                 .contentShape(Circle())
                 .overlay(alignment: .topTrailing) {
                     if !showCategoryFan && !showMessageSearch && categoryFanBadge > 0 {
@@ -2587,7 +2587,7 @@ struct DYMessagesScreen: View {
                             .offset(x: 4, y: -2)
                     }
                 }
-        .ddLiquidGlassCircle()
+        .ddMenuGlassCircle(light: !showCategoryFan)
         .onTapGesture { fanMainTap() }
         .scaleEffect(showCategoryFan ? 1.04 : 1)
         .animation(showCategoryFan ? Self.fanExpandMotion : Self.fanCollapseMotion, value: showCategoryFan)
@@ -2620,14 +2620,14 @@ struct DYMessagesScreen: View {
             VStack(spacing: 0) {
                 Image(systemName: icon)
                     .font(.system(size: 19, weight: .semibold, design: .rounded))
-                    .foregroundStyle(DDPalette.textPrimary)
+                    .foregroundStyle(.white)
                 Text(title)
                     .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(DDPalette.textPrimary)
+                    .foregroundStyle(.white)
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
             .frame(width: 46, height: 46)
-            .ddLiquidGlassCircle()
+            .ddMenuGlassCircle(light: !showCategoryFan)
             .contentShape(Circle())
             .overlay {
                 // 与视频页一致：只有跟手滑选高亮（accent 3pt），无选中态彩色描边

@@ -137,6 +137,19 @@ final class DYBottomBarReveal {
     /// 出现后无操作自动隐藏的等待时长
     static let autoHideDelay: Duration = .seconds(3.5)
     @ObservationIgnored private var hideTask: Task<Void, Never>?
+    /// 布局菜单等浮层打开时守住胶囊：菜单没退场，功能区不许先退场
+    @ObservationIgnored private var holdCount = 0
+
+    func hold() {
+        holdCount += 1
+        hideTask?.cancel()
+        hideTask = nil
+    }
+
+    func releaseHold() {
+        holdCount = max(0, holdCount - 1)
+        if holdCount == 0 { poke() }
+    }
 
     func reveal() {
         if !shown {
@@ -162,8 +175,8 @@ final class DYBottomBarReveal {
         hideTask?.cancel()
         hideTask = Task { [weak self] in
             try? await Task.sleep(for: Self.autoHideDelay)
-            guard !Task.isCancelled else { return }
-            self?.hide()
+            guard !Task.isCancelled, let self, self.holdCount == 0 else { return }
+            self.hide()
         }
     }
 }

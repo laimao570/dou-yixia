@@ -63,6 +63,10 @@ struct DYHot: Identifiable, Decodable, Equatable {
     let word: String
     let hot: Int
     let pos: Int?
+    /// 官方热搜词自带封面（word_cover）与代表作品 id（group_id）：
+    /// 海报全量显示直接用官方封面，与词天然对应，不必逐词搜索凑封面。
+    var cover: String? = nil
+    var groupID: String? = nil
 }
 
 struct DYSug: Identifiable, Decodable, Equatable {
@@ -895,7 +899,7 @@ extension DouyinBridge {
     const r = await req('GET', '/aweme/v1/web/hot/search/list/?' + q({ detail_list: '1', source: '6', board_type: '0', board_sub_type: '' }));
     const d = parse(r.t) || {};
     const wl = ((d.data || {}).word_list) || [];
-    return JSON.stringify(wl.filter(w => w && w.word).map(w => ({ word: w.word, hot: w.hot_value || 0, pos: w.position ?? null })));
+    return JSON.stringify(wl.filter(w => w && w.word).map(w => ({ word: w.word, hot: w.hot_value || 0, pos: w.position ?? null, cover: (w.word_cover && w.word_cover.url_list && w.word_cover.url_list[0]) || null, groupID: w.group_id ? String(w.group_id) : null })));
     """#
 
     static let sugJS = #"""

@@ -27,7 +27,7 @@ iPhone / iPad 原生第三方抖音客户端 · iOS 26+ · 开源免费 · 非�
 
 ## 🆕 最新版本更新
 
-### `v1.3.1`
+### `v1.3.2`
 
 **修复**
 
@@ -203,12 +203,12 @@ open dou-yixia.xcodeproj
 
 ## 四、迭代版本历史
 
-只保留最新版本，完整说明见 [CHANGES-KAI.md](CHANGES-KAI.md) 与 [`docs/releases/v1.3.1.md`](docs/releases/v1.3.1.md)。
+只保留最新版本，完整说明见 [CHANGES-KAI.md](CHANGES-KAI.md) 与 [`docs/releases/v1.3.2.md`](docs/releases/v1.3.2.md)。
 
 <table width="100%">
 <colgroup><col width="14%"><col width="86%"></colgroup>
 <tr><th align="left" nowrap>版本</th><th align="left" nowrap>内容</th></tr>
-<tr><td valign="top" nowrap>v1.3.1</td><td valign="top" nowrap><b>修复</b>：推荐剔直播、刷新、海报封面、搜索空白、画幅、朋友页、消息布局；<b>优化</b>：点标题预览、设置展开、按钮响应、底部胶囊；<b>新增</b>：双击顶部刷新、四项数据量</td></tr>
+<tr><td valign="top" nowrap>v1.3.2</td><td valign="top" nowrap><b>修复</b>：推荐剔直播、刷新、海报封面、搜索空白、画幅、朋友页、消息布局；<b>优化</b>：点标题预览、设置展开、按钮响应、底部胶囊；<b>新增</b>：双击顶部刷新、四项数据量</td></tr>
 </table>
 
 ---

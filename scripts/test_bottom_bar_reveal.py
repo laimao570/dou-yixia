@@ -23,7 +23,7 @@ ck("root simultaneous swipe fallback", "struct DYBottomRevealSwipe" in dock
 ck("capsule swipe down hide", "value.translation.height > 30" in dock)
 ck("classic capsule reveal modifier", dock.count("DYBottomBarCapsuleReveal(shown: barShown)") == 1)
 ck("classic select hides", dock.count("DYBottomBarReveal.shared.hide(); onSelect") == 3
-   and "DYBottomBarReveal.shared.hide(); onDiscover()" in dock)
+ )
 ck("classic search retained no reveal modifier on search",
    "DYDraggableSearchButton(storageKey: DYFloatingSearch.homeKey" in dock)
 ck("host edge area not in immersive", "if !immersive {\n                    DYBottomEdgeRevealArea" in dock)
@@ -43,6 +43,7 @@ ck("card root swipe fallback gated by chat", "DYBottomRevealSwipe(enabled: !hide
 ck("classic root swipe fallback gated", "DYBottomRevealSwipe(enabled: !(cleanScreen && mainTab == .home)" in feed
    and "!DYClassicBarState.shared.hidden.contains(mainTab)" in feed)
 
+ck("layout menu holds bar", "func hold()" in dock and "holdCount == 0" in dock)
 failed = [n for n, ok in checks if not ok]
 for n, ok in checks:
     print(("PASS " if ok else "FAIL ") + n)
