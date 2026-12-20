@@ -9,10 +9,10 @@ import VLCKitSPM
 struct VLCPlayerSurface: UIViewRepresentable {
     let controller: VLCPlayerController
     var fillWidth: Bool = true
-    var letterbox: UIColor? = nil
-    var alwaysFill: Bool = false
     /// 父级按容器比例定的统一画幅判定；画框已缩到小画幅框时不能再按框比例重判（1:1 会被误裁）
     var presentation: DYVideoFit.Presentation? = nil
+    var letterbox: UIColor? = nil
+    var alwaysFill: Bool = false
     func makeUIView(context: Context) -> VLCPlayerUIView {
         let v = VLCPlayerUIView()
         v.controller = controller
