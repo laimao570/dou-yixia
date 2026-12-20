@@ -2540,10 +2540,10 @@ struct DYMessagesScreen: View {
                     fanMainButton
                 }
                 .frame(width: 280, height: 280)
-                .modifier(DYDraggableSearchButton(storageKey: DYFloatingSearch.messagesKey, diameter: 58,
+                .modifier(DYDraggableSearchButton(storageKey: DYFloatingSearch.messagesKey, diameter: 62,
                                                   onTap: fanMainTap,
                                                   onDragStart: { collapseCategoryFan() },
-                                                  fanExpanded: showCategoryFan, holdDuration: 0.22,
+                                                  fanExpanded: showCategoryFan, holdDuration: 0.15,
                                                   // 底栏胶囊顶距底 84，圆钮底边不拖进胶囊区
                                                   bottomClearance: bottomContentInset + 20,
                                                   onFanScrubBegan: fanScrubBegan,
@@ -2551,8 +2551,8 @@ struct DYMessagesScreen: View {
                                                   onFanScrubEnded: fanScrubEnded,
                                                   onFanScrubCancelled: { collapseCategoryFan() }))
                 // 内圈中心原位：右距 14+29、底距主底栏顶上方 (bottomContentInset-6)+29
-                .position(x: geo.size.width - 43,
-                          y: geo.size.height - (bottomContentInset + 30) - 29)
+                .position(x: geo.size.width - 45,
+                          y: geo.size.height - (bottomContentInset + 30) - 31)
         }
         }
         .animation(showCategoryFan ? Self.fanExpandMotion : Self.fanCollapseMotion, value: showCategoryFan)
@@ -2571,10 +2571,10 @@ struct DYMessagesScreen: View {
     /// 轻点搜索、按住跟手滑选、短按拖动由整簇的 DYDraggableSearchButton 接管，这里只画样子
     private var fanMainButton: some View {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 21, weight: .semibold))
-                // 与视频页中心/外圈同色：深色底衬+白图标，不再白底黑图标
-                .foregroundStyle(.white)
-                .frame(width: 58, height: 58)
+                .font(.system(size: 22, weight: .semibold))
+                // 与我的页悬浮钮同款液态玻璃：清透玻璃+主色图标
+                .foregroundStyle(DDPalette.textPrimary)
+                .frame(width: 62, height: 62)
                 .contentShape(Circle())
                 .overlay(alignment: .topTrailing) {
                     if !showCategoryFan && !showMessageSearch && categoryFanBadge > 0 {
@@ -2587,10 +2587,7 @@ struct DYMessagesScreen: View {
                             .offset(x: 4, y: -2)
                     }
                 }
-        .ddMenuGlassCircle()
-        // 与视频页中心头像同描边/阴影
-        .overlay { Circle().stroke(.white.opacity(0.92), lineWidth: 1.5) }
-        .shadow(color: .black.opacity(0.28), radius: 6, y: 2)
+        .ddLiquidGlassCircle()
         .onTapGesture { fanMainTap() }
         .scaleEffect(showCategoryFan ? 1.04 : 1)
         .animation(showCategoryFan ? Self.fanExpandMotion : Self.fanCollapseMotion, value: showCategoryFan)
@@ -2623,14 +2620,14 @@ struct DYMessagesScreen: View {
             VStack(spacing: 0) {
                 Image(systemName: icon)
                     .font(.system(size: 19, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(DDPalette.textPrimary)
                 Text(title)
                     .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(DDPalette.textPrimary)
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
             .frame(width: 46, height: 46)
-            .ddMenuGlassCircle()
+            .ddLiquidGlassCircle()
             .contentShape(Circle())
             .overlay {
                 // 与视频页一致：只有跟手滑选高亮（accent 3pt），无选中态彩色描边

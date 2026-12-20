@@ -147,6 +147,8 @@ struct DYImageGallery: View {
     var bottomReserve: CGFloat = 0
     /// 双击点赞
     var onDoubleTap: (() -> Void)? = nil
+    /// 双击顶部刷新（只有推荐流传；不传时顶部双击仍点赞）
+    var onDoubleTapTop: (() -> Void)? = nil
 
     @Environment(\.ddCoverLevel) private var coverLevel
     @AppStorage(DYVideoFit.preferenceKey) private var frameFullscreen = DYVideoFit.defaultFillWidth
@@ -228,9 +230,11 @@ struct DYImageGallery: View {
             }
         }
         // simultaneous：不抢 TabView 左右翻图的滑动；双击点赞优先，单击暂停/继续音乐
-        .simultaneousGesture(TapGesture(count: 2).exclusively(before: TapGesture(count: 1)).onEnded { value in
+        .simultaneousGesture(SpatialTapGesture(count: 2).exclusively(before: TapGesture(count: 1)).onEnded { value in
             switch value {
-            case .first: onDoubleTap?()
+            case .first(let tap):
+                // 与视频同口径：双击顶部带（约 110pt 内）刷新拉新一批，其余双击点赞
+                if let onDoubleTapTop, tap.location.y <= 110 { onDoubleTapTop() } else { onDoubleTap?() }
             case .second: audio.togglePause()
             }
         })

@@ -11,7 +11,7 @@ def ck(name, cond): checks.append((name, bool(cond)))
 
 ck('Netflix 无点赞徽标', 'DDNetflixLikeBadge' not in home)
 ck('缩略图封面只留时长', home.count('DDDurationBadge(item: item).fixedSize().padding(5)') == 2)
-ck('标题 active=selected', 'rewind: true, active: selected' in home)
+ck('原标题不滚动', 'rewind: true, active: false' in home and 'active: selected' not in home)
 ck('marquee active 门控', 'active && overflow && visible' in home)
 ck('零时长识别器落指认领', 'press.minimumPressDuration = 0' in dock)
 ck('无三识别器', 'UITapGestureRecognizer' not in dock.split('DYSearchGestureView')[1].split('DYFanMotion')[0]

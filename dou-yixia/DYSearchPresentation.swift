@@ -476,6 +476,9 @@ struct DYSearchChips: View {
             }
             .padding(.horizontal, 16)
         }
+        // 横向 ScrollView 在 VStack 里会纵向贪高，和结果网格平分剩余高度，
+        // 把筛选条推到屏幕中间、上下留大片空白（真机截图）。定高只占胶囊一行。
+        .frame(height: 34)
     }
     private func chip(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {

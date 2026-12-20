@@ -252,6 +252,7 @@ extension PlayerPage {
                          preparedPlayer: (() -> AVPlayer?)? = nil,
                          returnPlayer: ((AVPlayer) -> Bool)? = nil,
                          onEnded: (() -> Void)?, onDoubleTap: (() -> Void)?,
+                         onDoubleTapTop: (() -> Void)? = nil,
                          onSavePosition: @escaping (Double) -> Void, onClose: @escaping () -> Void,
                          fillWidth: Bool = true, onFillWidthChange: ((Bool) -> Void)? = nil,
                          danmaku: [DYDanmaku] = [], altURL: URL? = nil,
@@ -264,7 +265,8 @@ extension PlayerPage {
                          onHorizontalDragEnd: ((CGFloat, CGFloat, CGFloat, Bool) -> Void)? = nil) -> PlayerPage {
         PlayerPage(id: id, url: url, knownDuration: durationSec, isActive: isActive, bottomInset: bottomInset,
                    resumePosition: resumePosition, preparedPlayer: preparedPlayer, returnPlayer: returnPlayer, onEnded: onEnded,
-                   onDoubleTap: onDoubleTap, onSavePosition: onSavePosition, fillWidth: fillWidth,
+                   onDoubleTap: onDoubleTap, onDoubleTapTop: onDoubleTapTop,
+                   onSavePosition: onSavePosition, fillWidth: fillWidth,
                    onFillWidthChange: onFillWidthChange,
                    topInset: topInset, danmaku: danmaku, altURL: altURL, quality: quality, fastURL: fastURL,
                    posterURL: posterURL, headEndSeconds: headEndSeconds,
@@ -387,6 +389,8 @@ struct PlayerPage: View {
     var returnPlayer: ((AVPlayer) -> Bool)? = nil
     let onEnded: (() -> Void)?
     let onDoubleTap: (() -> Void)?
+    /// 双击视频顶部（拉新一批）：只有推荐流传；不传时顶部双击仍是点赞
+    var onDoubleTapTop: (() -> Void)? = nil
     let onSavePosition: (Double) -> Void
     /// 画面规则：true 大画面铺满 / 小画面居中，false 强制完整画面居中
     var fillWidth: Bool = true
@@ -790,10 +794,9 @@ struct PlayerPage: View {
             .animation(commentReduceMotion ? nil : .easeOut(duration: 0.18), value: offlineBadgeVisible)
         }
         .overlay(alignment: .bottom) {
-            // 底部文字衬底：只留一层轻 scrim 保信息区可读。黑边模糊的压黑在
-            // DYCoverBackdrop 自身完成（视频层之下），这里不再盖强渐变——
-            // 强渐变压不住色带（关键位置只压到 0.7 左右，模糊仍透出贴着黑 dock 成带），
-            // 还会把竖屏铺满视频的底部压到近黑。
+            // 底部文字衬底：只留一层轻 scrim 保信息区可读。黑边模糊上下同色
+            // （DYCoverBackdrop 整屏均匀压暗），这里不再盖强渐变压到纯黑，
+            // 免得小画面上下颜色不一致、中间断层。
             if !cleanScreen {
                 LinearGradient(colors: [.clear, .black.opacity(0.45)],
                                startPoint: .top, endPoint: .bottom)
@@ -1279,7 +1282,15 @@ struct PlayerPage: View {
     private var gestures: some View {
         PlayerGestureView(
             onSingleTap: { togglePlay() },
-            onDoubleTap: { _, _ in onDoubleTap?() },
+            onDoubleTap: { _, y, _, height in
+                // 双击视频顶部 = 刷新拉新一批（不点赞、不冒爱心）；其余位置双击照旧点赞。
+                // 顶部带：屏高 14%，夹在 72~120pt 之间，顶栏按钮盖着的位置点不到手势层。
+                if let onDoubleTapTop, y <= min(max(height * 0.14, 72), 120) {
+                    onDoubleTapTop()
+                } else {
+                    onDoubleTap?()
+                }
+            },
             onLongPress: { pressing in handleLongPress(pressing) },
             // 下滑：锁住本条视频的 2 倍速（不写设置、不影响下一条）
             onLongPressLock: { lockedBoost = true },

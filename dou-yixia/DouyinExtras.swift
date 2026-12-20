@@ -836,7 +836,18 @@ extension DouyinBridge {
     if (typeof sdkReady === 'function') await sdkReady(6000);
     const r = await req('GET', '/aweme/v1/web/follow/feed/?' + q({ cursor: cursor, level: '1', count: '20', pull_type: cursor === '0' ? '0' : '2' }));
     const d = parse(r.t) || {};
-    const arr = (d.data || []).map(x => x && (x.aweme || x.aweme_info)).filter(Boolean);
+    const arr = (d.data || []).map(x => {
+      const a = x && (x.aweme || x.aweme_info);
+      if (a && a.author) {
+        const wa = x.author || {};
+        for (const k of ['follow_status', 'follower_status', 'special_follow_status']) {
+          if (a.author[k] == null && wa[k] != null) a.author[k] = wa[k];
+          if (a.author[k] == null && x[k] != null) a.author[k] = x[k];
+        }
+        if (!a.author.follow_info && (wa.follow_info || x.follow_info)) a.author.follow_info = wa.follow_info || x.follow_info;
+      }
+      return a;
+    }).filter(Boolean);
     return pack(r, d, arr, d.cursor, d.has_more);
     """#
 
@@ -2447,6 +2458,7 @@ struct DYSearchScreen: View {
             }
             DYSearchResults(model: model, onOpen: { i in openVideo(model, i) })
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func openVideo(_ model: DYPagedModel, _ i: Int) {

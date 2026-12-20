@@ -38,7 +38,8 @@ struct DYSettingsScreen: View {
                         .accessibilityIdentifier("settings.appearance")
                     }
                     DDSettingSegmentedRow(icon: "circle.dashed", tint: DDSettingTint.gray, title: "玻璃效果",
-                                 subtitle: (DDGlassStyle(rawValue: glassStyle) ?? .frosted).subtitle) {
+                                 subtitle: (DDGlassStyle(rawValue: glassStyle) ?? .frosted).subtitle,
+                                 expandableSubtitle: true) {
                         Picker("玻璃效果", selection: $glassStyle) {
                             ForEach(DDGlassStyle.allCases) { style in
                                 Text(style.title).tag(style.rawValue)
@@ -53,7 +54,8 @@ struct DYSettingsScreen: View {
                     DDSettingRow(icon: "rectangle.3.group.fill", tint: DDSettingTint.gray, title: "界面模式",
                                  subtitle: layoutSwitchEnabled
                                      ? "允许切换 · 底栏胶囊「布局」切换，每次打开默认 Netflix"
-                                     : "已关闭 · 底栏不显示布局，固定 Netflix 模式") {
+                                     : "已关闭 · 底栏不显示布局，固定 Netflix 模式",
+                                 expandableSubtitle: true) {
                         Toggle("界面模式", isOn: Binding(
                             get: { layoutSwitchEnabled },
                             set: { on in
@@ -74,7 +76,7 @@ struct DYSettingsScreen: View {
                     }
                 }
 
-                DDGlassSection(title: "清晰度", footer: "自动：用这条视频最清晰的一档。选固定清晰度时，没有这一档就用比它低的最近一档。") {
+                DDGlassSection(title: "清晰度", footerExpandable: true, footer: "自动：用这条视频最清晰的一档。选固定清晰度时，没有这一档就用比它低的最近一档。") {
                     DDSettingPickerRow(icon: "wifi", tint: DDSettingTint.blue, title: "Wi-Fi 清晰度",
                                        key: DYVideoQuality.wifiKey, defaultValue: DYVideoQuality.auto.rawValue,
                                        options: DYVideoQuality.allCases.map { ($0.rawValue, $0.title) },
@@ -85,7 +87,7 @@ struct DYSettingsScreen: View {
                                        id: "settings.quality.cellular")
                 }
 
-                DDGlassSection(title: "播放", footer: "倍速、静音、听书、自动连播、发弹幕在播放页菜单里。大画面自动铺满，小画面自动居中。") {
+                DDGlassSection(title: "播放", footerExpandable: true, footer: "倍速、静音、听书、自动连播、发弹幕在播放页菜单里。大画面自动铺满，小画面自动居中。") {
                     DDSettingToggleRow(icon: "sun.max.fill", tint: DDSettingTint.orange, title: "黑边填充",
                                  subtitle: "没铺满时用封面模糊铺底；关掉为纯黑",
                                  key: DYLetterboxFill.key, defaultValue: DYLetterboxFill.defaultOn,
@@ -108,7 +110,7 @@ struct DYSettingsScreen: View {
                         }
                     }
                     .contentShape(Rectangle())
-                    .onTapGesture { if danmakuEnabled { withAnimation(.snappy(duration: 0.2)) { danmakuExpanded.toggle() } } }
+                    .onTapGesture { if danmakuEnabled { withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) { danmakuExpanded.toggle() } } }
                     if danmakuEnabled, danmakuExpanded {
                         DDSettingIntPickerRow(icon: "line.3.horizontal.decrease", tint: DDSettingTint.orange, title: "弹幕密度",
                                            key: DYDanmakuPolicy.densityKey,
@@ -159,14 +161,14 @@ struct DYSettingsScreen: View {
 
     /// 下方分区单独推导，避免 body 太长 type-check 超时
     @ViewBuilder private var deferredSections: some View {
-                DDGlassSection(title: "手势", footer: "在首页用两根手指滑动时触发。默认：上滑作者主页，下滑进出沉浸，左右滑切换分类。") {
-                    DDSettingRow(icon: "hand.draw.fill", tint: DDSettingTint.orange, title: "双指手势",
-                                 subtitle: twoFingerExpanded ? nil : "上下左右四个方向可分别设置") {
+                DDGlassSection(title: "手势", footerExpandable: true, footer: "在首页用两根手指滑动时触发。默认：上滑作者主页，下滑进出沉浸，左右滑切换分类。") {
+                    DDSettingRow(icon: "hand.draw.fill", tint: DDSettingTint.orange, title: "双指手势") {
                         DDFoldChevron(expanded: $twoFingerExpanded, id: "settings.twoFinger.expand")
                     }
                     .contentShape(Rectangle())
-                    .onTapGesture { withAnimation(.snappy(duration: 0.2)) { twoFingerExpanded.toggle() } }
+                    .onTapGesture { withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) { twoFingerExpanded.toggle() } }
                     if twoFingerExpanded {
+                        DDSettingSubtitleText(text: "上下左右四个方向可分别设置")
                         DYTwoFingerSettingRow(dir: .up, symbol: "arrow.up", title: "双指上滑").padding(.leading, DDSettingsMetrics.subRowIndent)
                         DYTwoFingerSettingRow(dir: .down, symbol: "arrow.down", title: "双指下滑").padding(.leading, DDSettingsMetrics.subRowIndent)
                         DYTwoFingerSettingRow(dir: .left, symbol: "arrow.left", title: "双指左滑").padding(.leading, DDSettingsMetrics.subRowIndent)
@@ -185,13 +187,15 @@ struct DYSettingsScreen: View {
                                        key: "douyin_portrait_mix_v1", defaultValue: false,
                                        id: "settings.portrait.mix")
                     DDSettingToggleRow(icon: "dot.radiowaves.left.and.right", tint: DDSettingTint.blue, title: "推荐里插入直播间",
-                                       key: DYFeedExtras.liveKey, defaultValue: true,
+                                       subtitle: "关：所有推荐不含直播，直播只在直播页签；开：推荐里会出现直播间",
+                                       key: DYFeedExtras.liveKey, defaultValue: false,
                                        id: "settings.feed.live")
                     DDSettingToggleRow(icon: "megaphone.fill", tint: DDSettingTint.blue, title: "推荐里显示广告",
                                        key: DYFeedExtras.adKey, defaultValue: true,
                                        id: "settings.feed.ads")
                     DDSettingRow(icon: "sparkles", tint: DDSettingTint.blue, title: "智能推荐",
-                                 subtitle: smartRecommend ? "抖音原生推荐流基础上，按你的完播、点赞、收藏等在本机重排" : "纯抖音原生推荐顺序") {
+                                 subtitle: smartRecommend ? "抖音原生推荐流基础上，按你的完播、点赞、收藏等在本机重排" : "纯抖音原生推荐顺序",
+                                 expandableSubtitle: true) {
                         Toggle("智能推荐", isOn: $smartRecommend).labelsHidden().tint(Color(uiColor: .systemGreen))
                             .accessibilityIdentifier("settings.smartRecommend")
                     }
@@ -215,7 +219,7 @@ struct DYSettingsScreen: View {
                                        key: DYDMNotificationSettings.notifyKey, defaultValue: true,
                                        id: "settings.dm.notify")
                     NavigationLink {
-                        DYStreakSettingsScreen()
+                        DDDeferredPage { DYStreakSettingsScreen() }
                     } label: {
                         DDSettingRow(icon: "flame.fill", tint: DDSettingTint.red, title: "自动续火花",
                                      subtitle: "每天检查一次，今天还没聊过的会话才发", showsChevron: true) {
@@ -227,7 +231,7 @@ struct DYSettingsScreen: View {
 
                 DDGlassSection(title: "存储") {
                     NavigationLink {
-                        DYOfflineDownloadScreen(candidateSource: offlineCandidateSource, interactionBridge: offlineInteractionBridge)
+                        DDDeferredPage { DYOfflineDownloadScreen(candidateSource: offlineCandidateSource, interactionBridge: offlineInteractionBridge) }
                     } label: {
                         DDSettingRow(icon: "tray.and.arrow.down.fill", tint: DDSettingTint.green, title: "离线视频", showsChevron: true) { EmptyView() }
                     }
@@ -240,7 +244,7 @@ struct DYSettingsScreen: View {
                 }
 
                 DDGlassSection(title: "关于") {
-                    NavigationLink { DDAboutScreen() } label: {
+                    NavigationLink { DDDeferredPage { DDAboutScreen() } } label: {
                         DDSettingRow(icon: "info.circle.fill", tint: DDSettingTint.gray, title: "关于 dou一下",
                                      subtitle: "laimao570 · GitHub", showsChevron: true) {
                             Text("v\(DDUpdateChecker.currentVersion)").font(.subheadline.monospacedDigit()).foregroundStyle(DDPalette.textSecondary)
@@ -258,10 +262,15 @@ struct DYSettingsScreen: View {
 struct DDGlassSection<Content: View>: View {
     let title: String?
     var footer: String? = nil
+    /// 分区介绍默认隐藏，点分区标题在卡片下方展开/回收（带过渡）；关于页等不开启时照旧常显
+    var footerExpandable = false
     @ViewBuilder var content: () -> Content
+    @State private var footerExpanded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(title: String?, footer: String? = nil, @ViewBuilder content: @escaping () -> Content) {
+    init(title: String?, footerExpandable: Bool = false, footer: String? = nil, @ViewBuilder content: @escaping () -> Content) {
         self.title = title
+        self.footerExpandable = footerExpandable
         self.footer = footer
         self.content = content
     }
@@ -269,8 +278,29 @@ struct DDGlassSection<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: DDSettingsMetrics.sectionTitleSpacing) {
             if let title {
-                Text(title).font(.footnote.weight(.semibold)).foregroundStyle(DDPalette.textSecondary)
-                    .padding(.leading, DDSettingsMetrics.cardPaddingH)
+                if footerExpandable, footer != nil {
+                    Button {
+                        withAnimation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.86)) {
+                            footerExpanded.toggle()
+                        }
+                    } label: {
+                        HStack(spacing: 4) {
+                            Text(title).font(.footnote.weight(.semibold)).foregroundStyle(DDPalette.textSecondary)
+                            Image(systemName: "chevron.down")
+                                .font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+                                .rotationEffect(.degrees(footerExpanded ? 180 : 0))
+                        }
+                        .padding(.leading, DDSettingsMetrics.cardPaddingH)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(title)
+                    .accessibilityValue(footerExpanded ? "介绍已展开" : "介绍已隐藏")
+                    .accessibilityHint("点按展开或收起介绍")
+                } else {
+                    Text(title).font(.footnote.weight(.semibold)).foregroundStyle(DDPalette.textSecondary)
+                        .padding(.leading, DDSettingsMetrics.cardPaddingH)
+                }
             }
             VStack(spacing: 0) { content() }
                 .padding(.horizontal, DDSettingsMetrics.cardPaddingH)
@@ -278,10 +308,13 @@ struct DDGlassSection<Content: View>: View {
                 .ddLiquidGlassCard(cornerRadius: DDSettingsMetrics.cardRadius)
                 // 第十二轮：不再叠 shadow——玻璃卡本身已有边缘高光，阴影在弹出/滚动时逐帧离屏合成；
                 // 玻璃卡是静态底衬+折射边（非 hero 不真采样），滚动零采样
-            if let footer {
+            if let footer, !footerExpandable || footerExpanded {
                 Text(footer).font(.footnote).foregroundStyle(DDPalette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, DDSettingsMetrics.cardPaddingH)
+                    .transition(.asymmetric(
+                        insertion: .opacity.combined(with: .move(edge: .top)),
+                        removal: .opacity.combined(with: .move(edge: .top))))
             }
         }
     }
@@ -364,6 +397,31 @@ struct DDSettingTexts: View {
     }
 }
 
+/// 展开后的介绍文字：与标题列左对齐，展开/回收时从标题下方滑入滑出
+struct DDSettingSubtitleText: View {
+    let text: String
+    var body: some View {
+        Text(text).font(.footnote).foregroundStyle(DDPalette.textSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, DDSettingsMetrics.textLeading)
+            .padding(.bottom, 10)
+            .transition(.asymmetric(
+                insertion: .opacity.combined(with: .move(edge: .top)),
+                removal: .opacity.combined(with: .move(edge: .top))))
+    }
+}
+
+/// 标题旁的展开指示：收起朝下，展开转朝上；只是指示，点按区是整个标题
+struct DDSettingExpandChevron: View {
+    let expanded: Bool
+    var body: some View {
+        Image(systemName: "chevron.down")
+            .font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+            .rotationEffect(.degrees(expanded ? 180 : 0))
+    }
+}
+
 /// 设置行：苹果「设置」同款渐变圆角图标块（白图标）+ 标题 / 小字说明 + 右侧控件。
 /// `tint` 只传 DDSettingTint 这 5 个色，同一分组用同一色。
 struct DDSettingRow<Trailing: View>: View {
@@ -373,21 +431,54 @@ struct DDSettingRow<Trailing: View>: View {
     var subtitle: String? = nil
     /// ScrollView 里 NavigationLink 没有系统箭头，设置页的跳转行手动补
     var showsChevron = false
+    /// 介绍默认隐藏：上面标题 + 右侧按键不变，点标题在下方展开/回收介绍（带过渡）。
+    /// 跳转行点标题是进页面，不开启，说明照旧常显。
+    var expandableSubtitle = false
     @ViewBuilder var trailing: () -> Trailing
+    @State private var subtitleExpanded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var canExpand: Bool { expandableSubtitle && subtitle != nil }
 
     var body: some View {
-        HStack(spacing: DDSettingsMetrics.rowIconSpacing) {
-            DDSettingIcon(icon: icon, tint: tint)
-            DDSettingTexts(title: title, subtitle: subtitle)
-            Spacer(minLength: 8)
-            trailing()
-            if showsChevron {
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: DDSettingsMetrics.rowIconSpacing) {
+                if canExpand {
+                    Button {
+                        withAnimation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.86)) {
+                            subtitleExpanded.toggle()
+                        }
+                    } label: {
+                        HStack(spacing: DDSettingsMetrics.rowIconSpacing) {
+                            DDSettingIcon(icon: icon, tint: tint)
+                            Text(title).font(.body).foregroundStyle(DDPalette.textPrimary)
+                                .lineLimit(1).layoutPriority(1)
+                            DDSettingExpandChevron(expanded: subtitleExpanded)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(title)
+                    .accessibilityValue(subtitleExpanded ? "介绍已展开" : "介绍已隐藏")
+                    .accessibilityHint("点按展开或收起介绍")
+                } else {
+                    DDSettingIcon(icon: icon, tint: tint)
+                    DDSettingTexts(title: title, subtitle: subtitle)
+                }
+                Spacer(minLength: 8)
+                trailing()
+                if showsChevron {
+                    Image(systemName: "chevron.right")
+                        .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                }
+            }
+            .frame(minHeight: DDSettingsMetrics.rowMinHeight)
+            .contentShape(Rectangle())
+            if canExpand, subtitleExpanded, let subtitle {
+                DDSettingSubtitleText(text: subtitle)
             }
         }
-        .frame(minHeight: DDSettingsMetrics.rowMinHeight)
-        .contentShape(Rectangle())
+        .clipped()
     }
 }
 
@@ -396,7 +487,7 @@ struct DDFoldChevron: View {
     @Binding var expanded: Bool
     let id: String
     var body: some View {
-        Button { withAnimation(.snappy(duration: 0.2)) { expanded.toggle() } } label: {
+        Button { withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) { expanded.toggle() } } label: {
             Image(systemName: "chevron.right")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(.tertiary)
@@ -417,13 +508,44 @@ struct DDSettingSegmentedRow<Content: View>: View {
     let tint: Color
     let title: String
     var subtitle: String? = nil
+    /// 介绍默认隐藏，点标题在标题与分段控件之间展开/回收；分段控件本身不变
+    var expandableSubtitle = false
     @ViewBuilder var content: () -> Content
+    @State private var subtitleExpanded = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var canExpand: Bool { expandableSubtitle && subtitle != nil }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: DDSettingsMetrics.rowIconSpacing) {
-                DDSettingIcon(icon: icon, tint: tint)
-                DDSettingTexts(title: title, subtitle: subtitle)
+                if canExpand {
+                    Button {
+                        withAnimation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.86)) {
+                            subtitleExpanded.toggle()
+                        }
+                    } label: {
+                        HStack(spacing: DDSettingsMetrics.rowIconSpacing) {
+                            DDSettingIcon(icon: icon, tint: tint)
+                            Text(title).font(.body).foregroundStyle(DDPalette.textPrimary)
+                                .lineLimit(1).layoutPriority(1)
+                            DDSettingExpandChevron(expanded: subtitleExpanded)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(title)
+                    .accessibilityValue(subtitleExpanded ? "介绍已展开" : "介绍已隐藏")
+                    .accessibilityHint("点按展开或收起介绍")
+                } else {
+                    DDSettingIcon(icon: icon, tint: tint)
+                    DDSettingTexts(title: title, subtitle: subtitle)
+                }
                 Spacer(minLength: 0)
+            }
+            if canExpand, subtitleExpanded, let subtitle {
+                DDSettingSubtitleText(text: subtitle)
+                    .padding(.bottom, -10)
             }
             content()
                 .frame(maxWidth: .infinity)
@@ -431,6 +553,7 @@ struct DDSettingSegmentedRow<Content: View>: View {
         }
         .padding(.vertical, 8)
         .contentShape(Rectangle())
+        .clipped()
     }
 }
 
@@ -451,7 +574,7 @@ struct DDSettingToggleRow: View {
         _value = AppStorage(wrappedValue: defaultValue, key)
     }
     var body: some View {
-        DDSettingRow(icon: icon, tint: tint, title: title, subtitle: subtitle) {
+        DDSettingRow(icon: icon, tint: tint, title: title, subtitle: subtitle, expandableSubtitle: true) {
             Toggle(title, isOn: $value).labelsHidden().tint(Color(uiColor: .systemGreen))
                 .accessibilityIdentifier(id)
         }
@@ -545,7 +668,7 @@ private struct DDSettingsHashtagRow: View {
     @AppStorage(DYHashtagFilter.storageKey) private var blockedHashtags = ""
     var body: some View {
         NavigationLink {
-            DYHashtagFilterScreen(currentTags: [], embedded: true)
+            DDDeferredPage { DYHashtagFilterScreen(currentTags: [], embedded: true) }
         } label: {
             DDSettingRow(icon: "eye.slash.fill", tint: DDSettingTint.blue, title: "按关键词屏蔽视频", showsChevron: true) {
                 let n = DYHashtagFilter(rawValue: blockedHashtags).tags.count
@@ -563,7 +686,7 @@ private struct DDSettingsStorageRow: View {
     @State private var cacheText: String?
     var body: some View {
         NavigationLink {
-            DYStorageScreen(onCleared: onCleared)
+            DDDeferredPage { DYStorageScreen(onCleared: onCleared) }
         } label: {
             DDSettingRow(icon: "externaldrive.fill", tint: DDSettingTint.green, title: "储存空间",
                          subtitle: "视频缓存、离线视频", showsChevron: true) {
@@ -590,7 +713,7 @@ private struct DDSettingsNoticesRow: View {
     let accent: Color
     @ObservedObject private var notices = ODNoticeStore.shared
     var body: some View {
-        NavigationLink { ODNoticesScreen(accent: accent) } label: {
+        NavigationLink { DDDeferredPage { ODNoticesScreen(accent: accent) } } label: {
             DDSettingRow(icon: "bell.badge.fill", tint: DDSettingTint.blue, title: "通知",
                          subtitle: notices.unread > 0 ? "有 \(notices.unread) 条新通知" : "dou一下 更新内容",
                          showsChevron: true) {
@@ -721,6 +844,8 @@ struct DDAboutScreen: View {
                              subtitle: "参考") { EmptyView() }
                 DDSettingRow(icon: "heart.fill", tint: DDSettingTint.gray, title: "jiajia2222/Moumusic",
                              subtitle: "参考") { EmptyView() }
+                DDSettingRow(icon: "heart.fill", tint: DDSettingTint.gray, title: "liuliuya2333/LiLite（轻哩）",
+                             subtitle: "流畅度优化借鉴 / 移植") { EmptyView() }
             }
             DDGlassSection(title: "GitHub", footer: "开源免费 · 非官方。") {
                 DDSettingRow(icon: "play.rectangle.fill", tint: DDSettingTint.gray, title: "dou-yixia",

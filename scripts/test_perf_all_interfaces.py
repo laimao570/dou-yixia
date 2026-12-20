@@ -26,11 +26,11 @@ ck("封面构建时命中", "_uiImage = State(initialValue: item.coverURLs.lazy"
 ck("封面 body 不扫候选", "uiImage ?? memoryHit" not in home)
 
 ck("标题默认静止", "var active: Bool = false" in home)
-ck("Netflix点选标题滚动", "active: selected" in home)
+ck("Netflix原标题不滚动", "active: false" in home and "active: selected" not in home)
 ck("Netflix预览标题滚动", "font: .headline, color: fg, rewind: true, active: true" in home)
 ck("Bilibili点选标题滚动", home.count("titleActive: selectedCardID == item.id") == 2)
 ck("YouTube/Bilibili标题认点选", home.count("active: titleActive") == 2)
-ck("再点同一张打开", home.count("if selectedCardID == item.id { open(item) }") == 2)
+ck("点标题预览封面直达", home.count("titleAction: { toggleCardPreview(item) }") == 2 and home.count("action: { open(item) }") == 2)
 
 search = read("DYSearchPresentation.swift")
 ck("搜索细分词惰性横滑", "LazyHStack(spacing: 8)" in search)

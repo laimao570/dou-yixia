@@ -397,7 +397,7 @@ struct DYDraggableSearchButton: ViewModifier {
     /// 不再经 UIKit tap——展开后点搜索收不回的根因修复（消息/视频两页）。
     var fanExpanded: Bool = false
     /// 长按进入扇形滑选的等待时长（视频菜单传更短值，减少点按迟滞感）
-    var holdDuration: TimeInterval = 0.35
+    var holdDuration: TimeInterval = 0.22
     /// 按钮底边距屏幕底的最小留白：消息页圆钮在内容层、底栏胶囊盖在
     /// 上面，拖进胶囊区会被盖住点不动，钳住不让拖进去（旧存位也钳回）
     var bottomClearance: CGFloat = 0
@@ -421,7 +421,7 @@ struct DYDraggableSearchButton: ViewModifier {
          onTap: @escaping () -> Void, onLongPress: @escaping () -> Void = {},
          onDragStart: @escaping () -> Void = {},
          fanExpanded: Bool = false,
-         holdDuration: TimeInterval = 0.35,
+         holdDuration: TimeInterval = 0.22,
          bottomClearance: CGFloat = 0,
          onFanScrubBegan: (() -> Void)? = nil,
          onFanScrubChanged: ((CGSize) -> Void)? = nil,
@@ -553,7 +553,7 @@ private struct DYSearchGestureOverlay: UIViewRepresentable {
     var onDragChanged: (CGSize) -> Void
     var onDragEnded: () -> Void
     var fanExpanded: Bool = false
-    var holdDuration: TimeInterval = 0.35
+    var holdDuration: TimeInterval = 0.22
     var onFanScrubBegan: (() -> Void)? = nil
     var onFanScrubChanged: ((CGSize) -> Void)? = nil
     var onFanScrubEnded: ((CGSize) -> Void)? = nil
@@ -595,7 +595,7 @@ private final class DYSearchGestureView: UIView, UIGestureRecognizerDelegate {
     var onDragChanged: (CGSize) -> Void = { _ in }
     var onDragEnded: () -> Void = {}
     var fanExpanded: Bool = false
-    var holdDuration: TimeInterval = 0.35
+    var holdDuration: TimeInterval = 0.22
     var onFanScrubBegan: (() -> Void)? = nil
     var onFanScrubChanged: ((CGSize) -> Void)? = nil
     var onFanScrubEnded: ((CGSize) -> Void)? = nil
@@ -752,8 +752,8 @@ private final class DYSearchGestureView: UIView, UIGestureRecognizerDelegate {
 /// 簇本身给足显式 frame（见两页），外圈按钮不再落在父容器布局边界外，
 /// 这是消息页外圈按钮此前无反应的根因。
 enum DYFanMotion {
-    static let expand = Animation.spring(response: 0.38, dampingFraction: 0.74)
-    static let collapse = Animation.spring(response: 0.30, dampingFraction: 0.86)
+    static let expand = Animation.spring(response: 0.28, dampingFraction: 0.80)
+    static let collapse = Animation.spring(response: 0.20, dampingFraction: 0.90)
 }
 
 /// 第二十二轮追加（全界面拖动释放统一口径）：手指偏移 → 外圈项。
@@ -841,7 +841,7 @@ struct DYFanPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.90 : 1)
-            .animation(.spring(response: 0.20, dampingFraction: 0.72), value: configuration.isPressed)
+            .animation(.snappy(duration: 0.12), value: configuration.isPressed) // 按压反馈即时，不等弹簧
     }
 }
 
@@ -933,24 +933,25 @@ struct DYClassicBottomBar<More: View>: View {
                     .contextMenu { more().onAppear { DYBottomBarReveal.shared.poke() } }
                     .accessibilityIdentifier("douyin.more")
                     .frame(maxWidth: .infinity)
-                    if tab != .messages, showsSearch {
+                    if tab == .home, showsSearch { // 我的/消息页不出现右下悬浮搜索钮
                         // 第二十二轮追加：经典底栏右下搜索钮统一扇形交互——
                         // 长按展开后点选（原展开点击）或按住拖到外围松开释放，
                         // 外圈推荐/朋友/直播/搜索；轻点搜索、短按拖动移位不变。
                         channelFanCluster
                             .padding(.bottom, barShown ? 74 : 0)
                             .frame(maxWidth: .infinity, alignment: .trailing)
-                            .animation(.spring(response: 0.45, dampingFraction: 0.82), value: barShown)
+                            // 位移动画跟随显隐同一事务（reveal/hide 的 withAnimation），
+                            // 不再叠第二条弹簧抢帧，胶囊与搜索钮同步不抖。
                             .transition(.scale.combined(with: .opacity))
                     }
                 }
                 .frame(maxWidth: .infinity)
-                .animation(.easeOut(duration: 0.22), value: tab)
+                // 不挂整树 tab 动画：切页时它会把胶囊玻璃/扇形所有布局变化
+                // 一起动画化，偶现掉帧；选中态切换本就即时更跟手。
             }
         }
         .padding(.horizontal, 14)
         .padding(.bottom, 22)
-        .animation(.easeOut(duration: 0.2), value: immersive)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("douyin.bottomBar")
     }
@@ -1078,6 +1079,35 @@ struct DYClassicBottomBar<More: View>: View {
 
     private func item(_ title: String, symbol: String, selected: Bool, badge: Int = 0, index: Int = 0,
                       action: @escaping () -> Void) -> some View {
+        // Equatable 隔离：未读数/频道等父级状态变化时，未变的项不重绘，
+        // 胶囊不再整排图标文字跟着重算（偶现卡顿来源之一）。
+        DYBottomBarItem(title: title, symbol: symbol, selected: selected, badge: badge,
+                        index: index, shown: barShown, ink: ink, subInk: subInk,
+                        danger: theme.status.danger.color(for: scheme), action: action)
+            .equatable()
+    }
+
+}
+
+
+/// 胶囊单项（Equatable）：字段不变不重绘，action 闭包不参与比较。
+struct DYBottomBarItem: View, Equatable {
+    let title: String
+    let symbol: String
+    let selected: Bool
+    let badge: Int
+    let index: Int
+    let shown: Bool
+    let ink: Color
+    let subInk: Color
+    let danger: Color
+    let action: () -> Void
+    static func == (a: Self, b: Self) -> Bool {
+        a.title == b.title && a.symbol == b.symbol && a.selected == b.selected
+            && a.badge == b.badge && a.index == b.index && a.shown == b.shown
+            && a.ink == b.ink && a.subInk == b.subInk && a.danger == b.danger
+    }
+    var body: some View {
         Button(action: action) {
             VStack(spacing: 3) {
                 Image(systemName: symbol)
@@ -1088,7 +1118,7 @@ struct DYClassicBottomBar<More: View>: View {
                                 .font(.system(size: 10, weight: .bold).monospacedDigit())
                                 .foregroundStyle(DDPalette.onMedia)
                                 .padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
-                                .background(Capsule().fill(theme.status.danger.color(for: scheme)))
+                                .background(Capsule().fill(danger))
                                 .offset(x: 12, y: -6)
                         }
                     }
@@ -1103,11 +1133,10 @@ struct DYClassicBottomBar<More: View>: View {
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .modifier(DYBottomBarItemReveal(index: index, shown: barShown))
+        .modifier(DYBottomBarItemReveal(index: index, shown: shown))
         .accessibilityLabel(title)
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
-
 }
 
 /// The current video supplies its existing controls and callbacks; moving

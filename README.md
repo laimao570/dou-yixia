@@ -27,28 +27,24 @@ iPhone / iPad 原生第三方抖音客户端 · iOS 26+ · 开源免费 · 非�
 
 ## 🆕 最新版本更新
 
-### `v1.3.0`
+### `v1.3.1`
 
 **修复**
 
-- 画面文字超幅修复：大画面铺满收紧裁切、小画面完整居中，左下介绍拉到底部，设置删画面样式。
-- 下拉刷新真拉官方新数据，海报与网格一起换，失败有提示。
-- 消息页布局恢复 1.2.2 紧凑版，右下菜单颜色与视频页统一并适配四档玻璃。
+- 推荐默认不含直播，设置开关真正生效；下拉刷新真拉新数据
+- 界面模式居中，直播封面与内容匹配，热搜海报无内容不上墙
+- Netflix 标题不滚动、去静音徽标，搜索页空白修复
+- 大小画幅统一、上下同色；朋友页真没有只显示没有新作品
+- 我的页去悬浮钮，消息页液态玻璃与行高统一
 
 **优化**
 
-- 全局流畅优化，删诊断探针等冗余代码约 830 行，删设置里的反馈。
-- 视频上下滑卡顿治理，聊天页布局不动只治卡顿，设置页排布统一防卡顿。
-- 左上角界面模式菜单缩小变窄。
+- Bilibili/YouTube 点标题预览加标题滚动
+- 设置介绍点标题展开，按钮响应提速，底部胶囊卡顿修复
 
 **新增**
 
-- 首页大改：Netflix 顶部改为官方热搜动态海报，自动播放，显示排名与热搜词。
-- 三布局统一页签推荐 / 朋友 / 关注 / 直播，右侧搜索框点跳搜索页。
-- 布局按钮下放到下方功能区，放在我的后面。
-- 朋友栏时间优先，结合密友 > 互关 > 粉丝；关注剔除互关；官方数据优先，本地算法辅助。
-
----
+- 视频页双击顶部刷新；全屏按钮下显示点赞评论收藏转发量
 
 ## ✨ 核心亮点
 
@@ -207,12 +203,12 @@ open dou-yixia.xcodeproj
 
 ## 四、迭代版本历史
 
-只保留最新版本，完整说明见 [CHANGES-KAI.md](CHANGES-KAI.md) 与 [`docs/releases/v1.3.0.md`](docs/releases/v1.3.0.md)。
+只保留最新版本，完整说明见 [CHANGES-KAI.md](CHANGES-KAI.md) 与 [`docs/releases/v1.3.1.md`](docs/releases/v1.3.1.md)。
 
 <table width="100%">
 <colgroup><col width="14%"><col width="86%"></colgroup>
 <tr><th align="left" nowrap>版本</th><th align="left" nowrap>内容</th></tr>
-<tr><td valign="top" nowrap>v1.3.0</td><td valign="top" nowrap><b>修复</b>：画面超幅、下拉刷新、消息布局菜单；<b>优化</b>：全局流畅删冗余、视频滑动与聊天卡顿、设置统一；<b>新增</b>：热搜动态海报、三布局统一页签、布局按钮下放</td></tr>
+<tr><td valign="top" nowrap>v1.3.1</td><td valign="top" nowrap><b>修复</b>：推荐剔直播、刷新、海报封面、搜索空白、画幅、朋友页、消息布局；<b>优化</b>：点标题预览、设置展开、按钮响应、底部胶囊；<b>新增</b>：双击顶部刷新、四项数据量</td></tr>
 </table>
 
 ---
@@ -234,6 +230,7 @@ dou一下基于 DouDuo 修改，其余开源项目为参考。每个文件对应
 <tr><td valign="top" nowrap><a href="https://github.com/Amor5207/douyin-tv">Amor5207/douyin-tv</a></td><td valign="top" nowrap>登录与签名思路参考</td><td valign="top" nowrap>参考</td></tr>
 <tr><td valign="top" nowrap><a href="https://github.com/xianyulolo8/douyin-spark">xianyulolo8/douyin-spark</a></td><td valign="top" nowrap>私信结构思路参考</td><td valign="top" nowrap>参考</td></tr>
 <tr><td valign="top" nowrap><a href="https://github.com/jiajia2222/Moumusic">jiajia2222/Moumusic</a></td><td valign="top" nowrap>流畅度思路参考</td><td valign="top" nowrap>参考</td></tr>
+<tr><td valign="top" nowrap><a href="https://github.com/liuliuya2333/LiLite">liuliuya2333/LiLite（轻哩）</a></td><td valign="top" nowrap>流畅度优化借鉴 / 移植（详情延迟构建、视图隔离、玻璃收紧），PolyForm Noncommercial 许可</td><td valign="top" nowrap>借鉴 / 移植</td></tr>
 </table>
 
 dou一下以 [GPL-3.0](LICENSE) 发布。

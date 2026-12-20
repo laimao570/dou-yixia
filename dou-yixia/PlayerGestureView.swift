@@ -9,7 +9,7 @@ import UIKit
 // 起手那一帧定轴，整段锁死，中途不改（=你说的"一发力就定方向"）。
 struct PlayerGestureView: UIViewRepresentable {
     var onSingleTap: () -> Void
-    var onDoubleTap: (CGFloat, CGFloat) -> Void          // (触点x, 宽度)
+    var onDoubleTap: (CGFloat, CGFloat, CGFloat, CGFloat) -> Void  // (触点x, 触点y, 宽度, 高度)
     var onLongPress: (Bool) -> Void                       // pressing
     /// 小红书同款：长按 2 倍速后手指下滑一段 → 锁定 2 倍速（松手也不恢复）
     var onLongPressLock: () -> Void = {}
@@ -120,7 +120,8 @@ struct PlayerGestureView: UIViewRepresentable {
 
         @objc func handleDouble(_ g: UITapGestureRecognizer) {
             guard let v = view else { return }
-            parent.onDoubleTap(g.location(in: v).x, v.bounds.width)
+            let loc = g.location(in: v)
+            parent.onDoubleTap(loc.x, loc.y, v.bounds.width, v.bounds.height)
         }
 
         @objc func handleLong(_ g: UILongPressGestureRecognizer) {

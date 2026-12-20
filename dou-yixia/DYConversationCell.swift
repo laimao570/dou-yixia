@@ -79,11 +79,8 @@ struct DYConversationCell: View, Equatable {
                             Spacer(minLength: 8)
                             Text(row.time).font(.system(size: 13)).foregroundStyle(DDPalette.textSecondary).lineLimit(1)
                         }
-                        if let senderLine {
-                            Text(senderLine).font(.system(size: 14)).foregroundStyle(DDPalette.textPrimary).lineLimit(1)
-                        }
                         HStack(alignment: .center, spacing: 8) {
-                            Text(contentLine).font(.system(size: 14)).foregroundStyle(DDPalette.textSecondary)
+                            Text(senderLine.map { "\($0)：\(contentLine)" } ?? contentLine).font(.system(size: 14)).foregroundStyle(DDPalette.textSecondary)
                                 .lineLimit(1).truncationMode(.tail)
                             Spacer(minLength: 0)
                             badge
@@ -95,7 +92,7 @@ struct DYConversationCell: View, Equatable {
         .foregroundStyle(DDPalette.textPrimary)
         .padding(.horizontal, compact ? 8 : 14)
         .padding(.vertical, compact ? 12 : 10)
-        .frame(maxWidth: .infinity, minHeight: compact ? 76 : 76)
+        .frame(maxWidth: .infinity, height: 76)
         .overlay(alignment: .bottom) {
             Rectangle().fill(.separator).frame(height: 0.5)
                 .padding(.leading, compact ? 8 : 80).padding(.trailing, compact ? 8 : 14)
@@ -109,8 +106,11 @@ struct DYConversationCell: View, Equatable {
         CachedAsyncImage(url: row.avatar.flatMap(URL.init(string:)), thumbnailMaxPixel: 256) { image in
             image.resizable().scaledToFill()
         } placeholder: {
-            Image(systemName: "person.crop.circle.fill").resizable().scaledToFit()
-                .foregroundStyle(DDPalette.textSecondary)
+            ZStack {
+                Circle().fill(Color.primary.opacity(0.08))
+                Image(systemName: "person.fill").font(.system(size: 24))
+                    .foregroundStyle(DDPalette.textSecondary)
+            }
         }
         .frame(width: compact ? 48 : 56, height: compact ? 48 : 56).clipShape(.circle)
         .overlay(alignment: .bottomTrailing) {

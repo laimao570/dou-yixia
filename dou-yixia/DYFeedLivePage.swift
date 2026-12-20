@@ -1,15 +1,18 @@
 import AVFoundation
 import SwiftUI
 
-/// 推荐流新增内容的开关（设置 → 推荐与内容），默认都开。
+/// 推荐流新增内容的开关（设置 → 推荐与内容）。
 enum DYFeedExtras {
-    /// 推荐流里插入直播间
+    /// 「推荐里插入直播间」开关（设置 → 推荐）。默认关：所有推荐内容不含直播，
+    /// 直播只在直播页签；打开后推荐（沉浸流 + 三布局网格）里会出现直播间。
     static let liveKey = "douyin_feed_live_v1"
     /// 视频上的商品胶囊（小黄车）
     static let productKey = "douyin_feed_product_v1"
     /// 推荐里显示广告（默认开，和官方一样；关掉后推荐里不再出现广告）
     static let adKey = "douyin_feed_ads_v1"
-    static var liveEnabled: Bool { UserDefaults.standard.object(forKey: liveKey) as? Bool ?? true }
+    static var liveEnabled: Bool {
+        UserDefaults.standard.object(forKey: liveKey) as? Bool ?? false
+    }
 }
 
 extension DYAweme.FeedLive {

@@ -67,17 +67,11 @@ struct DYCoverBackdrop: View {
                     Image(decorative: cg, scale: 1).resizable().interpolation(.medium).scaledToFill()
                         .frame(width: g.size.width, height: g.size.height).clipped()
                 }
-                // 底部压黑只作用于填充层本身（在视频层之下）：信息区 / 进度条 / dock 所在
-                // 区域必须落到纯黑，否则封面模糊透出、贴着纯黑 dock 形成一条灰褐色带。
-                // 上半屏模糊保留环境光感；竖屏铺满时这层被视频盖住，零压暗。
-                // 之前在视频之上盖 200pt 黑渐变 overlay 压不住（关键位置只压到 0.7 左右），
-                // 还会压暗竖屏画面，已改到这里。
-                LinearGradient(stops: [
-                    .init(color: .clear, location: 0.52),
-                    .init(color: .black.opacity(0.88), location: 0.72),
-                    .init(color: .black, location: 0.84),
-                    .init(color: .black, location: 1.0),
-                ], startPoint: .top, endPoint: .bottom)
+                // 上下同色（洋洋截图：上半模糊灰、下半纯黑，中间断层）：
+                // 整屏均匀压暗一层，不再底部渐变到纯黑。小画面上下留边是同一张
+                // 模糊图、同一压暗，颜色一致无断层；信息区可读性由播放页底部
+                // 轻 scrim（视频层之上 140pt）负责，不靠这里压黑。
+                Color.black.opacity(0.22)
             }
         }
         .task(id: url) {

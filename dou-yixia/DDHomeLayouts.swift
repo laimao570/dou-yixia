@@ -121,7 +121,7 @@ struct DDLayoutModeButton: View {
             Text("界面模式")
                 .font(.footnote.weight(.semibold))
                 .foregroundStyle(DDPalette.textSecondary)
-                .padding(.horizontal, 10)
+                .frame(maxWidth: .infinity, alignment: .center)
                 .padding(.top, 10)
                 .padding(.bottom, 2)
             ForEach(DDHomeLayout.allCases) { m in
@@ -383,6 +383,8 @@ struct DDLayoutHomeView: View {
     @State private var hotLoaded = false
     @StateObject private var hotPlayer = DDNetflixPreviewPlayer()
     @AppStorage(DDHomeLayout.switchEnabledKey) private var layoutSwitchEnabled = true
+    /// 「推荐里插入直播间」开关（默认关）：关时推荐网格不含直播，拨动立即重算
+    @AppStorage(DYFeedExtras.liveKey) private var feedLiveOn = false
     /// 关注流 / 直播列表留在视图上：切频道不丢已加载数据，切回来不重拉第一页
     @StateObject private var followHolder = DYPagedModelHolder()
     @StateObject private var liveModel = DYLiveModel()
@@ -400,6 +402,8 @@ struct DDLayoutHomeView: View {
     @ObservedObject private var messageCache = DYMessageCache.shared
     @State private var web: DYWebTarget?
     @State private var refreshing = false
+    /// 朋友页连续翻关注流找关系作品时保持加载态，不先闪「没有新作品」
+    @State private var friendsPriming = false
     /// 自动加载更多节流：上次尝试时间 + 已停自动加载的频道（零增长/失败后停，手动重试恢复）
     @State private var lastLoadMoreAt = Date.distantPast
     @State private var stalledChannels: Set<DDHomeChannel> = []
@@ -410,7 +414,8 @@ struct DDLayoutHomeView: View {
     @State private var homeAppeared = false
     /// 第二十一轮追加：缩略图点选后在该行下方生成的预览（nil=未选）
     @State private var selectedPreviewID: String?
-    /// Bilibili/YouTube 点选卡：标题平时静止，点哪个哪个开始滚动，再点同一张打开
+    /// Bilibili/YouTube 预览卡（洋洋 2026-12-20）：点视频下方标题才开始
+    /// 静音预览+标题滚动；点封面直接打开，不再点视频触发标题滚动。
     @State private var selectedCardID: String?
     /// 下方预览静音自动播放（只播选中这一条）；沉浸页盖住主页时停，揭开恢复
     @StateObject private var previewPlayer = DDNetflixPreviewPlayer()
@@ -546,7 +551,13 @@ struct DDLayoutHomeView: View {
             } else if wasCovered && !isCovered { DDPlayback.shared.releaseCover() }
         }
         .onChange(of: selectedPreviewID) { _, _ in syncPreviewPlayback() }
+        .onChange(of: selectedCardID) { _, _ in syncPreviewPlayback() }
         .onChange(of: previewActive) { _, _ in syncPreviewPlayback() }
+        .onChange(of: feedLiveOn) { _, on in
+            // 刚打开时已加载列表里没有直播卡（拉取时被过滤），补拉一批让它立即生效；
+            // 关闭时 sectionItems 与沉浸流 task 会立即把直播卡拿掉，不用补拉。
+            if on { Task { await feed.loadMore(bridge) } }
+        }
         .onReceive(NotificationCenter.default.publisher(for: DDHomeLayout.homeCoveredNotification)) { _ in
             homeCovered = true
             previewPlayer.stop()
@@ -605,6 +616,8 @@ struct DDLayoutHomeView: View {
         case .live: .live
         }
         selectedPreviewID = nil
+        selectedCardID = nil
+        previewPlayer.stop()
         ensureLoaded(c)
     }
 
@@ -619,6 +632,7 @@ struct DDLayoutHomeView: View {
         withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
             homeSection = section
             selectedPreviewID = nil
+            selectedCardID = nil
         }
         channel = section.channel
         ensureLoaded(channel)
@@ -634,9 +648,14 @@ struct DDLayoutHomeView: View {
             }
         case .follow:
             let m = followHolder.model(bridge)
-            if m.items.isEmpty, !m.loading {
-                // refresh 而非 loadMore：失败后 hasMore 已关，loadMore 不会再拉
-                Task { await m.refresh() }
+            // refresh 而非 loadMore：失败后 hasMore 已关，loadMore 不会再拉。
+            // 朋友页不能只看关注流第一页：第一页全是普通关注时继续翻，
+            // 直到刷出关系作品、官方到底，或本轮页数上限。正在加载也排队等，
+            // 不因切页签时机错过补拉。
+            Task {
+                while m.loading { try? await Task.sleep(for: .milliseconds(100)) }
+                if m.items.isEmpty { await m.refresh() }
+                if homeSection == .friends { await primeFriends() }
             }
         case .live:
             if liveModel.rooms.isEmpty, !liveModel.loading {
@@ -652,15 +671,16 @@ struct DDLayoutHomeView: View {
             guard !refreshing, !feed.offlinePlayback else { return }
             refreshing = true
             defer { refreshing = false }
-            // 真拉官方新一批（海报 5 + 网格一屏共 36 条）再替换；
-            // 拉不到/全是旧条就明说并保留当前内容，不再静默装刷新完。
-            guard let replacement = try? await feed.prepareRefresh(bridge, want: 36),
+            // 真拉官方新一批（先要 18 条换掉首屏，替换后再补到 36）；
+            // 以前一口气要 36 条全新，官方回同批就被排除排空、误报刷新失败。
+            guard let replacement = try? await feed.prepareRefresh(bridge, want: 18),
                   !replacement.items.isEmpty else {
                 feed.showToast("刷新失败，已保留当前内容")
                 return
             }
             previewPlayer.stop()
             selectedPreviewID = nil
+            selectedCardID = nil
             heroIndex = 0
             heroScrollID = 0
             feed.replaceRecommendations(with: replacement)
@@ -674,6 +694,7 @@ struct DDLayoutHomeView: View {
             let m = followHolder.model(bridge)
             let before = m.items.first?.id
             await m.refresh()
+            if homeSection == .friends { await primeFriends() }
             if m.error != nil, m.items.first?.id == before {
                 feed.showToast("刷新失败，已保留当前内容")
             }
@@ -684,6 +705,26 @@ struct DDLayoutHomeView: View {
                 feed.showToast("刷新失败，已保留当前内容")
             }
         }
+    }
+
+    /// 朋友页补拉：关注流第一页可能全是普通关注，关系作品在后面几页。
+    /// 连续翻到至少一屏朋友作品 / 官方到底 / 本轮 8 页上限；真没有才显示空状态。
+    private func primeFriends() async {
+        guard homeSection == .friends, !friendsPriming else { return }
+        let m = followHolder.model(bridge)
+        guard Self.friendSorted(m.items).count < 12, m.hasMore, m.error == nil else { return }
+        friendsPriming = true
+        defer { friendsPriming = false }
+        var pages = 0
+        while homeSection == .friends,
+              Self.friendSorted(m.items).count < 12,
+              m.hasMore, m.error == nil, pages < 8 {
+            let before = m.items.count
+            _ = await m.loadMore()
+            pages += 1
+            if m.items.count <= before { break }
+        }
+        if !sectionItems.isEmpty { prefetchCovers() }
     }
 
     /// 滚到接近底部时触发（卡片 onAppear 调用）：节流 1.5 秒、加载中不重入、
@@ -697,6 +738,7 @@ struct DDLayoutHomeView: View {
         }
         lastLoadMoreAt = Date()
         let before = displayItems.count
+        let followBefore = followHolder.model(bridge).items.count
         switch c {
         case .recommend:
             await feed.loadMore(bridge, want: 18)
@@ -704,12 +746,26 @@ struct DDLayoutHomeView: View {
             let m = followHolder.model(bridge)
             if force, !m.hasMore, m.error != nil { m.hasMore = true }
             _ = await m.loadMore()
+            // 朋友页：这一页没刷出关系作品不等于没有，继续翻几页找；
+            // 关注页同理避免一页全互关时误判到底。
+            var extraPages = 0
+            while displayItems.count <= before, m.hasMore, m.error == nil, extraPages < 6 {
+                let pageBefore = m.items.count
+                _ = await m.loadMore()
+                extraPages += 1
+                if m.items.count <= pageBefore { break }
+            }
         case .live:
             await liveModel.load(bridge)
         }
         if displayItems.count > before {
             stalledChannels.remove(c)
             prefetchCovers()
+        } else if c == .follow, followHolder.model(bridge).hasMore,
+                  followHolder.model(bridge).items.count > followBefore {
+            // 关注流还在增长、只是本轮没刷出当前页签作品：不判停，
+            // 下拉/滚到底还能继续翻，不把「还没刷到」当「真没有」。
+            stalledChannels.remove(c)
         } else if !channelLoading {
             stalledChannels.insert(c)
         }
@@ -743,6 +799,7 @@ struct DDLayoutHomeView: View {
     }
 
     private func open(_ item: DYAweme) {
+        previewPlayer.stop()
         DDRecommendRanker.shared.recordClick(item)
         if item.live != nil {
             onImmersive("live", nil)
@@ -756,6 +813,13 @@ struct DDLayoutHomeView: View {
         }
         lastPlayedID = item.id
         onImmersive(channel.rawValue, item.id)
+    }
+
+    /// 点标题切换预览：选中即封面原地静音播放+标题滚动，再点同一标题收起停播。
+    private func toggleCardPreview(_ item: DYAweme) {
+        withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
+            selectedCardID = selectedCardID == item.id ? nil : item.id
+        }
     }
 
     // MARK: 顶栏（第十四轮追加：除左上角界面模式按钮不动，其他全部去掉；
@@ -782,17 +846,25 @@ struct DDLayoutHomeView: View {
         if layout == .douyin {
             homeScroll
         } else if displayItems.isEmpty {
-            VStack(spacing: 12) {
-                if channelLoading {
-                    ProgressView().tint(fg)
-                    Text(loadingText).font(.footnote).foregroundStyle(subFg)
-                } else {
-                    Text(channelError ?? emptyText).font(.footnote).foregroundStyle(subFg)
-                        .multilineTextAlignment(.center).padding(.horizontal, 32)
-                    Button("重试") { retry() }
-                        .font(.subheadline.weight(.semibold)).foregroundStyle(layout.accent)
+            // 空状态也要能下拉刷新（朋友页不放重试按钮，下拉就是重试）
+            ScrollView {
+                VStack(spacing: 12) {
+                    if sectionLoading {
+                        ProgressView().tint(fg)
+                        Text(loadingText).font(.footnote).foregroundStyle(subFg)
+                    } else {
+                        Text(sectionError ?? emptyText).font(.footnote).foregroundStyle(subFg)
+                            .multilineTextAlignment(.center).padding(.horizontal, 32)
+                        if homeSection != .friends {
+                            Button("重试") { retry() }
+                                .font(.subheadline.weight(.semibold)).foregroundStyle(layout.accent)
+                        }
+                    }
                 }
+                .frame(maxWidth: .infinity)
+                .padding(.top, 180)
             }
+            .refreshable { await refresh() }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             homeScroll
@@ -818,7 +890,7 @@ struct DDLayoutHomeView: View {
     }
 
     private var loadingText: String {
-        return switch homeSection {
+        switch homeSection {
         case .recommend: "正在刷推荐…"
         case .friends: "加载朋友…"
         case .follow: "加载关注…"
@@ -827,7 +899,7 @@ struct DDLayoutHomeView: View {
     }
 
     private var emptyText: String {
-        return switch homeSection {
+        switch homeSection {
         case .recommend: "暂时没有推荐"
         case .friends: "朋友还没有新作品"
         case .follow: "关注的人还没有新作品"
@@ -852,7 +924,7 @@ struct DDLayoutHomeView: View {
             if channelLoading {
                 ProgressView().tint(subFg)
                 Text("加载中…").font(.footnote).foregroundStyle(subFg)
-            } else if stalledChannels.contains(channel) {
+            } else if stalledChannels.contains(channel), homeSection != .friends {
                 Text(channel == .recommend ? "暂时没刷到更多" : "没有更多了")
                     .font(.footnote).foregroundStyle(subFg)
                 Button("再试一次") { Task { await loadMoreCurrent(force: true) } }
@@ -872,11 +944,22 @@ struct DDLayoutHomeView: View {
     private var youtubeList: some View {
         LazyVStack(spacing: 22) {
             ForEach(Array(displayItems.enumerated()), id: \.element.id) { index, item in
-                                    DDYouTubeCard(item: item, fg: fg, subFg: subFg, titleActive: selectedCardID == item.id) {
-                        if selectedCardID == item.id { open(item) } else { selectedCardID = item.id }
-                    }
+                // equatable 隔离（轻哩 StableContent 思路）：key 不变不重建整卡，
+                // 父页滚动/选中态变化不再惊动整屏卡片；选中态进 key 保闭包新鲜
+                DDStableContent(key: [item.id, String(selectedCardID == item.id),
+                                      String(previewPlayer.ready && previewPlayer.currentID == item.id),
+                                      String(item.stats.digg), String(item.stats.collect),
+                                      String(item.stats.share), item.cover ?? ""]) {
+                    DDYouTubeCard(item: item, fg: fg, subFg: subFg,
+                                  titleActive: selectedCardID == item.id,
+                                  previewPlayer: previewPlayer,
+                                  action: { open(item) },
+                                  titleAction: { toggleCardPreview(item) })
+                }
+                .equatable()
                     .id(item.id)
                     .onAppear { cardAppeared(index: index) }
+                    .onDisappear { if selectedCardID == item.id { selectedCardID = nil } }
             }
         }
         .padding(.horizontal, 16)
@@ -892,12 +975,20 @@ struct DDLayoutHomeView: View {
         let columns = contentWidth > 900 ? 4 : (contentWidth > 640 ? 3 : 2)
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: columns), spacing: 18) {
             ForEach(Array(displayItems.enumerated()), id: \.element.id) { index, item in
-                                    DDBilibiliCard(item: item, fg: fg, subFg: subFg, accent: layout.accent,
-                                   titleActive: selectedCardID == item.id) {
-                        if selectedCardID == item.id { open(item) } else { selectedCardID = item.id }
-                    }
+                DDStableContent(key: [item.id, String(selectedCardID == item.id),
+                                      String(previewPlayer.ready && previewPlayer.currentID == item.id),
+                                      String(item.stats.digg), String(item.stats.collect),
+                                      String(item.stats.share), item.cover ?? ""]) {
+                    DDBilibiliCard(item: item, fg: fg, subFg: subFg, accent: layout.accent,
+                                   titleActive: selectedCardID == item.id,
+                                   previewPlayer: previewPlayer,
+                                   action: { open(item) },
+                                   titleAction: { toggleCardPreview(item) })
+                }
+                .equatable()
                     .id(item.id)
                     .onAppear { cardAppeared(index: index) }
+                    .onDisappear { if selectedCardID == item.id { selectedCardID = nil } }
             }
         }
         .padding(.horizontal, 14)
@@ -914,7 +1005,7 @@ struct DDLayoutHomeView: View {
             configuration.label
                 .scaleEffect(configuration.isPressed ? 0.95 : 1)
                 .opacity(configuration.isPressed ? 0.88 : 1)
-                .animation(.spring(response: 0.28, dampingFraction: 0.62), value: configuration.isPressed)
+                .animation(.snappy(duration: 0.14), value: configuration.isPressed) // 按压即时反馈
         }
     }
 
@@ -927,13 +1018,15 @@ struct DDLayoutHomeView: View {
     /// 预览只在 Netflix 主页露在最上面时播：切 tab/频道/布局、搜索/作者/网页
     /// 盖住、沉浸页盖住、退后台，任一发生都停并释放，不后台白解码。
     private var previewActive: Bool {
-        layout == .douyin && mainTab == .home
+        // Netflix 下方预览卡 / Bilibili·YouTube 点标题原地预览，共用同一播放器只播一条
+        mainTab == .home
             && !homeCovered && scenePhase == .active
             && searchSession == nil && authorTarget == nil && web == nil
     }
 
     private func syncPreviewPlayback() {
-        guard previewActive, let id = selectedPreviewID,
+        let id = layout == .douyin ? selectedPreviewID : selectedCardID
+        guard previewActive, let id,
               let item = sectionItems.first(where: { $0.id == id }) else {
             previewPlayer.stop()
             return
@@ -950,13 +1043,15 @@ struct DDLayoutHomeView: View {
         let follow = followHolder.model(bridge).items
         let live = liveModel.rooms
         let followSig = follow.prefix(24).map { "\($0.id):\($0.author.follow ?? -1)/\($0.author.follower ?? -1)/\($0.author.special ?? -1):\(Int($0.publishedAt ?? 0))" }.joined(separator: ",")
-        let sig = "\(homeSection.rawValue)|\(rowSignature)|\(follow.count)|\(followSig)|\(follow.last?.id ?? "")|\(live.count)|\(live.first?.id ?? "")|\(live.last?.id ?? "")"
+        let sig = "\(homeSection.rawValue)|\(feedLiveOn)|\(rowSignature)|\(follow.count)|\(followSig)|\(follow.last?.id ?? "")|\(live.count)|\(live.first?.id ?? "")|\(live.last?.id ?? "")"
         if rowCache.sectionSignature == sig { return rowCache.sectionItems }
         var seen = Set<String>()
         let items: [DYAweme]
         switch homeSection {
         case .recommend:
-            items = feed.items.filter { seen.insert($0.id).inserted }
+            // 推荐网格跟随「推荐里插入直播间」开关：关（默认）不含直播，
+            // 旧缓存残留的直播卡也在这里挡住；开才显示官方插入的直播间
+            items = feed.items.filter { (feedLiveOn || $0.live == nil) && seen.insert($0.id).inserted }
         case .friends:
             items = Self.friendSorted(follow.filter { seen.insert($0.id).inserted })
         case .follow:
@@ -973,7 +1068,8 @@ struct DDLayoutHomeView: View {
     private var sectionLoading: Bool {
         switch homeSection {
         case .recommend: feed.loading
-        case .friends, .follow: followHolder.model(bridge).loading
+        case .friends: followHolder.model(bridge).loading || friendsPriming
+        case .follow: followHolder.model(bridge).loading
         case .live: liveModel.loading
         }
     }
@@ -1051,8 +1147,12 @@ struct DDLayoutHomeView: View {
                             Text(sectionError ?? emptyText)
                                 .font(.footnote).foregroundStyle(subFg)
                                 .multilineTextAlignment(.center).padding(.horizontal, 32)
-                            Button("重试") { retry() }
-                                .font(.subheadline.weight(.semibold)).foregroundStyle(layout.accent)
+                            // 朋友页真没有就只显示「朋友还没有新作品」，
+                            // 不放重试按钮；要重试下拉刷新即可。
+                            if homeSection != .friends {
+                                Button("重试") { retry() }
+                                    .font(.subheadline.weight(.semibold)).foregroundStyle(layout.accent)
+                            }
                         }
                     }
                     .frame(maxWidth: .infinity)
@@ -1146,9 +1246,10 @@ struct DDLayoutHomeView: View {
                     .overlay(alignment: .bottomTrailing) {
                         DDDurationBadge(item: item).fixedSize().padding(5)
                     }
-                // 第二十三轮（洋洋）：点到哪个视频下方标题才开始滚动，未选中静止
+                // 洋洋 2026-12-20：Netflix 点击后原视频下方标题不要滚动，
+                // 选中/未选中都静止截断；下方预览卡标题等其他处不改动。
                 DDMarqueeText(text: item.cardTitle, font: .caption.weight(.medium), color: fg,
-                              rewind: true, active: selected)
+                              rewind: true, active: false)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .clipped()
@@ -1192,16 +1293,7 @@ struct DDLayoutHomeView: View {
                 .frame(width: 128, height: 171)
                 .id(item.id)
                 .clipShape(.rect(cornerRadius: 12))
-                .overlay(alignment: .topLeading) {
-                    if playable {
-                        Label("静音预览", systemImage: "speaker.slash.fill")
-                            .font(.caption2.weight(.semibold))
-                            .foregroundStyle(DDPalette.textPrimary)
-                            .padding(.horizontal, 7).padding(.vertical, 3)
-                            .ddSystemGlassStatic(in: .capsule)
-                            .padding(6)
-                    }
-                }
+                // 洋洋 2026-12-20：预览照常静音播放，左上角不放「静音预览」徽标。
                 .overlay(alignment: .center) {
                     if !playable {
                         Image(systemName: "play.fill")
@@ -1226,11 +1318,22 @@ struct DDLayoutHomeView: View {
                                 .lineLimit(1).fixedSize().layoutPriority(1)
                         }
                     }
-                    // 第二十三轮：封面不放点赞量，右方也不排数据行。
                     Text(item.live != nil ? "点开直播间" : "点开全屏播放")
                         .font(.subheadline.weight(.semibold)).foregroundStyle(DDPalette.onMedia)
                         .padding(.horizontal, 16).frame(height: 34)
                         .background(Capsule().fill(Color.red))
+                    // 洋洋 2026-12-20：按钮下方加该视频点赞/评论/收藏/转发量，
+                    // 静态一行不滚动（不用跑马灯），放不下等比缩小不截断。
+                    HStack(spacing: 8) {
+                        Label(DYFormat.count(item.stats.digg), systemImage: "heart.fill")
+                        Label(DYFormat.count(item.stats.comment), systemImage: "ellipsis.bubble")
+                        Label(DYFormat.count(item.stats.collect), systemImage: "star.fill")
+                        Label(DYFormat.count(item.stats.share), systemImage: "arrowshape.turn.up.right.fill")
+                    }
+                    .font(.caption.weight(.medium)).foregroundStyle(subFg)
+                    .lineLimit(1).minimumScaleFactor(0.7).allowsTightening(true)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel("点赞量 \(item.stats.digg)，评论量 \(item.stats.comment)，收藏量 \(item.stats.collect)，转发量 \(item.stats.share)")
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -1249,9 +1352,40 @@ struct DDLayoutHomeView: View {
         }
     }
 
-    /// 顶部热搜动态海报（洋洋大改）：官方热搜词全量轮播，有多少放多少；
-    /// 每词取官方搜索第一条可播视频，当前页静音自动播放，左右滑切换，
-    /// 显示排名 + 热搜词。点海报进该视频全屏；视频还没拉到时点开该词搜索页。
+    /// 顶部热搜动态海报（洋洋大改）：官方热搜词逐词取官方搜索视频，
+    /// 当前页静音自动播放，左右滑切换，显示原排名 + 热搜词。
+    /// 洋洋 2026-12-20：词与视频必须对应，无内容/未拉到视频的词不上海报
+    /// （跳过该词，不放渐变占位页）；点海报进对应视频全屏。
+    /// 海报只认已拉到、可播、非直播、且标题/话题与热搜词对应的条目。
+    private var hotPosters: [(rank: Int, hot: DYHot, item: DYAweme)] {
+        hotWords.enumerated().compactMap { index, hot in
+            guard let item = hotItems[hot.word], item.live == nil,
+                  DDNetflixPreviewPlayer.url(for: item) != nil,
+                  Self.hotMatches(word: hot.word, item: item) else { return nil }
+            return (rank: index, hot: hot, item: item)
+        }
+    }
+
+    /// 热搜词与视频对应校验：标题/话题归一化后包含整词，或词中过半
+    /// 有效字都出现在标题/话题里（热搜词常是标题的缩写，如「2027考研开考」
+    /// 对「2027考研今日开考…」）。官方搜索偶尔把无关热门视频排前面，
+    /// 这类不对应的直接跳过，不拿来凑海报。
+    static func hotMatches(word: String, item: DYAweme) -> Bool {
+        func norm(_ t: String) -> String {
+            String(t.lowercased().unicodeScalars.filter {
+                CharacterSet.alphanumerics.contains($0)
+            }.map(Character.init))
+        }
+        let w = norm(word)
+        guard w.count >= 2 else { return false }
+        let hay = norm(item.desc + " " + (item.hashtagNames ?? []).joined(separator: " "))
+        if hay.contains(w) { return true }
+        let chars = Set(w)
+        guard !chars.isEmpty else { return false }
+        let hit = chars.filter { hay.contains($0) }.count
+        return Double(hit) / Double(chars.count) >= 0.6
+    }
+
     private func loadHot(force: Bool = false) async {
         if hotLoading { return }
         if hotLoaded, !force { return }
@@ -1265,74 +1399,67 @@ struct DDLayoutHomeView: View {
         }
         hotWords = words
         hotLoaded = true
-        if heroIndex >= words.count { heroIndex = 0; heroScrollID = 0 }
-        // 逐词取官方搜索首条可播视频，渐进填充（搜索闸门限速，不并发轰接口）；
-        // 已有缓存的词跳过，刷新时只补新词。
+        // 逐词取官方搜索里与词对应、可播、非直播的视频，渐进填充
+        // （搜索闸门限速，不并发轰接口）；已缓存且对应的词跳过，
+        // 缓存不对应/是直播的清掉重拉。第一页没有对应的再翻一页找，
+        // 两页都没有就跳过该词，海报上不出现。
         for hot in words {
-            if hotItems[hot.word] != nil { continue }
-            guard let r = try? await bridge.search(hot.word, offset: "0") else { continue }
-            if let first = r.items.first(where: { DDNetflixPreviewPlayer.url(for: $0) != nil }) ?? r.items.first {
-                hotItems[hot.word] = first
-                if hotWords.indices.contains(heroIndex), hotWords[heroIndex].word == hot.word {
+            if let cached = hotItems[hot.word], cached.live == nil,
+               DDNetflixPreviewPlayer.url(for: cached) != nil,
+               Self.hotMatches(word: hot.word, item: cached) { continue }
+            hotItems[hot.word] = nil
+            var offset = "0"
+            for _ in 0..<2 {
+                guard let r = try? await bridge.search(hot.word, offset: offset) else { break }
+                if let first = r.items.first(where: {
+                    $0.live == nil && DDNetflixPreviewPlayer.url(for: $0) != nil
+                        && Self.hotMatches(word: hot.word, item: $0)
+                }) {
+                    hotItems[hot.word] = first
                     syncHotPlayback()
+                    break
                 }
+                guard r.hasMore, !r.cursor.isEmpty, r.cursor != offset else { break }
+                offset = r.cursor
             }
         }
+        if heroIndex >= hotPosters.count { heroIndex = 0; heroScrollID = 0 }
         prefetchCovers()
     }
 
     private func syncHotPlayback() {
-        guard previewActive, selectedPreviewID == nil,
-              hotWords.indices.contains(heroIndex),
-              let item = hotItems[hotWords[heroIndex].word],
-              DDNetflixPreviewPlayer.url(for: item) != nil else {
+        let posters = hotPosters
+        guard layout == .douyin, previewActive, selectedPreviewID == nil,
+              posters.indices.contains(heroIndex) else {
             hotPlayer.stop()
             return
         }
-        hotPlayer.start(item)
+        hotPlayer.start(posters[heroIndex].item)
     }
 
     private var heroCarousel: some View {
-        let words = hotWords
+        // 只放已拉到对应视频的热搜词；一个都没有时整块不占位，
+        // 不放无内容的渐变海报（洋洋 2026-12-20）。
+        let posters = hotPosters
         return ZStack(alignment: .bottomLeading) {
-            if words.isEmpty {
-                ZStack(alignment: .bottomLeading) {
-                    LinearGradient(colors: [Color.red.opacity(0.75), Color.black.opacity(0.85)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("抖音热搜")
-                            .font(.caption.weight(.bold)).foregroundStyle(DDPalette.onMedia)
-                            .padding(.horizontal, 10).padding(.vertical, 4)
-                            .background(Capsule().fill(Color.red))
-                        Text(hotLoading ? "正在拉官方热搜…" : "热搜暂时没拉到，下拉刷新试试")
-                            .font(.title3.weight(.bold)).foregroundStyle(DDPalette.onMedia)
-                    }
-                    .padding(.horizontal, 16).padding(.bottom, 26)
-                }
-                .frame(maxWidth: .infinity)
-                .frame(height: min(max(contentWidth * 0.78, 260), 420))
-            } else {
+            if !posters.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: 0) {
-                        ForEach(Array(words.enumerated()), id: \.element.id) { index, hot in
-                            let item = hotItems[hot.word]
+                        ForEach(Array(posters.enumerated()), id: \.element.hot.id) { index, poster in
+                            let hot = poster.hot
+                            let item = poster.item
                             Button {
                                 hotPlayer.stop()
-                                if let item {
-                                    // 热搜视频不在当前页签流里：插推荐流首并按推荐频道进沉浸定位
-                                    DDRecommendRanker.shared.recordClick(item)
-                                    if !feed.items.contains(where: { $0.id == item.id }) {
-                                        feed.items.insert(item, at: 0)
-                                    }
-                                    lastPlayedID = item.id
-                                    onImmersive("recommend", item.id)
-                                } else {
-                                    DYBottomBarReveal.shared.hide()
-                                    DYSearchSession.transition { searchSession = DYSearchSession(query: hot.word) }
+                                // 热搜视频不在当前页签流里：插推荐流首并按推荐频道进沉浸定位
+                                DDRecommendRanker.shared.recordClick(item)
+                                if !feed.items.contains(where: { $0.id == item.id }) {
+                                    feed.items.insert(item, at: 0)
                                 }
+                                lastPlayedID = item.id
+                                onImmersive("recommend", item.id)
                             } label: {
                                 ZStack(alignment: .bottomLeading) {
-                                    if let item {
+                                    Group {
                                         DDLayoutCover(item: item, maxPixel: 828, aspect: 1.28)
                                             .scrollTransition(.interactive) { content, phase in
                                                 content
@@ -1348,9 +1475,6 @@ struct DDLayoutHomeView: View {
                                             .animation(.easeIn(duration: 0.2), value: hotPlayer.ready)
                                             .allowsHitTesting(false)
                                         }
-                                    } else {
-                                        LinearGradient(colors: [Color.red.opacity(0.7), Color.black.opacity(0.85)],
-                                                       startPoint: .topLeading, endPoint: .bottomTrailing)
                                     }
                                     LinearGradient(stops: [.init(color: .clear, location: 0.45),
                                                            .init(color: .black.opacity(0.55), location: 0.82),
@@ -1358,7 +1482,7 @@ struct DDLayoutHomeView: View {
                                                    startPoint: .top, endPoint: .bottom)
                                     VStack(alignment: .leading, spacing: 6) {
                                         HStack(spacing: 6) {
-                                            Text(hot.pos == nil ? "热搜 · 置顶" : "热搜 \(index + 1)")
+                                            Text(hot.pos == nil ? "热搜 · 置顶" : "热搜 \(poster.rank + 1)")
                                                 .font(.caption.weight(.bold)).foregroundStyle(DDPalette.onMedia)
                                                 .padding(.horizontal, 10).padding(.vertical, 4)
                                                 .background(Capsule().fill(Color.red))
@@ -1373,11 +1497,9 @@ struct DDLayoutHomeView: View {
                                             .font(.title2.weight(.bold)).foregroundStyle(DDPalette.onMedia)
                                             .lineLimit(2)
                                             .shadow(color: .black.opacity(0.5), radius: 4)
-                                        if let item {
-                                            Text(item.cardTitle)
-                                                .font(.subheadline).foregroundStyle(DDPalette.onMedia.opacity(0.85))
-                                                .lineLimit(1)
-                                        }
+                                        Text(item.cardTitle)
+                                            .font(.subheadline).foregroundStyle(DDPalette.onMedia.opacity(0.85))
+                                            .lineLimit(1)
                                     }
                                     .padding(.horizontal, 16)
                                     .padding(.bottom, 26)
@@ -1395,7 +1517,7 @@ struct DDLayoutHomeView: View {
                             .buttonStyle(.plain)
                             .containerRelativeFrame(.horizontal)
                             .id(index)
-                            .accessibilityLabel("热搜第\(index + 1)，\(hot.word)")
+                            .accessibilityLabel("热搜第\(poster.rank + 1)，\(hot.word)")
                         }
                     }
                     .scrollTargetLayout()
@@ -1406,7 +1528,7 @@ struct DDLayoutHomeView: View {
                 .opacity(homeAppeared ? 1 : 0)
                 .offset(y: homeAppeared ? 0 : 16)
                 // 页码：热搜条数多，指示点只显示当前/总数，不铺一排点
-                Text("\(heroIndex + 1) / \(words.count)")
+                Text("\(min(heroIndex + 1, posters.count)) / \(posters.count)")
                     .font(.caption2.weight(.semibold)).foregroundStyle(DDPalette.onMedia)
                     .padding(.horizontal, 8).padding(.vertical, 3)
                     .background(Capsule().fill(Color.black.opacity(0.35)))
@@ -1420,16 +1542,16 @@ struct DDLayoutHomeView: View {
         .onChange(of: heroIndex) { _, _ in syncHotPlayback() }
         .onChange(of: previewActive) { _, _ in syncHotPlayback() }
         .onChange(of: selectedPreviewID) { _, _ in syncHotPlayback() }
-        .onChange(of: words.count) { _, count in
+        .onChange(of: posters.count) { _, count in
             if heroIndex >= count { heroIndex = 0; heroScrollID = 0 }
         }
         // 自动轮播：停留 5 秒翻下一条；手动滑动重置计时；预览选中/切 tab 时停。
-        .task(id: "\(heroIndex)-\(mainTab)-\(words.count)-\(selectedPreviewID == nil)") {
-            guard words.count > 1, mainTab == .home, selectedPreviewID == nil else { return }
+        .task(id: "\(heroIndex)-\(mainTab)-\(posters.count)-\(selectedPreviewID == nil)") {
+            guard posters.count > 1, mainTab == .home, selectedPreviewID == nil else { return }
             try? await Task.sleep(for: .seconds(5))
             guard !Task.isCancelled else { return }
             withAnimation(.spring(response: 0.55, dampingFraction: 0.88)) {
-                heroScrollID = (heroIndex + 1) % words.count
+                heroScrollID = (heroIndex + 1) % posters.count
             }
         }
         .onAppear { syncHotPlayback() }
@@ -1722,11 +1844,16 @@ private extension DYLiveRoom {
 // MARK: - 卡片（封面/头像全部走降采样缓存管线，不原图全尺寸解码）
 
 private extension DYAweme {
-    /// 卡片封面候选（按优先序）：动态/横版备用封面 → 原比例封面 → 图文首图 → 直播封面 → 作者头像。
+    /// 卡片封面候选（按优先序）：动态/横版备用封面 → 原比例封面 → 图文首图 → 作者头像。
+    /// 直播卡只认直播间封面（live.cover / cover 同源）：拿头像或备用图顶替会
+    /// 出现封面与直播内容不匹配、头像被拉成横幅的异常；没封面就走占位。
     /// origin_cover 是首帧，有些视频首帧纯黑，只用它就会黑块；多级回退 + 黑图检测见 DDLayoutCover。
     var coverURLs: [URL] {
         var seen = Set<String>()
-        return [coverAlt, cover, images.first, live?.cover, author.avatar]
+        let candidates: [String?] = live != nil
+            ? [live?.cover, cover]
+            : [coverAlt, cover, images.first, author.avatar]
+        return candidates
             .compactMap { $0 }
             .filter { !$0.isEmpty && seen.insert($0).inserted }
             .compactMap(URL.init(string:))
@@ -1911,6 +2038,7 @@ private struct DDLayoutCover: View {
     let maxPixel: Int
     let aspect: CGFloat
     @State private var uiImage: UIImage?
+    @State private var shownID: String?
     @State private var failedAll = false
 
     init(item: DYAweme, maxPixel: Int, aspect: CGFloat) {
@@ -1918,9 +2046,11 @@ private struct DDLayoutCover: View {
         self.maxPixel = maxPixel
         self.aspect = aspect
         // 构建时同步命中一次，body 不再每帧扫候选 URL + 近黑判定
-        _uiImage = State(initialValue: item.coverURLs.lazy
+        let hit = item.coverURLs.lazy
             .compactMap { ImageCache.shared.memoryThumb($0, maxPixel: maxPixel) }
-            .first { !Self.isNearBlack($0) })
+            .first { !Self.isNearBlack($0) }
+        _uiImage = State(initialValue: hit)
+        _shownID = State(initialValue: hit == nil ? nil : item.id)
     }
 
     var body: some View {
@@ -1934,8 +2064,13 @@ private struct DDLayoutCover: View {
                     // 占位不用近黑灰：渐变底 + 播放图标，加载中/失败都不出现纯黑块
                     LinearGradient(colors: [DDPalette.placeholder, DDPalette.elevated],
                                    startPoint: .topLeading, endPoint: .bottomTrailing)
-                    if let shown = uiImage {
-                        Image(uiImage: shown).resizable().scaledToFill()
+                    if let shown = uiImage, shownID == item.id {
+                        // 按容器实际尺寸等比填充裁切，不拉伸变形（直播方图进横卡也不歪）
+                        GeometryReader { geo in
+                            Image(uiImage: shown).resizable().scaledToFill()
+                                .frame(width: geo.size.width, height: geo.size.height)
+                                .clipped()
+                        }
                     } else {
                         VStack(spacing: 6) {
                             Image(systemName: "play.circle.fill")
@@ -1965,20 +2100,26 @@ private struct DDLayoutCover: View {
     /// 最后一张（多为作者头像）即使偏暗也用，不再回退到纯黑占位。
     private func load() async {
         // 切条时先清掉上一条的图（只留本条内存命中），不然旧封面顶着新标题（封面未跟上）
+        // shownID 绑定条目：异步回来时条目已换，旧图绝不上屏（封面与内容不匹配）
+        let id = item.id
         uiImage = memoryHit
+        shownID = uiImage == nil ? nil : id
         failedAll = false
         let urls = item.coverURLs
         guard !urls.isEmpty else { failedAll = true; return }
         if let hit = urls.lazy.compactMap({ ImageCache.shared.memoryThumb($0, maxPixel: maxPixel) }).first,
            !Self.isNearBlack(hit) {
             uiImage = hit
+            shownID = id
             return
         }
         for (i, url) in urls.enumerated() {
             if Task.isCancelled { return }
             guard let img = await ImageCache.shared.loadThumb(url, maxPixel: maxPixel) else { continue }
+            if Task.isCancelled { return }
             if i < urls.count - 1, Self.isNearBlack(img) { continue }
             uiImage = img
+            shownID = id
             return
         }
         failedAll = true
@@ -2044,17 +2185,35 @@ private struct DDYouTubeCard: View {
     let fg: Color
     let subFg: Color
     var titleActive: Bool = false
+    @ObservedObject var previewPlayer: DDNetflixPreviewPlayer
+    /// 点封面直接打开；点下方标题切换静音预览+标题滚动（洋洋 2026-12-20）
     let action: () -> Void
+    let titleAction: () -> Void
     var body: some View {
-        Button(action: action) {
             VStack(alignment: .leading, spacing: 10) {
+                Button(action: action) {
                 DDLayoutCover(item: item, maxPixel: 1080, aspect: 16 / 9)
+                    .overlay {
+                        if titleActive, DDNetflixPreviewPlayer.url(for: item) != nil {
+                            DDNetflixPreviewLayer(player: previewPlayer.player) {
+                                previewPlayer.markReady(id: item.id)
+                            }
+                            .opacity(previewPlayer.ready && previewPlayer.currentID == item.id ? 1 : 0)
+                            .animation(.easeIn(duration: 0.2), value: previewPlayer.ready)
+                        }
+                    }
                     .clipShape(.rect(cornerRadius: 12))
                     .overlay(alignment: .bottomTrailing) { DDDurationBadge(item: item).padding(8) }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(item.cardTitle)
+                .accessibilityHint("点开全屏播放")
                 // 第二十二轮追加（洋洋）：标题下方作者名等往前进到作者头像
                 // 下方——元数据行脱离标题列、左对齐到头像下方起排并占满
                 // 整宽，后面点赞/收藏/转发/日期有整行宽度、显示完全。
                 VStack(alignment: .leading, spacing: 3) {
+                    Button(action: titleAction) {
                     HStack(alignment: .center, spacing: 10) {
                         DDLayoutAvatar(url: item.author.avatar).fixedSize()
                         DDMarqueeText(text: item.cardTitle, font: .body.weight(.semibold), color: fg, rewind: true, active: titleActive)
@@ -2064,16 +2223,16 @@ private struct DDYouTubeCard: View {
                             .layoutPriority(1)
                     }
                     .clipped()
+                    .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(item.cardTitle)
+                    .accessibilityHint(titleActive ? "预览播放中，再点标题停止" : "点标题开始预览")
                     metaLine
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .clipped()
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .clipped()
     }
     /// 第十八轮小修（Kai：转改成符号，不要用文字）：收藏星标 + 转发箭头符号，
     /// 与哔哩哔哩卡片/作品格同口径；直播保留「N人在看」。
@@ -2130,11 +2289,23 @@ private struct DDBilibiliCard: View {
     let subFg: Color
     let accent: Color
     var titleActive: Bool = false
+    @ObservedObject var previewPlayer: DDNetflixPreviewPlayer
+    /// 点封面直接打开；点下方标题切换静音预览+标题滚动（洋洋 2026-12-20）
     let action: () -> Void
+    let titleAction: () -> Void
     var body: some View {
-        Button(action: action) {
             VStack(alignment: .leading, spacing: 7) {
+                Button(action: action) {
                 DDLayoutCover(item: item, maxPixel: 600, aspect: 16 / 9)
+                    .overlay {
+                        if titleActive, DDNetflixPreviewPlayer.url(for: item) != nil {
+                            DDNetflixPreviewLayer(player: previewPlayer.player) {
+                                previewPlayer.markReady(id: item.id)
+                            }
+                            .opacity(previewPlayer.ready && previewPlayer.currentID == item.id ? 1 : 0)
+                            .animation(.easeIn(duration: 0.2), value: previewPlayer.ready)
+                        }
+                    }
                     .clipShape(.rect(cornerRadius: 8))
                     .overlay(alignment: .topLeading) {
                         if let viewers = item.liveViewersText {
@@ -2186,7 +2357,19 @@ private struct DDBilibiliCard: View {
                         }
                         .padding(6)
                     }
-                DDMarqueeText(text: item.cardTitle, font: .subheadline, color: fg, rewind: true, active: titleActive)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(item.cardTitle)
+                .accessibilityHint("点开全屏播放")
+                Button(action: titleAction) {
+                    DDMarqueeText(text: item.cardTitle, font: .subheadline, color: fg, rewind: true, active: titleActive)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(item.cardTitle)
+                .accessibilityHint(titleActive ? "预览播放中，再点标题停止" : "点标题开始预览")
                 // 一行无遮挡：头像+作者名（静止不滚动）+点赞+日期；
                 // 收藏/转发按原布局留在封面内左下，不变。
                 HStack(spacing: 5) {
@@ -2209,10 +2392,5 @@ private struct DDBilibiliCard: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .clipped()
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .clipped()
     }
 }

@@ -26,4 +26,5 @@ check("DYCoverBackdrop(url: live.cover" in lp and "if letterboxBlur {" in lp, "�
 check("letterboxBlur ? .clear : .black" in lr, "直播间：开填充时画面留边透明")
 check("_ = await DYCoverArt.load(c)" in fv and "let art = DYLetterboxFill.on" in fv, "预热池提前算好封面模糊图")
 check("if let hit = DYCoverArt.cached(url)" in f and ".animation(" not in f, "已缓存的同步显示、不淡入")
+check("Color.black.opacity(0.22)" in f and "LinearGradient" not in f, "上下同色：整屏均匀压暗，无底部纯黑渐变断层")
 sys.exit(1 if fails else 0)

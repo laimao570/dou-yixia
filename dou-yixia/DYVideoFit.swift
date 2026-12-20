@@ -74,12 +74,12 @@ enum DYVideoFit {
         (videoAspect < 1) == (screenAspect < 1)
     }
 
-    /// 大/小分界收紧（洋洋截图：拉大画幅后画面内文字超幅被裁）：
-    /// 比例相差在 1.08 倍内才算大画面铺满，裁切总量封顶约 7%（单边约 3.5%），
-    /// 贴边字幕基本不超幅。9:16 竖视频与竖屏手机相差约 1.22 倍——旧判定铺满要裁掉
-    /// 约 18% 宽度、字幕两头被切；现按完整画面居中显示，上下留边走模糊填充。
-    /// 3:4、1:1、16:9 同理完整居中。横屏窗口对称：接近窗口比例才铺满。
-    static let largeFrameMaxRatio: Double = 1.08
+    /// 大/小画幅统一（洋洋定）：大画面一律全屏铺满、尺寸完全一致（9:16 等竖屏
+    /// 与竖屏手机相差约 1.22 倍，归大画面，不再留上下色带）；小画面一律满宽
+    /// 完整居中（3:4、1:1、16:9 同宽同位置，上下留边走同色模糊填充）。
+    /// 分界 1.35 倍：大画面裁切封顶约 26%（单边约 13%），等比裁切不拉伸、文字不变形。
+    /// 横屏窗口对称：接近窗口比例的大画面铺满，其余满高居中。
+    static let largeFrameMaxRatio: Double = 1.35
 
     static func isLargeFrame(videoAspect: Double, screenAspect: Double) -> Bool {
         guard videoAspect > 0, screenAspect > 0 else { return false }

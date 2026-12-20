@@ -3,6 +3,26 @@ import SwiftUI
 import UIKit
 import Observation
 
+// MARK: - 流畅度隔离组件（借鉴/移植自轻哩 LiLite，liuliuya2333/LiLite，
+// PolyForm Noncommercial 许可，洋洋已接受署名；致谢见 README 与设置→关于）
+
+/// 详情延迟构建：NavigationLink 创建时就会跑 destination 闭包，列表/设置
+/// 一屏链接等于预建一屏目标页。包一层后目标页只在真正推入时才构建。
+struct DDDeferredPage<Content: View>: View {
+    let make: () -> Content
+    init(@ViewBuilder _ make: @escaping () -> Content) { self.make = make }
+    var body: some View { make() }
+}
+
+/// equatable 隔离：重子视图只在 key 变化时重绘。卡片输入含闭包（永不相等），
+/// 不隔离时父页每轮重算都连带重建整屏卡片；key 只放真正影响显示的 plain 值。
+struct DDStableContent<Key: Equatable, Content: View>: View, Equatable {
+    let key: Key
+    @ViewBuilder let content: () -> Content
+    nonisolated static func == (a: Self, b: Self) -> Bool { a.key == b.key }
+    var body: some View { content() }
+}
+
 struct DDColor {
     let light: Color
     let dark: Color
@@ -291,9 +311,11 @@ struct DDLiquidGlassModifier<S: Shape>: ViewModifier {
             .overlay {
                 if !light {
                     // 滑动中 hero 停采样也停阴影：阴影离屏合成压在移动画面上是拖帧源
+                    // 阴影恒定不随滑动闸开关：半径/透明度来回切会让离屏阴影
+                    // 反复重建，胶囊偶现一帧卡顿；恒定阴影可被系统缓存复用。
                     DDGlassRefractionEdge(shape: shape)
-                        .shadow(color: .black.opacity(hero && !paging ? 0.14 : 0),
-                                radius: hero && !paging ? 8 : 0, y: hero && !paging ? 3 : 0)
+                        .shadow(color: .black.opacity(hero ? 0.14 : 0),
+                                radius: hero ? 8 : 0, y: hero ? 3 : 0)
                 }
             }
             // 透明侧（含混合悬浮钮）专属加深一圈描边，单层 stroke 零采样；
@@ -330,11 +352,11 @@ extension View {
     func ddLiquidGlassCard(cornerRadius: CGFloat = 26, interactive: Bool = false) -> some View {
         ddLiquidGlass(in: .rect(cornerRadius: cornerRadius), interactive: interactive)
     }
-    /// 扇形外圈：同配方静态底衬，展开也不真采样（玻璃只留
+    /// 扇形外圈：同配方静态底衬，展开也不真采样（轻哩口径：玻璃只留
     /// 控件层且数量受控）。真采样全 App 只剩底部胶囊一颗，展开扇形
     /// 4-5 颗外圈压在视频/滚动背景上逐帧采样是展开瞬间掉帧源。
     func ddLiquidGlassFan(expanded: Bool) -> some View {
-        modifier(DDLiquidGlassModifier(shape: Circle(), sampling: false, role: .floating, hero: false))
+        modifier(DDLiquidGlassModifier(shape: Circle(), sampling: false, role: .floating, hero: false, light: !expanded))
     }
 }
 

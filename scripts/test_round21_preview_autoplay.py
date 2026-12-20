@@ -26,7 +26,7 @@ checks = [
      and "点开全屏播放" in home),
     ("首帧就绪才淡入不闪黑", "isReadyForDisplay" in home and "markReady(id: item.id)" in home
      and "previewPlayer.ready && previewPlayer.currentID == item.id" in home),
-    ("静音预览标识", "静音预览" in home and "speaker.slash.fill" in home),
+    ("无静音预览徽标", 'Label("静音预览"' not in home and "speaker.slash.fill" not in home),
     ("滑回恢复滑走停", ".onAppear { syncPreviewPlayback() }" in home),
     ("CDN带头防403", "DYMedia.asset(candidates[candidateIndex])" in home),
 ]

@@ -458,8 +458,11 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
     })();
     """
 
-    func fetchFeed() async throws -> (items: [DYAweme], hasMore: Bool) {
-        refreshIndex += 1
+    /// pullDown = 下拉刷新首批：传 pull_type=1 并把 refresh_index 复位，
+    /// 告诉官方这是刷新而不是上拉续拉。以前刷新也走 pull_type=2，
+    /// 官方按续拉回同一批头部内容，排除当前列表后被排空、误报刷新失败。
+    func fetchFeed(pullDown: Bool = false) async throws -> (items: [DYAweme], hasMore: Bool) {
+        if pullDown { refreshIndex = 1 } else { refreshIndex += 1 }
         #if DEBUG
         // 复现「开 App 时拉推荐失败」：前 N 次直接当网络失败（DOUYIXIA_FAIL_FEED=N）
         if let n = ProcessInfo.processInfo.environment["DOUYIXIA_FAIL_FEED"].flatMap(Int.init), refreshIndex <= n + 1 {
@@ -468,7 +471,7 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
         }
         #endif
         let args: [String: Any] = ["refresh": String(refreshIndex), "install": String(Self.installTime),
-                                   "pull": refreshIndex <= 2 ? "0" : "2"]
+                                   "pull": pullDown ? "1" : (refreshIndex <= 2 ? "0" : "2")]
         let p = try JSONDecoder().decode(DYFeedPage.self, from: try await call(Self.tabFeedJS, args: args))
         DYLiveModel.log("DDFEED idx=\(refreshIndex) \(p.diag ?? "-") more=\(p.hasMore) msg=\(p.msg ?? "-")")
         if let mix = p.mix { DYLiveModel.log("DDFEEDMIX idx=\(refreshIndex) \(mix)") }
@@ -1123,7 +1126,13 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
           return [first(v.dynamic_cover), first(v.cover), first(v.origin_cover)].find(u => u && u !== main) || null; })(),
         images: (a.images || []).map(i => first(i)).filter(Boolean),
         liveVideos: liveVideoList(a),
-        author: { name: (a.author && a.author.nickname) || '', avatar: a.author && first(a.author.avatar_thumb), secUid: a.author && a.author.sec_uid, uid: a.author && a.author.uid ? String(a.author.uid) : null, follow: a.author ? (a.author.follow_status || 0) : 0, follower: a.author ? (a.author.follower_status || 0) : 0, special: a.author ? (a.author.special_follow_status || 0) : 0 },
+        author: (() => { const au = a.author || {}, fi = au.follow_info || {};
+          const num = (...xs) => { for (const x of xs) if (typeof x === 'number' && Number.isFinite(x)) return x; return 0; };
+          return { name: au.nickname || '', avatar: first(au.avatar_thumb), secUid: au.sec_uid || null,
+            uid: au.uid ? String(au.uid) : (au.id_str || null),
+            follow: num(au.follow_status, fi.follow_status),
+            follower: num(au.follower_status, fi.follower_status),
+            special: num(au.special_follow_status, fi.special_follow_status, au.special_status) }; })(),
         awemeType: a.aweme_type || 0,
         publishedAt: typeof a.create_time === 'number' && Number.isFinite(a.create_time) && a.create_time > 0 ? a.create_time : null,
         publicationCityCode: typeof a.city === 'string' ? a.city : Number.isSafeInteger(a.city) ? String(a.city) : null,
@@ -1178,7 +1187,8 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
       const flv = compatibleLiveFLV(su);
       if (!Object.keys(hls).length && !Object.keys(flv).length) return null;
       const portrait = su.stream_orientation !== 2;
-      const cover = first(rd.cover) || first(o.avatar_large) || null;
+      // 直播封面只认直播间封面：拿主播大头像顶替会与直播内容不匹配、还被拉成横幅；没封面给 null 走占位
+      const cover = first(rd.cover) || null;
       const viewers = (rd.stats && rd.stats.user_count_str) || rd.user_count_str || (rd.user_count ? String(rd.user_count) : '');
       // 标题：直播间标题为空 / 只是「xx正在直播」时，用卡片自带的文案（a.desc），再不行用「主播名 正在直播」
       const generic = !rd.title || /正在直播$/.test(rd.title);
@@ -1336,10 +1346,12 @@ final class DYFeedModel: ObservableObject {
         return kept
     }
 
-    /// 设置里关了「推荐里插入直播间」/「推荐里显示广告」（默认都开）就把对应条目拿掉，与标签过滤同一入口生效
+    /// 「推荐里插入直播间」开关（默认关）：关时所有推荐内容不含直播，直播只在直播页签；
+    /// 开时推荐里保留官方插入的直播间。广告同理按设置过滤。
+    /// 与标签过滤同一入口生效，覆盖拉取、缓存、候选池与刷新；拨开关由页面 task 立即重过滤已加载列表。
     func withoutDisabledLive(_ items: [DYAweme]) -> [DYAweme] {
         // 键名写死成字面量：标签过滤脚本测试单独编译这段，拿不到 DYFeedExtras
-        let live = defaults.object(forKey: "douyin_feed_live_v1") as? Bool ?? true
+        let live = defaults.object(forKey: "douyin_feed_live_v1") as? Bool ?? false
         let ads = defaults.object(forKey: "douyin_feed_ads_v1") as? Bool ?? true
         return items.filter { (live || $0.live == nil) && (ads || $0.isAd != true) }
     }
@@ -1450,7 +1462,8 @@ final class DYFeedModel: ObservableObject {
     @discardableResult
     /// onFirstPlayable：列表从空到有第一条能播的就立刻回调（不等凑满 want 条），
     /// 首屏拿到第一条就起播，后面的批次在后台接着补。
-    func loadMore(_ bridge: DouyinBridge, want: Int = 6, onFirstPlayable: (() -> Void)? = nil) async -> Int {
+    func loadMore(_ bridge: DouyinBridge, want: Int = 6, onFirstPlayable: (() -> Void)? = nil,
+                  pullDownRefresh: Bool = false, maxPages: Int = 8) async -> Int {
         guard !offlinePlayback else { return 0 }
         #if DEBUG
         if ProcessInfo.processInfo.environment["DOUYIXIA_HASHTAG_FIXTURE"] == "1" {
@@ -1476,8 +1489,8 @@ final class DYFeedModel: ObservableObject {
         announceFirstIfNeeded()
         do {
             var pages = 0
-            while added < want && pages < 8 && (hasMore || items.isEmpty) {
-                let r = try await bridge.fetchFeed()
+            while added < want && pages < maxPages && (hasMore || items.isEmpty) {
+                let r = try await bridge.fetchFeed(pullDown: pullDownRefresh && pages == 0)
                 guard !Task.isCancelled, !offlinePlayback, epoch == offlineEpoch else { return added }
                 pages += 1
                 let seen = Set(items.map(\.id)).union(pool.map(\.id))
@@ -1555,8 +1568,8 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
     @ObservedObject var bridge: DouyinBridge
     @ObservedObject var feed: DYFeedModel
     @AppStorage(DYHashtagFilter.storageKey) private var blockedHashtags = ""
-    @AppStorage(DYFeedExtras.liveKey) private var feedLiveOn = true
     @AppStorage(DYFeedExtras.adKey) private var feedAdsOn = true
+    @AppStorage(DYFeedExtras.liveKey) private var feedLiveOn = false
     @Environment(\.dyHashtagFilterPresented) private var hashtagFilterPresented
     @State private var insets = EdgeInsets()
     @State var preloader = DYPreloader()
@@ -2307,7 +2320,9 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
                            onToast: { showToast($0) },
                            onDislike: { dislike(item.id) },
                            moreExtras: extras,
-                           onEnded: { playNext(after: item.id) })
+                           onEnded: { playNext(after: item.id) },
+                           // 双击视频顶部 = 刷新拉新一批（走已选推荐的刷新路：正在刷新提示/失败保留当前/成功换新批）
+                           onDoubleTapTop: active ? { tapChannel(.recommend, switchTab: selectTab) } : nil)
             .environment(\.dyOfflineVideoPlayback, offlinePlaybackContext(for: item))
             .environment(\.dyPiPChain, DYPiPChain.Hooks(next: { await pipNext(after: $0) }, settle: { pipSettle($0, $1) }))
     }
@@ -2464,6 +2479,8 @@ struct DYVideoPage: View {
     let onLike: () -> Void
     let onCollect: () -> Void
     let onDoubleTap: () -> Void
+    /// 双击视频顶部刷新拉新一批（只有推荐流传；不传时顶部双击仍点赞）
+    var onDoubleTapTop: (() -> Void)? = nil
     let onComments: () -> Void
     let onAuthor: () -> Void
     let onSavePosition: (Double) -> Void
@@ -2483,7 +2500,7 @@ struct DYVideoPage: View {
          onComments: @escaping () -> Void, onSearch: (() -> Void)? = nil, onAuthor: @escaping () -> Void, onSavePosition: @escaping (Double) -> Void,
          preloader: DYPreloader, bridge: DouyinBridge? = nil, onToast: ((String) -> Void)? = nil,
          onDislike: (() -> Void)? = nil, moreExtras: AnyView = AnyView(EmptyView()),
-         onEnded: (() -> Void)? = nil,
+         onEnded: (() -> Void)? = nil, onDoubleTapTop: (() -> Void)? = nil,
          onShowFollowing: (() -> Void)? = nil, onNavigateLeft: (() -> Void)? = nil, onBack: (() -> Void)? = nil,
          onChannelDrag: ((CGFloat, CGFloat) -> Void)? = nil,
          onChannelDragEnd: ((CGFloat, CGFloat, CGFloat, Bool) -> Void)? = nil) {
@@ -2494,6 +2511,7 @@ struct DYVideoPage: View {
         self.preloader = preloader; self.bridge = bridge; self.onToast = onToast
         self.onDislike = onDislike
         self.onEnded = onEnded
+        self.onDoubleTapTop = onDoubleTapTop
         self.onShowFollowing = onShowFollowing
         self.onNavigateLeft = onNavigateLeft
         self.onSearch = onSearch; self.moreExtras = moreExtras; self.onBack = onBack
@@ -2509,13 +2527,15 @@ struct DYVideoPage: View {
                     onDoubleTap: onDoubleTap, onComments: onComments, onSearch: onSearch ?? { environmentSearch?("") }, onAuthor: onAuthor,
                     onSavePosition: onSavePosition, preloader: preloader, bridge: bridge, onToast: onToast,
                     onDislike: onDislike, onEnded: onEnded, onShowFollowing: onShowFollowing, onNavigateLeft: onNavigateLeft,
-                    onChannelDrag: onChannelDrag, onChannelDragEnd: onChannelDragEnd)
+                    onChannelDrag: onChannelDrag, onChannelDragEnd: onChannelDragEnd,
+                    onDoubleTapTop: onDoubleTapTop)
             } else {
                 DYUpstreamVideoPage(item: item, isCurrent: isCurrent && !searchCoversVideo && !filterPresented, insets: insets, resume: resume,
                     liked: liked, collected: collected, onLike: onLike, onCollect: onCollect,
                     onDoubleTap: onDoubleTap, onComments: onComments, onSearch: onSearch ?? { environmentSearch?("") }, onAuthor: onAuthor,
                     onSavePosition: onSavePosition, preloader: preloader, bridge: bridge, onToast: onToast,
-                    onDislike: onDislike, moreExtras: moreExtras, onEnded: onEnded, onBack: onBack ?? standaloneBack)
+                    onDislike: onDislike, moreExtras: moreExtras, onEnded: onEnded, onBack: onBack ?? standaloneBack,
+                    onDoubleTapTop: onDoubleTapTop)
             }
         }
         .modifier(DYForwardFeedbackPresentation(bottomInset: insets.bottom, isCurrent: isCurrent))
@@ -2732,8 +2752,8 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
     @ObservedObject var bridge: DouyinBridge
     @ObservedObject var feed: DYFeedModel
     @AppStorage(DYHashtagFilter.storageKey) private var blockedHashtags = ""
-    @AppStorage(DYFeedExtras.liveKey) private var feedLiveOn = true
     @AppStorage(DYFeedExtras.adKey) private var feedAdsOn = true
+    @AppStorage(DYFeedExtras.liveKey) private var feedLiveOn = false
     @Environment(\.dyHashtagFilterPresented) private var hashtagFilterPresented
     @State private var insets = EdgeInsets()
     @State var preloader = DYPreloader()
@@ -3745,7 +3765,9 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
                            onChannelDrag: interactive ? { dx, width in applyChannelDrag(translation: dx, width: width) } : nil,
                            onChannelDragEnd: interactive ? { dx, predicted, width, cancelled in
                                endChannelDrag(translation: dx, predicted: predicted, width: width, cancelled: cancelled)
-                           } : nil)
+                           } : nil,
+                           // 双击视频顶部 = 刷新拉新一批（同再点已选推荐：提示/失败保留/成功换新批）
+                           onDoubleTapTop: active ? { tapChannel(.recommend) } : nil)
             .environment(\.dyOfflineVideoPlayback, offlinePlaybackContext(for: item))
             .environment(\.dyPiPChain, DYPiPChain.Hooks(next: { await pipNext(after: $0) }, settle: { pipSettle($0, $1) }))
     }
@@ -3829,6 +3851,8 @@ struct DYUpstreamVideoPage: View {
     let onLike: () -> Void
     let onCollect: () -> Void
     let onDoubleTap: () -> Void
+    /// 双击视频顶部刷新拉新一批（只有推荐流传；不传时顶部双击仍点赞）
+    var onDoubleTapTop: (() -> Void)? = nil
     let onComments: () -> Void
     let onSearch: () -> Void
     let onAuthor: () -> Void
@@ -3871,7 +3895,8 @@ struct DYUpstreamVideoPage: View {
          onComments: @escaping () -> Void, onSearch: @escaping () -> Void, onAuthor: @escaping () -> Void, onSavePosition: @escaping (Double) -> Void,
          preloader: DYPreloader, bridge: DouyinBridge? = nil, onToast: ((String) -> Void)? = nil,
          onDislike: (() -> Void)? = nil, moreExtras: AnyView = AnyView(EmptyView()),
-         onEnded: (() -> Void)? = nil, onBack: (() -> Void)? = nil) {
+         onEnded: (() -> Void)? = nil, onBack: (() -> Void)? = nil,
+         onDoubleTapTop: (() -> Void)? = nil) {
         self.item = item; self.isCurrent = isCurrent; self.insets = insets; self.resume = resume
         self.liked = liked; self.collected = collected
         self.onLike = onLike; self.onCollect = onCollect; self.onDoubleTap = onDoubleTap
@@ -3881,6 +3906,7 @@ struct DYUpstreamVideoPage: View {
         self.moreExtras = moreExtras
         self.onEnded = onEnded
         self.onBack = onBack
+        self.onDoubleTapTop = onDoubleTapTop
     }
 
     var body: some View {
@@ -3906,6 +3932,7 @@ struct DYUpstreamVideoPage: View {
                                             heart = true
                                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { heart = false }
                                         },
+                                        onDoubleTapTop: onDoubleTapTop,
                                         onSavePosition: onSavePosition, onClose: {}, fillWidth: autoFit,
                                         onFillWidthChange: { autoFit = $0 },
                                         danmaku: danmaku,
@@ -3935,7 +3962,8 @@ struct DYUpstreamVideoPage: View {
                                    onDoubleTap()
                                    heart = true
                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { heart = false }
-                               })
+                               },
+                               onDoubleTapTop: onDoubleTapTop)
             }
 
             if heart {
@@ -4117,7 +4145,8 @@ struct DYUpstreamVideoPage: View {
                     onAuthor: { if !boost.blocksTap { onAuthor() } },
                     onLike: onLike, onComments: onComments, onCollect: onCollect,
                     onShare: { DYForwardBubblePresentation.set($showForwardBubble, true) },
-                    onScrubBegan: { boost.end() })
+                    onScrubBegan: { boost.end() },
+                    onPrefetchComments: { if let bridge { DYCommentMemory.shared.prefetch(item.id, bridge: bridge) } })
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { shareAnchor = $0 }
                     .opacity(chromeHidden ? 0 : 1)
                     .allowsHitTesting(!chromeHidden)
@@ -4184,6 +4213,8 @@ struct DYClassicVideoPage: View {
     let onLike: () -> Void
     let onCollect: () -> Void
     let onDoubleTap: () -> Void
+    /// 双击视频顶部刷新拉新一批（只有推荐流传；不传时顶部双击仍点赞）
+    var onDoubleTapTop: (() -> Void)? = nil
     let onComments: () -> Void
     var onSearch: (() -> Void)? = nil
     let onAuthor: () -> Void
@@ -4228,10 +4259,12 @@ struct DYClassicVideoPage: View {
          onEnded: (() -> Void)? = nil,
          onShowFollowing: (() -> Void)? = nil, onNavigateLeft: (() -> Void)? = nil,
          onChannelDrag: ((CGFloat, CGFloat) -> Void)? = nil,
-         onChannelDragEnd: ((CGFloat, CGFloat, CGFloat, Bool) -> Void)? = nil) {
+         onChannelDragEnd: ((CGFloat, CGFloat, CGFloat, Bool) -> Void)? = nil,
+         onDoubleTapTop: (() -> Void)? = nil) {
         self.item = item; self.isCurrent = isCurrent; self.insets = insets; self.resume = resume
         self.liked = liked; self.collected = collected
         self.onLike = onLike; self.onCollect = onCollect; self.onDoubleTap = onDoubleTap
+        self.onDoubleTapTop = onDoubleTapTop
         self.onComments = onComments; self.onSearch = onSearch; self.onAuthor = onAuthor; self.onSavePosition = onSavePosition
         self.preloader = preloader; self.bridge = bridge; self.onToast = onToast
         self.onDislike = onDislike
@@ -4265,6 +4298,7 @@ struct DYClassicVideoPage: View {
                                             heart = true
                                             DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { heart = false }
                                         },
+                                        onDoubleTapTop: onDoubleTapTop,
                                         onSavePosition: onSavePosition, onClose: {}, fillWidth: autoFit,
                                         onFillWidthChange: { autoFit = $0 },
                                         danmaku: danmaku,
@@ -4305,7 +4339,8 @@ struct DYClassicVideoPage: View {
                                    onDoubleTap()
                                    heart = true
                                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { heart = false }
-                               })
+                               },
+                               onDoubleTapTop: onDoubleTapTop)
             }
 
             if heart && !cleanScreen {
@@ -4346,7 +4381,8 @@ struct DYClassicVideoPage: View {
                     onAuthor: guardedAuthor,
                     onLike: onLike, onComments: onComments, onCollect: onCollect,
                     onShare: { showShare = true },
-                    onScrubBegan: { boost.end() })
+                    onScrubBegan: { boost.end() },
+                    onPrefetchComments: { if let bridge { DYCommentMemory.shared.prefetch(item.id, bridge: bridge) } })
                     .padding(.trailing, 72)
                     .padding(.bottom, bottomBar > 0 ? bottomBar + 32 : max(insets.bottom, 24) + 48)
             }
@@ -4718,6 +4754,8 @@ private struct DYVideoInteractionCluster: View {
     let onCollect: () -> Void
     let onShare: () -> Void
     let onScrubBegan: () -> Void
+    /// 展开/高亮评论时预取评论首屏，松手打开即有内容（治打开延迟）
+    var onPrefetchComments: () -> Void = {}
 
     @Environment(\.appTheme) private var theme
     @Environment(\.colorScheme) private var scheme
@@ -4732,8 +4770,8 @@ private struct DYVideoInteractionCluster: View {
     /// 半包围：左半圆自上而下（点赞 90° → 转发 270°），不往屏幕外展开。
     private static let angles: [Double] = [90, 150, 210, 270]
     private static let radius: CGFloat = 74
-    private static let expandMotion = Animation.spring(response: 0.30, dampingFraction: 0.84)
-    private static let collapseMotion = Animation.spring(response: 0.24, dampingFraction: 0.90)
+    private static let expandMotion = Animation.spring(response: 0.24, dampingFraction: 0.86)
+    private static let collapseMotion = Animation.spring(response: 0.18, dampingFraction: 0.92)
 
     init(authorName: String, avatarURL: URL?, liked: Bool, collected: Bool,
          diggCount: Int, commentCount: Int, collectCount: Int, shareCount: Int,
@@ -4777,7 +4815,7 @@ private struct DYVideoInteractionCluster: View {
             onTap: centerTap,
             onDragStart: { collapse() },
             fanExpanded: expanded,
-            holdDuration: 0.22,
+            holdDuration: 0.15,
             onFanScrubBegan: scrubBegan,
             onFanScrubChanged: scrubChanged,
             onFanScrubEnded: scrubEnded,
@@ -4878,16 +4916,21 @@ private struct DYVideoInteractionCluster: View {
         return CGSize(width: min(18, max(-18, dx)), height: min(18, max(-18, dy)))
     }
 
-    private func collapse() {
+    private func collapse(animated: Bool = true) {
         highlightIndex = nil
         scrubOffset = .zero
         guard expanded else { return }
-        withAnimation(Self.collapseMotion) { expanded = false }
+        if animated {
+            withAnimation(Self.collapseMotion) { expanded = false }
+        } else {
+            var t = Transaction(); t.disablesAnimations = true
+            withTransaction(t) { expanded = false }
+        }
     }
 
     private func centerTap() {
-        collapse()
         onAuthor()
+        collapse(animated: false)
     }
 
     private func select(_ index: Int, burst: Bool) {
@@ -4896,17 +4939,21 @@ private struct DYVideoInteractionCluster: View {
             burstToken += 1
             UINotificationFeedbackGenerator().notificationOccurred(.success)
         }
-        // 松手/点按立即触发，特效只作视觉反馈，不再延迟 300ms 等它播完
-        collapse()
+        // 松手/点按先触发动作再回收：回收动画与面板呈现同一事务会互相
+        // 抢帧，评论/转发打开明显慢半拍；开面板的回收直接无动画（面板盖住）
         switch index {
         case 0:
             if !blocksTap() { onLike() }
+            collapse()
         case 1:
             onComments()
+            collapse(animated: false)
         case 2:
             if !blocksTap() { onCollect() }
+            collapse()
         default:
             onShare()
+            collapse(animated: false)
         }
     }
 
@@ -4915,17 +4962,19 @@ private struct DYVideoInteractionCluster: View {
         highlightIndex = nil
         scrubOffset = .zero
         Self.selection.prepare()
+        onPrefetchComments()
         withAnimation(Self.expandMotion) { expanded = true }
     }
 
     private func scrubChanged(_ offset: CGSize) {
         // 拖动动效：高亮项被手指轻轻牵引（pullOffset），松手弹簧回收
-        withAnimation(.spring(response: 0.20, dampingFraction: 0.82)) { scrubOffset = offset }
+        withAnimation(.snappy(duration: 0.12)) { scrubOffset = offset } // 跟手牵引不拖沓
         let hit = DYFanScrub.hitIndex(offset: offset, angles: Self.angles,
                                       radius: Self.radius, inner: 42, maxDistance: 42)
         guard hit != highlightIndex else { return }
         highlightIndex = hit
         if hit != nil { Self.selection.selectionChanged() }
+        if hit == 1 { onPrefetchComments() }
     }
 
     private func scrubEnded(_ offset: CGSize) {
@@ -6293,34 +6342,48 @@ extension DYFeedModel {
 extension DYFeedModel {
     /// Prepare separately so an empty, failed or cancelled request cannot erase playback.
     /// Callers hold their refresh guard while waiting for existing prefetch work.
-    /// want = 刷新后至少要的新条数。卡片主页一屏海报+网格要 36 条，
-    /// 只拉默认 6 条再排除当前列表，官方若回同一批就全被排除、刷新静默无变化
-    /// （Netflix 下拉不刷新根源）；不够就继续真拉官方下一批补齐。
+    /// want = 刷新后想要的条数。首批走下拉刷新语义（pull_type=1）真拉官方新一批；
+    /// 新条优先，不够再续拉补齐（总页数封顶，不连打几十次接口触发限流）。
+    /// 官方算法若仍回当前头部同一批，不再把它们全排除后误报「刷新失败」：
+    /// 用官方这批替换（顺序以官方为准），只有接口真失败/真空才算失败。
     func prepareRefresh(_ bridge: DouyinBridge, excludingCurrentItems: Bool = true, want: Int = 6) async throws -> DYFeedModel {
-        while excludingCurrentItems, loading { try await Task.sleep(for: .milliseconds(100)) }
+        var waited = 0
+        while excludingCurrentItems, loading, waited < 50 {
+            try await Task.sleep(for: .milliseconds(100))
+            waited += 1
+        }
         try Task.checkCancellation()
         let previous = Set(items.map(\.id))
         let replacement = DYFeedModel(defaults: defaults)
         replacement.screenWide = screenWide
-        await replacement.loadMore(bridge, want: want)
+        await replacement.loadMore(bridge, want: want, pullDownRefresh: true, maxPages: 4)
         try Task.checkCancellation()
         if excludingCurrentItems {
+            // 至少凑够一屏新条就够换，剩余由调用方替换后 loadMore 补齐
+            let freshTarget = min(want, 12)
             var rounds = 0
             while replacement.items.filter({ !previous.contains($0.id) }).count
-                    + replacement.pool.filter({ !previous.contains($0.id) }).count < want,
-                  rounds < 3 {
+                    + replacement.pool.filter({ !previous.contains($0.id) }).count < freshTarget,
+                  rounds < 2 {
                 rounds += 1
                 let before = replacement.items.count + replacement.pool.count
-                await replacement.loadMore(bridge, want: want)
+                await replacement.loadMore(bridge, want: want, maxPages: 4)
                 try Task.checkCancellation()
                 // 官方不再给新条（零增长）就停，不无限打接口
                 if replacement.items.count + replacement.pool.count <= before { break }
             }
+            // 先留官方原批兜底，再排除当前条只留新条
+            let officialItems = replacement.items
+            let officialPool = replacement.pool
             replacement.items.removeAll { previous.contains($0.id) }
             replacement.pool.removeAll { previous.contains($0.id) }
-            // 排除后列表不够数：候选池里的新条补进列表，海报/网格才有得换
             if replacement.items.count < want {
                 replacement.fill(want - replacement.items.count, relaxed: true)
+            }
+            if replacement.items.isEmpty, !officialItems.isEmpty {
+                // 官方回的全是当前条：按官方顺序替换，不报失败、不保留旧序装没刷新
+                replacement.items = officialItems
+                replacement.pool = officialPool
             }
         }
         return replacement
@@ -6329,19 +6392,19 @@ extension DYFeedModel {
     func replaceRecommendations(with replacement: DYFeedModel) {
         guard !replacement.items.isEmpty else { return }
         reset()
-        items = replacement.items
-        pool = replacement.pool
+        items = allowedRecommendations(replacement.items)
+        pool = allowedRecommendations(replacement.pool)
         liked.formUnion(replacement.liked)
         collected.formUnion(replacement.collected)
     }
 
     func recoverOnline(with replacement: DYFeedModel, keeping local: DYAweme?, excluding consumed: Set<String>) -> DYAweme? {
         var seen = consumed
-        let fresh = replacement.items.filter { !failedRecommendationIDs.contains($0.id) && seen.insert($0.id).inserted }
+        let fresh = allowedRecommendations(replacement.items).filter { !failedRecommendationIDs.contains($0.id) && seen.insert($0.id).inserted }
         guard let first = local ?? fresh.first, !fresh.isEmpty else { return nil }
         // Keep the mounted page and its AVPlayer when the current offline video is still playing.
         items = (local.map { [$0] } ?? []) + fresh
-        pool = replacement.pool.filter { !failedRecommendationIDs.contains($0.id) && seen.insert($0.id).inserted }
+        pool = allowedRecommendations(replacement.pool).filter { !failedRecommendationIDs.contains($0.id) && seen.insert($0.id).inserted }
         liked.formUnion(replacement.liked)
         collected.formUnion(replacement.collected)
         hasMore = replacement.hasMore
@@ -6549,6 +6612,24 @@ final class DYCommentMemory {
     }
     /// 取出不删：同一条视频反复开关都能恢复
     func take(_ id: String) -> Entry? { store[id] }
+    private var prefetching: Set<String> = []
+    /// 悬浮菜单展开/拖到评论时预取首屏：松手打开面板直接命中内存，
+    /// 不等网络。已有缓存或正在预取不重复拉；失败静默（打开时正常拉）。
+    func prefetch(_ id: String, bridge: DouyinBridge) {
+        guard store[id] == nil, !prefetching.contains(id) else { return }
+        prefetching.insert(id)
+        Task { @MainActor in
+            defer { prefetching.remove(id) }
+            guard store[id] == nil,
+                  let r = try? await bridge.fetchComments(id, cursor: 0) else { return }
+            var digged: Set<String> = []
+            for c in r.items where c.userDigged == 1 { digged.insert(c.id) }
+            put(id, Entry(items: r.items, cursor: r.cursor,
+                          hasMore: r.hasMore && !r.items.isEmpty, total: r.total,
+                          replies: [:], replyCursor: [:], replyMore: [:],
+                          digged: digged, diggShown: [:], topID: nil))
+        }
+    }
 }
 
 /// 跟踪评论列表里「当前最上面那条」一级评论
