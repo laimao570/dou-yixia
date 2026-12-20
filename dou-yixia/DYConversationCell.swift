@@ -92,7 +92,8 @@ struct DYConversationCell: View, Equatable {
         .foregroundStyle(DDPalette.textPrimary)
         .padding(.horizontal, compact ? 8 : 14)
         .padding(.vertical, compact ? 12 : 10)
-        .frame(maxWidth: .infinity, height: 76)
+        .frame(maxWidth: .infinity)
+        .frame(height: 76)
         .overlay(alignment: .bottom) {
             Rectangle().fill(.separator).frame(height: 0.5)
                 .padding(.leading, compact ? 8 : 80).padding(.trailing, compact ? 8 : 14)

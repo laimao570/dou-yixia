@@ -3761,13 +3761,13 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
                            onToast: { showToast($0) },
                            onDislike: { dislike(item.id) },
                            onEnded: { playNext(after: item.id) },
+                           // 双击视频顶部 = 刷新拉新一批（同再点已选推荐：提示/失败保留/成功换新批）
+                           onDoubleTapTop: active ? { tapChannel(.recommend) } : nil,
                            onShowFollowing: interactive ? nil : { selectTab(.follow) },
                            onChannelDrag: interactive ? { dx, width in applyChannelDrag(translation: dx, width: width) } : nil,
                            onChannelDragEnd: interactive ? { dx, predicted, width, cancelled in
                                endChannelDrag(translation: dx, predicted: predicted, width: width, cancelled: cancelled)
-                           } : nil,
-                           // 双击视频顶部 = 刷新拉新一批（同再点已选推荐：提示/失败保留/成功换新批）
-                           onDoubleTapTop: active ? { tapChannel(.recommend) } : nil)
+                           } : nil)
             .environment(\.dyOfflineVideoPlayback, offlinePlaybackContext(for: item))
             .environment(\.dyPiPChain, DYPiPChain.Hooks(next: { await pipNext(after: $0) }, settle: { pipSettle($0, $1) }))
     }
@@ -4778,14 +4778,15 @@ private struct DYVideoInteractionCluster: View {
          isActive: Bool, blocksTap: @escaping () -> Bool,
          onAuthor: @escaping () -> Void, onLike: @escaping () -> Void,
          onComments: @escaping () -> Void, onCollect: @escaping () -> Void,
-         onShare: @escaping () -> Void, onScrubBegan: @escaping () -> Void) {
+         onShare: @escaping () -> Void, onScrubBegan: @escaping () -> Void,
+         onPrefetchComments: @escaping () -> Void = {}) {
         self.authorName = authorName; self.avatarURL = avatarURL
         self.liked = liked; self.collected = collected
         self.diggCount = diggCount; self.commentCount = commentCount
         self.collectCount = collectCount; self.shareCount = shareCount
         self.isActive = isActive; self.blocksTap = blocksTap
         self.onAuthor = onAuthor; self.onLike = onLike; self.onComments = onComments
-        self.onCollect = onCollect; self.onShare = onShare; self.onScrubBegan = onScrubBegan
+        self.onCollect = onCollect; self.onShare = onShare; self.onScrubBegan = onScrubBegan; self.onPrefetchComments = onPrefetchComments
         _avatarImage = State(initialValue: avatarURL.flatMap {
             ImageCache.shared.memoryThumb($0, maxPixel: 144)
         })
