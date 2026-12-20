@@ -62,7 +62,7 @@ struct DYSettingsScreen: View {
                                 layoutSwitchEnabled = on
                                 if !on { homeLayout = DDHomeLayout.douyin.rawValue }
                             }
-                        )).labelsHidden().tint(Color(uiColor: .systemGreen))
+                        )).labelsHidden().tint(Color(uiColor: .systemGreen)).ddNormalSwitch()
                             .accessibilityIdentifier("settings.layoutSwitch")
                     }
                 }
@@ -105,7 +105,7 @@ struct DYSettingsScreen: View {
                             if danmakuEnabled {
                                 DDFoldChevron(expanded: $danmakuExpanded, id: "settings.danmaku.expand")
                             }
-                            Toggle("显示弹幕", isOn: $danmakuEnabled).labelsHidden().tint(Color(uiColor: .systemGreen))
+                            Toggle("显示弹幕", isOn: $danmakuEnabled).labelsHidden().tint(Color(uiColor: .systemGreen)).ddNormalSwitch()
                                 .accessibilityIdentifier("douyin.danmaku.enabled")
                         }
                     }
@@ -196,7 +196,7 @@ struct DYSettingsScreen: View {
                     DDSettingRow(icon: "sparkles", tint: DDSettingTint.blue, title: "智能推荐",
                                  subtitle: smartRecommend ? "抖音原生推荐流基础上，按你的完播、点赞、收藏等在本机重排" : "纯抖音原生推荐顺序",
                                  expandableSubtitle: true) {
-                        Toggle("智能推荐", isOn: $smartRecommend).labelsHidden().tint(Color(uiColor: .systemGreen))
+                        Toggle("智能推荐", isOn: $smartRecommend).labelsHidden().tint(Color(uiColor: .systemGreen)).ddNormalSwitch()
                             .accessibilityIdentifier("settings.smartRecommend")
                     }
                     if smartRecommend {
@@ -557,6 +557,17 @@ struct DDSettingSegmentedRow<Content: View>: View {
     }
 }
 
+/// 开关正常比例：iOS 26 下 labelsHidden 的 Toggle 会吃掉 HStack 剩余宽度被横向拉成奇形怪状，
+/// 锁定系统开关固有尺寸（51×31）不拉伸，圆钮保持正圆。
+extension View {
+    func ddNormalSwitch() -> some View {
+        self.controlSize(.regular)
+            .fixedSize(horizontal: true, vertical: true)
+            .frame(width: 51, height: 31)
+            .layoutPriority(2)
+    }
+}
+
 /// 开关行（自带存储）：开关只重绘本行，不再惊动整页重算——
 /// 以前十几个 @AppStorage 全挂在设置页本体上，拨一个开关整表 body 重跑。
 struct DDSettingToggleRow: View {
@@ -575,7 +586,7 @@ struct DDSettingToggleRow: View {
     }
     var body: some View {
         DDSettingRow(icon: icon, tint: tint, title: title, subtitle: subtitle, expandableSubtitle: true) {
-            Toggle(title, isOn: $value).labelsHidden().tint(Color(uiColor: .systemGreen))
+            Toggle(title, isOn: $value).labelsHidden().tint(Color(uiColor: .systemGreen)).ddNormalSwitch()
                 .accessibilityIdentifier(id)
         }
         .onChange(of: value) { _, _ in onChange?() }

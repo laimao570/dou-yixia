@@ -838,7 +838,7 @@ struct DYMessagesScreen: View {
     @AppStorage("douyin_message_sidebar_fraction_v1") private var sidebarFraction = 0.36
     @State private var sidebarWidth: CGFloat = 320
     @State private var messageSize: CGSize = .zero
-    @State private var messageTopInset: CGFloat = 0
+    private var messageTopInset: CGFloat { DYDuoMetrics.windowSafeTop } // 计算属性读可观察缓存：旧版 onChange 初值捕获时缓存还是 0，之后不再更新，标题压进状态栏
     @State private var isHalfFolded = false
     @StateObject private var composer = DYChatComposerModel()
     /// 原生聊天记录（DYNativeChat.enabled 时代替网页显示）
@@ -938,10 +938,9 @@ struct DYMessagesScreen: View {
     var body: some View {
         let _ = DYMessageOpenProbe.built()
         NavigationStack {
-            GeometryReader { safeGeometry in
+            GeometryReader { _ in
                 messageContent
-                    .onChange(of: safeGeometry.safeAreaInsets.top, initial: true) { _, _ in messageTopInset = DYDuoMetrics.windowSafeTop } // 只留状态栏高度：safeGeometry 含导航栏，与自绘标题行重复计算会把列表顶下去（进聊天导航栏隐藏那一瞬的紧凑布局才是对的）
-                    .onAppear { if startsOnMine, mineContent != nil { showingMine = true } }
+                                        .onAppear { if startsOnMine, mineContent != nil { showingMine = true } }
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("douyin.messages.root")
                     .modifier(DYSystemTabBar(hidden: !sidebarVisible && navigation.hasDetail && !keepsSharedChatDock,

@@ -33,17 +33,17 @@ struct ODNotice: Codable, Identifiable, Equatable {
 /// 新条目 id 没读过 → 通知入口亮红点；popup=false 不弹窗打扰。
 enum DDUpdateNotices {
     static let all: [ODNotice] = [
-        ODNotice(id: "update-1.3.2", title: "dou一下 1.3.2 更新",
+        ODNotice(id: "update-1.3.3", title: "dou一下 1.3.3 更新",
                  body: """
 本次更新：
 【修复】
-· 推荐默认不含直播开关生效，下拉刷新真拉新
-· 海报封面匹配，搜索空白，画幅统一上下同色
-· 朋友页、消息页、我的页修复
+· 海报无响应不匹配，顶部字体遮挡
+· 开关变形，直播封面预览真实画面
+· 直播预览点击与标题遮挡
 【优化】
-· 点标题预览，设置展开，按钮响应，底部胶囊
+· 直播预览改官方在线人数
 【新增】
-· 双击顶部刷新，四项数据量
+· 删我的页右下搜索按钮
 """, date: "2026-12-20", popup: false)
     ]
 }

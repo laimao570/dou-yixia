@@ -16,7 +16,7 @@ struct DYStreakSettingsScreen: View {
                              subtitle: "对准的会话每天一条，启动和回前台补做") {
                     Toggle("每日自动续火花", isOn: Binding(get: { keeper.enabled },
                                                        set: { keeper.setEnabled($0) }))
-                        .labelsHidden().tint(Color(uiColor: .systemGreen))
+                        .labelsHidden().tint(Color(uiColor: .systemGreen)).ddNormalSwitch()
                         .accessibilityIdentifier("settings.streak.enabled")
                 }
                 HStack(spacing: DDSettingsMetrics.rowIconSpacing) {
@@ -30,7 +30,7 @@ struct DYStreakSettingsScreen: View {
 
             DDGlassSection(title: "目标") {
                 NavigationLink {
-                    DYStreakTargetsScreen()
+                    DDDeferredPage { DYStreakTargetsScreen() }
                 } label: {
                     DDSettingRow(icon: "person.fill", tint: DDSettingTint.red, title: "目标会话",
                                  subtitle: "已选 \(keeper.targets.count) 个", showsChevron: true) {

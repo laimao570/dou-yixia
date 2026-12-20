@@ -324,7 +324,7 @@ struct DYGroupInfoScreen: View {
             } else {
                 Toggle(title, isOn: settingBinding(pin: pin))
                     .labelsHidden()
-                    .tint(Color(uiColor: .systemGreen))
+                    .tint(Color(uiColor: .systemGreen)).ddNormalSwitch()
                     .disabled(!settingsEditable || updating != nil)
                     .accessibilityIdentifier(pin ? "douyin.messages.groupInfo.pin"
                                                  : "douyin.messages.groupInfo.mute")

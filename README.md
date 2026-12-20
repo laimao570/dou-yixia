@@ -27,38 +27,23 @@ iPhone / iPad 原生第三方抖音客户端 · iOS 26+ · 开源免费 · 非�
 
 ## 🆕 最新版本更新
 
-### `v1.3.2`
+### `v1.3.3`
 
 **修复**
 
-- 推荐默认不含直播，设置开关真正生效；下拉刷新真拉新数据
-- 界面模式居中，直播封面与内容匹配，热搜海报无内容不上墙
-- Netflix 标题不滚动、去静音徽标，搜索页空白修复
-- 大小画幅统一、上下同色；朋友页真没有只显示没有新作品
-- 我的页去悬浮钮，消息页液态玻璃与行高统一
+- 主页大海报点击无响应与封面不匹配
+- 消息页、聊天页上方字体被状态栏遮挡
+- 设置页开关拉宽变形，恢复正常比例
+- 直播封面与内容不匹配，预览播真实直播画面
+- 直播预览点击无反应，上方标题被遮挡
 
 **优化**
 
-- Bilibili/YouTube 点标题预览加标题滚动
-- 设置介绍点标题展开，按钮响应提速，底部胶囊卡顿修复
+- 直播预览虚假四项数据改为官方在线人数
 
 **新增**
 
-- 视频页双击顶部刷新；全屏按钮下显示点赞评论收藏转发量
-
-## ✨ 核心亮点
-
-<table width="100%">
-<colgroup><col width="22%"><col width="78%"></colgroup>
-<tr><th align="left" nowrap>亮点</th><th align="left" nowrap>说明</th></tr>
-<tr><td valign="top" nowrap><b>三种布局</b></td><td valign="top" nowrap>Netflix · Bilibili · YouTube</td></tr>
-<tr><td valign="top" nowrap><b>透明玻璃</b></td><td valign="top" nowrap>通透、字清</td></tr>
-<tr><td valign="top" nowrap><b>流畅优先</b></td><td valign="top" nowrap>高刷预加载，跟手</td></tr>
-<tr><td valign="top" nowrap><b>真实数据</b></td><td valign="top" nowrap>官方接口，不造假</td></tr>
-<tr><td valign="top" nowrap><b>消息群聊</b></td><td valign="top" nowrap>私信 · 群聊 · 免打扰</td></tr>
-<tr><td valign="top" nowrap><b>评论直播</b></td><td valign="top" nowrap>评论 · 弹幕 · 直播 · 搜索</td></tr>
-<tr><td valign="top" nowrap><b>软件源更新</b></td><td valign="top" nowrap>AltStore / SideStore 自动更新</td></tr>
-</table>
+- 删掉我的页右下搜索按钮
 
 ---
 
@@ -203,12 +188,12 @@ open dou-yixia.xcodeproj
 
 ## 四、迭代版本历史
 
-只保留最新版本，完整说明见 [CHANGES-KAI.md](CHANGES-KAI.md) 与 [`docs/releases/v1.3.2.md`](docs/releases/v1.3.2.md)。
+只保留最新版本，完整说明见 [CHANGES-KAI.md](CHANGES-KAI.md) 与 [`docs/releases/v1.3.3.md`](docs/releases/v1.3.3.md)。
 
 <table width="100%">
 <colgroup><col width="14%"><col width="86%"></colgroup>
 <tr><th align="left" nowrap>版本</th><th align="left" nowrap>内容</th></tr>
-<tr><td valign="top" nowrap>v1.3.2</td><td valign="top" nowrap><b>修复</b>：推荐剔直播、刷新、海报封面、搜索空白、画幅、朋友页、消息布局；<b>优化</b>：点标题预览、设置展开、按钮响应、底部胶囊；<b>新增</b>：双击顶部刷新、四项数据量</td></tr>
+<tr><td valign="top" nowrap>v1.3.3</td><td valign="top" nowrap><b>修复</b>：海报响应匹配、顶部遮挡、开关变形、直播封面预览；<b>优化</b>：直播在线人数；<b>新增</b>：删我的页搜索钮</td></tr>
 </table>
 
 ---

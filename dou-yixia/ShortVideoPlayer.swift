@@ -238,6 +238,9 @@ enum DYMedia {
         AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
     }
     /// 直播（VLC 用）：Referer 要 live.douyin.com
+    static func liveAsset(_ url: URL) -> AVURLAsset {
+        AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": liveHeaders])
+    }
     static var liveHeaders: [String: String] {
         var h = headers
         h["Referer"] = "https://live.douyin.com/"

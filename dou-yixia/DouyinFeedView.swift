@@ -2017,7 +2017,12 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
             case "follow":
                 selectTab(.follow)
                 if let itemID { followCurrentID = itemID }
-            case "live": selectTab(.live)
+            case "live":
+                selectTab(.live)
+                // 带房间 id 进来（主页直播预览点开）：直接进这一间，不停在直播列表无反应
+                if let itemID, let room = live.rooms.first(where: { $0.id == itemID }) {
+                    live.open(room)
+                }
             default:
                 selectTab(.recommend)
                 if let itemID, feed.items.contains(where: { $0.id == itemID }) {
@@ -3184,7 +3189,12 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
             case "follow":
                 selectTab(.follow)
                 if let itemID { followCurrentID = itemID }
-            case "live": selectTab(.live)
+            case "live":
+                selectTab(.live)
+                // 带房间 id 进来（主页直播预览点开）：直接进这一间，不停在直播列表无反应
+                if let itemID, let room = live.rooms.first(where: { $0.id == itemID }) {
+                    live.open(room)
+                }
             default:
                 selectTab(.recommend)
                 if let itemID, feed.items.contains(where: { $0.id == itemID }) {
