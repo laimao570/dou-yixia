@@ -62,6 +62,12 @@ enum DDHomeLayout: String, CaseIterable, Identifiable {
     /// 落到直播频道默认第一间（点 11 人的爱果进了 3 万+ 的琦儿）。
     /// 改带整间交接，handler 直接 live.open(pendingLiveRoom)，点哪个进哪个。
     @MainActor static var pendingLiveRoom: DYLiveRoom?
+    /// 主页关注/朋友网格点开时交接的整条视频（洋洋 2026-12-22 串视频）：
+    /// 主页 followHolder 与沉浸页 followList 是两份独立关注流，只传 id 时
+    /// 沉浸页那份可能还没拉到这一条（翻页深度/刷新批次不同），
+    /// DYFollowFeedSelection.restored 查不到就静默落到它自己的第一条
+    /// （点关注网格进了 CarMode）。改带整条交接，handler 缺失就插到流首。
+    @MainActor static var pendingFollowItem: DYAweme?
 
     static func openChannel(_ channel: String, itemID: String? = nil) {
         var info: [String: Any] = ["channel": channel]
@@ -918,6 +924,7 @@ struct DDLayoutHomeView: View {
         if channel == .recommend, !feed.items.contains(where: { $0.id == item.id }) {
             feed.items.insert(item, at: 0)
         }
+        if channel == .follow { DDHomeLayout.pendingFollowItem = item }
         lastPlayedID = item.id
         onImmersive(channel.rawValue, item.id)
     }

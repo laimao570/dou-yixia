@@ -2017,6 +2017,16 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
             switch note.userInfo?["channel"] as? String {
             case "follow":
                 selectTab(.follow)
+                // 整条交接（洋洋 2026-12-22 关注串视频）：沉浸页关注流与主页
+                // 是两份数据，只传 id 查不到会静默落到第一条；缺失就把点开
+                // 的这一条插到流首，点哪条播哪条。
+                if let pending = DDHomeLayout.pendingFollowItem, pending.id == itemID {
+                    DDHomeLayout.pendingFollowItem = nil
+                    let m = followList.model(bridge)
+                    if !m.items.contains(where: { $0.id == pending.id }) {
+                        m.items.insert(pending, at: 0)
+                    }
+                }
                 if let itemID { followCurrentID = itemID }
             case "live":
                 selectTab(.live)
@@ -3194,6 +3204,16 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
             switch note.userInfo?["channel"] as? String {
             case "follow":
                 selectTab(.follow)
+                // 整条交接（洋洋 2026-12-22 关注串视频）：沉浸页关注流与主页
+                // 是两份数据，只传 id 查不到会静默落到第一条；缺失就把点开
+                // 的这一条插到流首，点哪条播哪条。
+                if let pending = DDHomeLayout.pendingFollowItem, pending.id == itemID {
+                    DDHomeLayout.pendingFollowItem = nil
+                    let m = followList.model(bridge)
+                    if !m.items.contains(where: { $0.id == pending.id }) {
+                        m.items.insert(pending, at: 0)
+                    }
+                }
                 if let itemID { followCurrentID = itemID }
             case "live":
                 selectTab(.live)
