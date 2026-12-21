@@ -27,14 +27,21 @@ iPhone / iPad 原生第三方抖音客户端 · iOS 26+ · 开源免费 · 非�
 
 ## 🆕 最新版本更新
 
-### `v1.3.6`
+### `v1.3.7`
 
-**修复**
+### 新增
 
-- 热搜海报卡顿、无画面、内容不完全
-- 直播封面与内容不匹配（改走进房同路截取真实帧）
-- 点直播预览串房
-- 下拉刷新无反应
+- 双内核：设置→播放可选兜底内核 VLC / mpv，Anime4K 关闭 / 效率 / 画质（默认关闭）
+- 朋友、直播改为时间线排版
+
+### 优化
+
+- Netflix 大海报改为静态海报，左下角热度与标题完整显示，点开进入对应热搜视频
+- 三种布局页签统一为推荐 / 关注 / 朋友 / 直播
+
+### 修复
+
+- 消息页底部白带、扇形菜单最下颗被切
 
 ---
 
@@ -206,10 +213,16 @@ dou一下基于 DouDuo 修改，其余开源项目为参考。每个文件对应
 <tr><td valign="top" nowrap><a href="https://github.com/Amor5207/douyin-tv">Amor5207/douyin-tv</a></td><td valign="top" nowrap>登录与签名思路参考</td><td valign="top" nowrap>参考</td></tr>
 <tr><td valign="top" nowrap><a href="https://github.com/xianyulolo8/douyin-spark">xianyulolo8/douyin-spark</a></td><td valign="top" nowrap>私信结构思路参考</td><td valign="top" nowrap>参考</td></tr>
 <tr><td valign="top" nowrap><a href="https://github.com/jiajia2222/Moumusic">jiajia2222/Moumusic</a></td><td valign="top" nowrap>流畅度思路参考</td><td valign="top" nowrap>参考</td></tr>
-<tr><td valign="top" nowrap><a href="https://github.com/liuliuya2333/LiLite">liuliuya2333/LiLite（轻哩）</a></td><td valign="top" nowrap>流畅度优化借鉴 / 移植（详情延迟构建、视图隔离、玻璃收紧），PolyForm Noncommercial 许可</td><td valign="top" nowrap>借鉴 / 移植</td></tr>
+<tr><td valign="top" nowrap><a href="https://github.com/liuliuya2333/LiLite">liuliuya2333/LiLite（轻哩）</a></td><td valign="top" nowrap>参考</td><td valign="top" nowrap>参考</td></tr>
 </table>
 
 dou一下以 [GPL-3.0](LICENSE) 发布。
+
+### 第三方库声明
+
+- **MPVKit / mpv / FFmpeg**：兜底内核试点（设置 → 播放 → 兜底内核，默认仍为 VLC；mpv 起不来自动回退 VLC，直播间与信息流主力不变）。使用 [mpvkit/MPVKit](https://github.com/mpvkit/MPVKit) 1.1.1 的 **LGPL 版**（mpv 0.42 / FFmpeg n9.1），不含 GPL 版组件；MPVKit、libmpv 与 FFmpeg 均以 LGPL-3.0 发布，对应源码见各上游仓库（MPVKit、mpv-player/mpv、FFmpeg/FFmpeg），构建时由 `scripts/fetch-mpvkit.sh` 下载并校验 SHA-256。双内核与 Anime4K 三档参考轻哩（LiLite），封装为自写，未复制其代码。
+- **VLCKit**：MobileVLCKit 3.6.0，LGPL，构建时由 `scripts/fetch-vlckit.sh` 下载。
+- **Anime4K**：[bloc97/Anime4K](https://github.com/bloc97/Anime4K) v4.0.1 GLSL 着色器，MIT 许可；效率 / 画质两条链为官方 Mode A 结构的手机档位缩放，默认关闭、仅 mpv 兜底时生效、HDR 内容自动关闭。构建时由 `scripts/fetch-anime4k.sh` 下载，上游 LICENSE 随包附带。
 
 ### 免责声明
 
