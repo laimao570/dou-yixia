@@ -3,7 +3,7 @@ home=pathlib.Path('dou-yixia/DDHomeLayouts.swift').read_text()
 feed=pathlib.Path('dou-yixia/DouyinFeedView.swift').read_text()
 checks=[
  ('poster no scrollTransition parallax','scrollTransition' not in home.split('heroCarousel')[1].split('bottomBar')[0]),
- ('poster parallel prefetch','withTaskGroup' in home and 'heroIndex - 1' in home),
+ ('poster meta current+next','withTaskGroup' in home and '[heroIndex, heroIndex + 1]' in home),
  ('poster dark placeholder','black.opacity(0.85)' in home),
  ('live capture VLC FLV','captureVLC' in home and 'saveVideoSnapshot' in home),
  ('live enter streams fallback','DYLiveEnterClient.streams(webRid: live.webRid)' in home),

@@ -14,7 +14,7 @@ check(s.count("DDSettingsMetrics.sectionSpacing") >= 2 and "spacing: 14" not in 
 check("frame(width: 192)" not in s and "frame(width: 216)" not in s
       and s.count("DDSettingSegmentedRow(") == 2, "分段控件整行，不挤标题")
 check("struct DDSettingToggleRow" in s and s.count("DDSettingToggleRow(") >= 10, "开关行自带存储、只重绘本行")
-check("struct DDSettingPickerRow" in s and s.count("DDSettingPickerRow(") == 3, "选择行自带存储（清晰度×2+弹幕密度）")
+check("struct DDSettingPickerRow" in s and s.count("DDSettingPickerRow(") == 4, "选择行自带存储（清晰度×2+兜底内核+Anime4K；弹幕密度是 Int 版）")
 check("onEditingChanged" in s and "if !editing { stored = draft }" in s
       and "Slider(value: $danmaku" not in s, "滑杆拖动不写存储，松手才落盘")
 check("@ObservedObject private var notices" in s and "DDSettingsNoticesRow" in s
@@ -26,5 +26,6 @@ check(main.count("@AppStorage") <= 8, f"主页本体 @AppStorage 收敛（{main.
 check('tint: DDSettingTint.orange, title: "自动续火花"' not in s, "私信分组定色统一（红）")
 check("List {" not in streak[:streak.index("选多个要续火花")] and "DDGlassSection" in streak
       and "ddSettingsGlassBackdrop" in streak, "续火花页同套玻璃分组")
+check("DDDeferredPage" in s and "liuliuya2333/LiLite" in s, "轻哩暂缓移植未动")
 print(f"{'全部通过' if not fails else str(len(fails))+' 条失败'}")
 sys.exit(1 if fails else 0)

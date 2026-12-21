@@ -12,7 +12,7 @@ checks = [
  ("静音播放器共用", "let id = layout == .douyin ? selectedPreviewID : selectedCardID" in s),
  ("再点标题收起", "selectedCardID = selectedCardID == item.id ? nil : item.id" in s),
  ("滑出停播", "onDisappear { if selectedCardID == item.id { selectedCardID = nil } }" in s),
- ("热搜只Netflix播", "guard layout == .douyin, previewActive" in s),
+ ("热搜海报静态不播", "hotPlayer" not in s and "ensureHotPosterMeta" in s),
 ]
 bad=[n for n,ok in checks if not ok]
 for n,ok in checks: print(("PASS " if ok else "FAIL ")+n)

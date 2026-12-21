@@ -19,14 +19,14 @@ ck('第一页无对应翻页', 'for _ in 0..<2' in hero and 'offset = r.cursor' 
 ck('缓存不对应重拉', 'Self.hotMatches(word: hot.word, item: cached)' in hero)
 ck('官方词封面打底', 'hot.cover' in hero)
 ck('代表作品优先', 'bridge.awemeDetail(groupID)' in hero)
-ck('只拉当前下一页', 'ensureHotPlayback' in hero and 'for hot in words' not in hero)
+ck('只解析当前下一页元数据', 'ensureHotPosterMeta' in hero and 'for hot in words' not in hero)
 ck('无渐变占位页', '正在拉官方热搜' not in hero and '热搜暂时没拉到' not in hero)
 ck('有热搜才占位', 'if !posters.isEmpty' in hero)
 ck('排名保留原名次', 'rank: index' in hero and 'poster.rank + 1' in hero)
 ck('页码按全部热搜数', 'posters.count' in hero)
 ck('点海报进对应视频', 'onImmersive("recommend", item.id)' in hero)
 ck('拉不到搜索兜底', 'DYSearchSession(query: hot.word)' in hero)
-ck('播放只播对应条', 'hotPlayer.start(item)' in hero)
+ck('静态海报不起播', 'hotPlayer' not in hero and 'DDNetflixPreviewLayer' not in hero)
 
 # 匹配逻辑等价复刻：整词/缩写过半/无关跳过
 def norm(t): return ''.join(c for c in t.lower() if c.isalnum())
