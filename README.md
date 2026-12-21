@@ -27,16 +27,14 @@ iPhone / iPad 原生第三方抖音客户端 · iOS 26+ · 开源免费 · 非�
 
 ## 🆕 最新版本更新
 
-### `v1.3.5`
+### `v1.3.6`
 
 **修复**
 
-- 主页标题首字被裁边
-- 直播封面与内容不匹配（真实帧保鲜）
-
-**优化**
-
-- 热搜海报内视频全屏铺满播放
+- 热搜海报卡顿、无画面、内容不完全
+- 直播封面与内容不匹配（改走进房同路截取真实帧）
+- 点直播预览串房
+- 下拉刷新无反应
 
 ---
 
@@ -181,12 +179,12 @@ open dou-yixia.xcodeproj
 
 ## 四、迭代版本历史
 
-只保留最新版本，完整说明见 [CHANGES-KAI.md](CHANGES-KAI.md) 与 [`docs/releases/v1.3.5.md`](docs/releases/v1.3.5.md)。
+只保留最新版本，完整说明见 [CHANGES-KAI.md](CHANGES-KAI.md) 与 [`docs/releases/v1.3.6.md`](docs/releases/v1.3.6.md)。
 
 <table width="100%">
 <colgroup><col width="14%"><col width="86%"></colgroup>
 <tr><th align="left" nowrap>版本</th><th align="left" nowrap>内容</th></tr>
-<tr><td valign="top" nowrap>v1.3.5</td><td valign="top" nowrap><b>修复</b>：标题裁边、直播封面保鲜；<b>优化</b>：热搜海报全屏铺满</td></tr>
+<tr><td valign="top" nowrap>v1.3.6</td><td valign="top" nowrap><b>修复</b>：海报卡顿无画面、直播封面不匹配、串房、下拉刷新无反应</td></tr>
 </table>
 
 ---

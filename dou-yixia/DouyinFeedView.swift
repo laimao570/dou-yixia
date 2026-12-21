@@ -2019,8 +2019,13 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
                 if let itemID { followCurrentID = itemID }
             case "live":
                 selectTab(.live)
-                // 带房间 id 进来（主页直播预览点开）：直接进这一间，不停在直播列表无反应
-                if let itemID, let room = live.rooms.first(where: { $0.id == itemID }) {
+                // 主页点开直播间：整间交接直接进这一间（洋洋 2026-12-21 串房深查：
+                // 只传 id 时沉浸页在自己那份列表里查不到深处房间，静默落到第一间）。
+                // 交接房间与 itemID 对不上才退回按 id 查，绝不静默进别人的间。
+                if let pending = DDHomeLayout.pendingLiveRoom, pending.id == itemID {
+                    DDHomeLayout.pendingLiveRoom = nil
+                    live.open(pending)
+                } else if let itemID, let room = live.rooms.first(where: { $0.id == itemID }) {
                     live.open(room)
                 }
             default:
@@ -3191,8 +3196,13 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
                 if let itemID { followCurrentID = itemID }
             case "live":
                 selectTab(.live)
-                // 带房间 id 进来（主页直播预览点开）：直接进这一间，不停在直播列表无反应
-                if let itemID, let room = live.rooms.first(where: { $0.id == itemID }) {
+                // 主页点开直播间：整间交接直接进这一间（洋洋 2026-12-21 串房深查：
+                // 只传 id 时沉浸页在自己那份列表里查不到深处房间，静默落到第一间）。
+                // 交接房间与 itemID 对不上才退回按 id 查，绝不静默进别人的间。
+                if let pending = DDHomeLayout.pendingLiveRoom, pending.id == itemID {
+                    DDHomeLayout.pendingLiveRoom = nil
+                    live.open(pending)
+                } else if let itemID, let room = live.rooms.first(where: { $0.id == itemID }) {
                     live.open(room)
                 }
             default:

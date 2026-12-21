@@ -36,5 +36,5 @@ sig = home[home.index('private var rowSignature'):home.index('private var sectio
 assert 'prefix(12)' in sig
 
 # 下拉入口仍在
-assert '.refreshable { await refresh() }' in home
+assert '.refreshable { await Task { await refresh() }.value }' in home
 print('pull refresh ok')

@@ -33,14 +33,14 @@ struct ODNotice: Codable, Identifiable, Equatable {
 /// 新条目 id 没读过 → 通知入口亮红点；popup=false 不弹窗打扰。
 enum DDUpdateNotices {
     static let all: [ODNotice] = [
-        ODNotice(id: "update-1.3.5", title: "dou一下 1.3.5 更新",
+        ODNotice(id: "update-1.3.6", title: "dou一下 1.3.6 更新",
                  body: """
 本次更新：
 【修复】
-· 主页标题首字被裁边
-· 直播封面与内容不匹配（真实帧保鲜）
-【优化】
-· 热搜海报内视频全屏铺满播放
+· 热搜海报卡顿、无画面、内容不完全
+· 直播封面与内容不匹配（改走进房同路截取真实帧）
+· 点直播预览串房
+· 下拉刷新无反应
 """, date: "2026-12-21", popup: false)
     ]
 }
