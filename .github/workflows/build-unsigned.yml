@@ -54,6 +54,30 @@ jobs:
         if: steps.vlckit.outputs.cache-hit != 'true'
         run: sh scripts/fetch-vlckit.sh
 
+      - name: 还原 MPVKit LGPL 版（走缓存）
+        id: mpvkit
+        uses: actions/cache@v4
+        with:
+          path: Vendor/MPVKit/frameworks
+          key: mpvkit-1.1.1-lgpl-${{ runner.os }}-${{ runner.arch }}
+
+      - name: 下载 MPVKit（LGPL）
+        if: steps.mpvkit.outputs.cache-hit != 'true'
+        run: sh scripts/fetch-mpvkit.sh
+
+      - name: 还原 Anime4K 着色器（走缓存）
+        id: anime4k
+        uses: actions/cache@v4
+        with:
+          path: |
+            dou-yixia/Anime4K/*.glsl
+            dou-yixia/Anime4K/LICENSE.txt
+          key: anime4k-v4.0.1-${{ runner.os }}
+
+      - name: 下载 Anime4K 着色器（MIT）
+        if: steps.anime4k.outputs.cache-hit != 'true'
+        run: sh scripts/fetch-anime4k.sh
+
       - name: 生成工程
         run: xcodegen generate
 
