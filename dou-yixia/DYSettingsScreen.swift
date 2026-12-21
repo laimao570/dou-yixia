@@ -134,6 +134,14 @@ struct DYSettingsScreen: View {
                     DDSettingToggleRow(icon: "pip.enter", tint: DDSettingTint.orange, title: "离开应用时自动画中画",
                                        key: DYAutoPiP.storageKey, defaultValue: false,
                                        id: "settings.autoPip")
+                    DDSettingPickerRow(icon: "play.rectangle.on.rectangle", tint: DDSettingTint.orange, title: "兜底内核",
+                                       key: DDFallbackKernel.key, defaultValue: DDFallbackKernel.vlc.rawValue,
+                                       options: DDFallbackKernel.allCases.map { ($0.rawValue, $0.title) },
+                                       id: "settings.fallbackKernel")
+                    DDSettingPickerRow(icon: "wand.and.stars", tint: DDSettingTint.orange, title: "Anime4K 超分",
+                                       key: DDAnime4KMode.key, defaultValue: DDAnime4KMode.off.rawValue,
+                                       options: DDAnime4KMode.allCases.map { ($0.rawValue, $0.title) },
+                                       id: "settings.anime4k")
                 }
 
                 deferredSections // 第十八轮：全部分区立即出现（LazyVStack 本就懒建），不再延迟 650ms 让人以为设置丢了
@@ -856,7 +864,15 @@ struct DDAboutScreen: View {
                 DDSettingRow(icon: "heart.fill", tint: DDSettingTint.gray, title: "jiajia2222/Moumusic",
                              subtitle: "参考") { EmptyView() }
                 DDSettingRow(icon: "heart.fill", tint: DDSettingTint.gray, title: "liuliuya2333/LiLite（轻哩）",
-                             subtitle: "流畅度优化借鉴 / 移植") { EmptyView() }
+                             subtitle: "参考") { EmptyView() }
+            }
+            DDGlassSection(title: "第三方声明", footer: "兜底内核默认 VLC；mpv 为试点，起不来自动回退 VLC。Anime4K 仅 mpv 时生效，HDR 内容自动关闭。双内核与 Anime4K 三档参考轻哩，封装为自写，未复制其代码。LGPL 库的对应源码可从各上游仓库获取（见 README）。") {
+                DDSettingRow(icon: "shippingbox.fill", tint: DDSettingTint.gray, title: "MPVKit / mpv / FFmpeg",
+                             subtitle: "LGPL-3.0（mpvkit/MPVKit 1.1.1，LGPL 版）") { EmptyView() }
+                DDSettingRow(icon: "shippingbox.fill", tint: DDSettingTint.gray, title: "VLCKit",
+                             subtitle: "LGPL（MobileVLCKit 3.6.0）") { EmptyView() }
+                DDSettingRow(icon: "wand.and.stars", tint: DDSettingTint.gray, title: "Anime4K",
+                             subtitle: "MIT（bloc97/Anime4K v4.0.1 着色器）") { EmptyView() }
             }
             DDGlassSection(title: "GitHub", footer: "开源免费 · 非官方。") {
                 DDSettingRow(icon: "play.rectangle.fill", tint: DDSettingTint.gray, title: "dou-yixia",

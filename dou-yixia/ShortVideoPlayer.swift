@@ -546,6 +546,7 @@ struct PlayerPage: View {
     @State private var endObserver: NSObjectProtocol?
     @State private var vlc: VLCPlayerController?        // AVPlayer 起播失败 → VLC 软解兜底
     @State private var vlcURL: URL?
+    @State private var mpv: MPVPlayerController?        // 兜底内核选 mpv 时接管（试点，默认仍 VLC）
     @State private var playbackIsActive = false
     @State private var vlcDeadline: Task<Void, Never>?
     @State private var savedPlaybackStarted = false
@@ -679,7 +680,7 @@ struct PlayerPage: View {
                             .modifier(DYClosedPortraitAlignment(viewport: geometry.size,
                                                                videoAspect: videoAspect, fills: fillsVideoPlane,
                                                                raisesFit: !showsVideoAboveComments))
-                        if !cleanScreen && isActive && !isPlaying && (player != nil || vlc != nil) && !seeking {
+                        if !cleanScreen && isActive && !isPlaying && (player != nil || vlc != nil || mpv != nil) && !seeking {
                             // 暂停/播放钮：外圈同款清透玻璃圆钮，图标高对比清晰（第二十二轮）
                             Image(systemName: "play.fill")
                                 .font(.system(size: 30 * ui, weight: .semibold))
@@ -735,7 +736,7 @@ struct PlayerPage: View {
                 DYDanmakuClockLayer(store: dmClockStore, items: danmaku, topInset: topInset)
             }
             // 手势层铺满整页（含视频上下黑边）：横滑快进 / 单击 / 双击 / 长按，竖滑漏给分页
-            if player != nil || vlc != nil { gestures }
+            if player != nil || vlc != nil || mpv != nil { gestures }
             #if DEBUG
             Text(String(format: "%.2f", videoScale)).font(.caption2).opacity(0.01)
                 .accessibilityIdentifier("douyin.video.zoom")
@@ -774,7 +775,7 @@ struct PlayerPage: View {
                     }
                 }
             }
-            if !usesClassicVideoLayout && !cleanScreen && isActive && !isPlaying && (player != nil || vlc != nil) && !seeking {
+            if !usesClassicVideoLayout && !cleanScreen && isActive && !isPlaying && (player != nil || vlc != nil || mpv != nil) && !seeking {
                 // 暂停/播放钮：外圈同款清透玻璃圆钮，图标高对比清晰（第二十二轮）
                 Image(systemName: "play.fill")
                     .font(.system(size: 30 * ui, weight: .semibold))
@@ -790,7 +791,7 @@ struct PlayerPage: View {
                 playbackBadge(offlinePosition: offlinePosition)
                     .allowsHitTesting(false)
                 // 平时不显示：长按下滑锁定倍速后才出现（之后点它在各档间切），滑走即收
-                if isActive, !cleanScreen, !seeking, canControlPlayback, player != nil || vlc != nil,
+                if isActive, !cleanScreen, !seeking, canControlPlayback, player != nil || vlc != nil || mpv != nil,
                    lockedBoost || rateOverride != nil {
                     speedButton.opacity(rateBoost ? 0 : 1)
                 }
@@ -829,11 +830,11 @@ struct PlayerPage: View {
             let generation = life.generation
             playbackIsActive = isActive
             // 同一条视频的播放器被 SwiftUI 重建（内屏开关侧栏评论）：接上旧实例的实时进度，不从头播
-            if isActive, player == nil, vlc == nil, offlineContext?.inLibrary != true {
+            if isActive, player == nil, vlc == nil, mpv == nil, offlineContext?.inLibrary != true {
                 handoffPosition = DDNowPlaying.handoff(id, to: playbackID)
                 DYLiveModel.log("DDB13 setup \(id.suffix(6)) handoff=\(handoffPosition.map { String(format: "%.2f", $0) } ?? "nil") resume=\(resumePosition.map { String(format: "%.2f", $0) } ?? "nil") now=\(DDNowPlaying.id.suffix(6))@\(String(format: "%.2f", DDNowPlaying.time))")
             }
-            if player == nil, vlc == nil {
+            if player == nil, vlc == nil, mpv == nil {
                 // 动画帧里不建播放器：非当前页延迟到滑动结束后再建（抖音也是提前预渲染，不在滑动那一帧做）
                 if isActive { setup() }
                 else if let pre = preparedPlayer?() {
@@ -846,7 +847,7 @@ struct PlayerPage: View {
                         // 把预热池里备好的播放器领进一个已经不在的页面，池子记成「已交出」不再重备，
                         // 这条就永远等不到「可播」，上滑被拦 3 次才放行（真机日志：刚启动时最常见）。
                         guard life.alive, life.generation == generation else { return }
-                        if player == nil, vlc == nil { setup() }
+                        if player == nil, vlc == nil, mpv == nil { setup() }
                     }
                 }
             }
@@ -970,6 +971,7 @@ struct PlayerPage: View {
             guard isActive else { return }
             seamAudio.setMuted(m || !DDAudioFloor.may(id))
             vlc?.mediaPlayer.audio?.isMuted = m || !DDAudioFloor.may(id)
+            mpv?.outputMuted = m || !DDAudioFloor.may(id)
         }
         // 出声权（分页器统一交接，见 DDAudioFloor）：撤权立刻断声；回弹 / 提交后再按当前状态还声
         .onReceive(NotificationCenter.default.publisher(for: DYPagingDelegate.prestart)) { prestart($0) }
@@ -1013,6 +1015,16 @@ struct PlayerPage: View {
             // Returning from a search result is not a request to play a video
             // the user paused before opening search.
             if active && (userPaused || !canControlPlayback) { return }
+            if let m = mpv {
+                if active {
+                    m.outputMuted = outMuted
+                    if m.duration > 1, m.current >= m.duration - 0.3 { m.seekTo(0) }
+                    m.resume()
+                    isPlaying = true
+                    watchMPV(m)
+                } else { m.pause(); isPlaying = false; savePosition(m.current) }
+                return
+            }
             if let v = vlc {
                 if active {
                     v.mediaPlayer.audio?.isMuted = outMuted
@@ -1106,6 +1118,9 @@ struct PlayerPage: View {
                 // 画面铺到屏幕边缘（状态栏/底部安全区也盖住）：跟抖音原生一样，不留上下黑边
                 VLCPlayerSurface(controller: vlc, fillWidth: fillsVideoPlane, presentation: presentation,
                                  letterbox: letterboxBlur ? .clear : .black).ignoresSafeArea(edges: safeEdges)
+            } else if let mpv {
+                MPVPlayerSurface(controller: mpv, presentation: presentation,
+                                 letterbox: letterboxBlur ? .clear : .black).ignoresSafeArea(edges: safeEdges)
             } else if let player {
                 // 画面层真正有帧可显示（isReadyForDisplay）就撤掉封面：预加载 / 本地缓存的视频滑过来就是真画面，
                 // 不再「先闪一下封面再播」
@@ -1149,6 +1164,7 @@ struct PlayerPage: View {
     /// 已在引擎上就直接改引擎速率。不再按 1x / 非 1x 换声音通路。
     private func applyRate(_ target: Double) {
         if let v = vlc { v.setRate(Float(target)); dmClockStore.sync(v.current, playing: v.isPlaying, rate: target) }
+        else if let m = mpv { m.setRate(Float(target)); dmClockStore.sync(m.current, playing: m.isPlaying, rate: target) }
         else if isPlaying {
             seamAudio.setRate(Float(target))
             dmClockStore.sync(seamAudio.currentMediaTime ?? player?.currentTime().seconds ?? current, playing: isPlaying, rate: target)
@@ -1185,6 +1201,10 @@ struct PlayerPage: View {
             if pressing { v.setRate(2); rateBoost = true } else if rateBoost { v.setRate(Float(effectiveRate)); rateBoost = false }
             return
         }
+        if let m = mpv {
+            if pressing { m.setRate(2); rateBoost = true } else if rateBoost { m.setRate(Float(effectiveRate)); rateBoost = false }
+            return
+        }
         guard let p = player else { return }
         // 之后这一条留在引擎上，松手/再按都是 0ms 变速。所以这里统一走 seamAudio.setRate，不再直接调 AVPlayer.softRate。
         if pressing { rateBoost = true; seamAudio.setRate(2) }
@@ -1199,6 +1219,7 @@ struct PlayerPage: View {
     private func unlockBoost() {
         lockedBoost = false; rateBoost = false
         if let v = vlc { v.setRate(Float(liveRate)) }
+        else if let m = mpv { m.setRate(Float(liveRate)) }
         else if isPlaying { seamAudio.setRate(Float(liveRate)) } else { seamAudio.pause() }
     }
 
@@ -1210,6 +1231,7 @@ struct PlayerPage: View {
             NotificationCenter.default.post(name: .dyRequestActivateVideo, object: id)
         }
         if let v = vlc { current = v.current }
+        else if let m = mpv { current = m.current }
         else if let aSec = seamAudio.currentMediaTime { current = aSec }
         else if let p = player { current = p.currentTime().seconds } else { return false }
         return current.isFinite
@@ -1942,11 +1964,13 @@ struct PlayerPage: View {
             seamAudio.setMuted(true)
             player?.isMuted = true
             vlc?.mediaPlayer.audio?.isMuted = true
-            DDAudioFloor.noteRevoked(id, engine: vlc != nil ? "vlc" : (seamAudio.isEngaged ? "engine" : "av"))
+            mpv?.outputMuted = true
+            DDAudioFloor.noteRevoked(id, engine: vlc != nil ? "vlc" : (mpv != nil ? "mpv" : (seamAudio.isEngaged ? "engine" : "av")))
             return
         }
         guard playbackIsActive, isPlaying, !userPaused, !muted else { return }
         if let v = vlc { v.outputMuted = false; v.mediaPlayer.audio?.isMuted = false }
+        else if let m = mpv { m.outputMuted = false }
         else {
             seamAudio.setMuted(false)
             if seamAudio.mode == .fallbackAVPlayer { player?.isMuted = false }
@@ -1957,6 +1981,14 @@ struct PlayerPage: View {
     /// 拿到权、出声指令已下：交给 DDAudioFloor 轮询「真的在往外送声音」再记一笔（指令 ≠ 耳朵听见）
     private func noteAudioGrant() {
         guard !outMuted, playbackIsActive else { return }
+        if let m = mpv {
+            let base = m.current
+            DDAudioFloor.noteGranted(id, engine: "mpv") { [weak m] in
+                guard let m else { return false }
+                return m.isPlaying && !m.outputMuted && m.current > base
+            }
+            return
+        }
         if let v = vlc {
             let base = Int(v.mediaPlayer.media?.statistics.playedAudioBuffers ?? 0)
             DDAudioFloor.noteGranted(id, engine: "vlc") { [weak v] in
@@ -2176,6 +2208,10 @@ struct PlayerPage: View {
             v.pause(); isPlaying = false
             savePosition(v.current)
         }
+        if let m = mpv, m.isPlaying {
+            m.pause(); isPlaying = false
+            savePosition(m.current)
+        }
         if let p = player {
             let pos = seamAudio.currentMediaTime ?? p.currentTime().seconds
             if isPlaying || p.rate != 0 {
@@ -2214,6 +2250,14 @@ struct PlayerPage: View {
             return
         }
         guard DYResumePolicy.shouldResumeAfterBackground(userPaused: userPaused) else { return }
+        if let m = mpv {
+            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, options: DYLaunchMute.sessionOptions)
+            try? AVAudioSession.sharedInstance().setActive(true)
+            m.outputMuted = outMuted
+            m.resume(); isPlaying = true
+            watchMPV(m)
+            return
+        }
         if let v = vlc {
             try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback, options: DYLaunchMute.sessionOptions)
             try? AVAudioSession.sharedInstance().setActive(true)
@@ -2242,8 +2286,13 @@ struct PlayerPage: View {
         }
     }
 
-    /// VLC 软解接管（AVPlayer 两次起不来 / 状态 failed）
-    private func startVLC(resumeAt: Double? = nil) {
+    /// 兜底接管（AVPlayer 两次起不来 / 状态 failed）：唯一入口，按设置分发 VLC / mpv（默认 VLC）。
+    /// 直播间不走这里（仍 VLC），信息流主力 AVPlayer 不动。
+    private func startVLC(resumeAt: Double? = nil, allowMPV: Bool = true) {
+        if allowMPV, DDFallbackKernel.current == .mpv {
+            startMPV(resumeAt: resumeAt)
+            return
+        }
         cancelUpgrade()
         teardownPlayerOnly()
         // 首帧降级（resumeAt 有值）时整条已在本地缓存就读本地，不再联网
@@ -2317,6 +2366,79 @@ struct PlayerPage: View {
         isPlaying = false
         v.mediaPlayer.pause()
         offlineContext?.onFailure()
+    }
+
+    /// mpv 兜底接管（试点）：与 startVLC 同构，失败/起不来自动回退 VLC，不让用户黑屏。
+    private func startMPV(resumeAt: Double? = nil) {
+        cancelUpgrade()
+        teardownPlayerOnly()
+        let cached = resumeAt != nil ? DYVideoCache.localURL(id) : nil
+        let source = offlineContext?.localOnly == true ? offlineContext?.localURL() : (cached ?? url)
+        guard let source else {
+            if playbackIsActive { offlineContext?.onFailure() }
+            return
+        }
+        let m = MPVPlayerController()
+        var restoreWithMPV = resumeAt.flatMap { $0 > 0.3 ? $0 : nil } ?? rebuildResumePosition
+        if let restoreWithMPV { pendingOfflineSeek = restoreWithMPV; current = restoreWithMPV }
+        m.onProgress = { [weak m] pos in
+            guard let m else { return }
+            if let target = restoreWithMPV, pos > 0.02 {
+                restoreWithMPV = nil
+                pendingOfflineSeek = nil
+                m.seekTo(target)
+                return
+            }
+            if !seeking && pendingOfflineSeek == nil { current = pos }
+            if !firstFrame, pos > 0.02 { firstFrame = true }
+            recordOfflinePosition(pos)
+            if m.isPlaying, pos >= playbackRecordThreshold { noteSavedPlayback(completed: false) }
+            refreshNowPlaying(pos)
+            if playbackIsActive { DDNowPlaying.note(id, pos, owner: playbackID) }
+            dmClockStore.sync(pos, playing: m.isPlaying && !seeking, rate: Double(effectiveRate))
+            if m.duration > 0, abs(duration - m.duration) > 0.01 { duration = m.duration }
+        }
+        m.onEnd = { [weak m] in
+            DispatchQueue.main.async {
+                guard let m, mpv === m, canControlPlayback, isPlaying else { return }
+                noteSavedPlayback(completed: true)
+                if completeOfflinePlayback() { return }
+                if let onEnded = pageLife.onEnded { onEnded() } else { m.seekTo(0); m.resume() }
+            }
+        }
+        m.onError = { [weak m] in
+            guard let m else { return }
+            failMPV(m)
+        }
+        mpv = m
+        vlcURL = source
+        m.outputMuted = outMuted
+        isPlaying = canControlPlayback && !userPaused
+        m.setRate(Float(effectiveRate))
+        m.play(url: source, autoplay: isPlaying, headers: DYMedia.headers)
+        if knownDuration > 0 { m.setKnownDuration(knownDuration) }
+        watchMPV(m)
+        DYLiveModel.log("DDMPV takeover \(id.suffix(6)) anime4k=\(DDAnime4KMode.current.rawValue)")
+    }
+
+    /// mpv 起播看门狗：6 秒没走字就回退 VLC（试点期安全网；VLC 再失败走原有离线失败路径）。
+    private func watchMPV(_ m: MPVPlayerController) {
+        guard playbackIsActive, isPlaying, m.current < 0.1 else { return }
+        vlcDeadline?.cancel()
+        vlcDeadline = Task { [weak m] in
+            do { try await Task.sleep(for: .seconds(6)) } catch { return }
+            if let m, m.current < 0.1 { failMPV(m) }
+        }
+    }
+
+    private func failMPV(_ m: MPVPlayerController) {
+        guard mpv === m, playbackIsActive, isPlaying, !userPaused else { return }
+        vlcDeadline?.cancel()
+        vlcDeadline = nil
+        DYLiveModel.log("DDMPV fallback=vlc \(id.suffix(6)) t=\(String(format: "%.2f", m.current))")
+        m.stop()
+        mpv = nil
+        startVLC(resumeAt: m.current > 0.3 ? m.current : nil, allowMPV: false)
     }
 
     private func completeOfflinePlayback() -> Bool {
@@ -2470,7 +2592,7 @@ struct PlayerPage: View {
         guard DDPlayback.bgPlay else { clearRemote(); return }
         let c = MPRemoteCommandCenter.shared()
         DDRemoteOwner.instance = playbackID
-        let now = { vlc?.current ?? seamAudio.currentMediaTime ?? player?.currentTime().seconds ?? current }
+        let now = { vlc?.current ?? mpv?.current ?? seamAudio.currentMediaTime ?? player?.currentTime().seconds ?? current }
         func on(_ cmd: MPRemoteCommand, _ f: @escaping (MPRemoteCommandEvent) -> Void) {
             cmd.removeTarget(nil); cmd.isEnabled = true
             cmd.addTarget { e in
@@ -2523,12 +2645,19 @@ struct PlayerPage: View {
 
     private func togglePlay() {
         guard canControlPlayback else { return }
-        defer { lastNowPlaying = -10; refreshNowPlaying(vlc?.current ?? seamAudio.currentMediaTime ?? player?.currentTime().seconds ?? current) }   // 锁屏上的播放/暂停状态马上跟上
+        defer { lastNowPlaying = -10; refreshNowPlaying(vlc?.current ?? mpv?.current ?? seamAudio.currentMediaTime ?? player?.currentTime().seconds ?? current) }   // 锁屏上的播放/暂停状态马上跟上
         if let v = vlc {
             if isPlaying { v.pause() } else { v.resume() }
             isPlaying = v.isPlaying; userPaused = !isPlaying
             dmClockStore.userToggle(v.current, playing: v.isPlaying, rate: 1)
             if userPaused && offlineContext?.inLibrary == true { savePosition(v.current) }
+            return
+        }
+        if let m = mpv {
+            if isPlaying { m.pause() } else { m.resume() }
+            isPlaying = !isPlaying; userPaused = !isPlaying
+            dmClockStore.userToggle(m.current, playing: isPlaying, rate: Double(effectiveRate))
+            if userPaused && offlineContext?.inLibrary == true { savePosition(m.current) }
             return
         }
         guard let p = player else { return }
@@ -2558,6 +2687,11 @@ struct PlayerPage: View {
         dmClockStore.seek(pos, playing: isPlaying, rate: Double(playRate))
         if let v = vlc {
             v.seekTo(pos); current = pos
+            if offlineContext?.inLibrary == true { pendingOfflineSeek = nil; savePosition(pos) }
+            return
+        }
+        if let m = mpv {
+            m.seekTo(pos); current = pos
             if offlineContext?.inLibrary == true { pendingOfflineSeek = nil; savePosition(pos) }
             return
         }
@@ -2669,7 +2803,7 @@ struct PlayerPage: View {
         stallGuard?.invalidate(); stallGuard = nil; stallReasonGuard?.invalidate(); stallReasonGuard = nil
         pictureInPicture.invalidate()
         // 秒开陪跑中 / 走 VLC / 头部接续的不归还：手里的不是一份干净的原始播放器
-        let returnable = !isActive && hdPlayer == nil && vlc == nil && nextPlayer == nil && headEndSeconds == nil
+        let returnable = !isActive && hdPlayer == nil && vlc == nil && mpv == nil && nextPlayer == nil && headEndSeconds == nil
         cancelUpgrade()
         vlcDeadline?.cancel()
         vlcDeadline = nil
@@ -2680,6 +2814,12 @@ struct PlayerPage: View {
             v.onError = nil
             v.stop()
             vlc = nil
+            vlcURL = nil
+        }
+        if let m = mpv {
+            savePosition(m.current)
+            m.stop()
+            mpv = nil
             vlcURL = nil
         }
         if let p = player { savePosition(seamAudio.currentMediaTime ?? p.currentTime().seconds) }

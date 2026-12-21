@@ -33,14 +33,17 @@ struct ODNotice: Codable, Identifiable, Equatable {
 /// 新条目 id 没读过 → 通知入口亮红点；popup=false 不弹窗打扰。
 enum DDUpdateNotices {
     static let all: [ODNotice] = [
-        ODNotice(id: "update-1.3.6", title: "dou一下 1.3.6 更新",
+        ODNotice(id: "update-1.3.7", title: "dou一下 1.3.7 更新",
                  body: """
 本次更新：
+【新增】
+· 双内核：设置→播放可选兜底内核 VLC / mpv，Anime4K 关闭 / 效率 / 画质（默认关闭）
+· 朋友、直播改为时间线排版
+【优化】
+· Netflix 大海报改为静态海报，左下角完整显示，点开进入对应热搜视频
+· 三种布局页签统一为推荐 / 关注 / 朋友 / 直播
 【修复】
-· 热搜海报卡顿、无画面、内容不完全
-· 直播封面与内容不匹配（改走进房同路截取真实帧）
-· 点直播预览串房
-· 下拉刷新无反应
+· 消息页底部白带、扇形菜单最下颗被切
 """, date: "2026-12-21", popup: false)
     ]
 }
