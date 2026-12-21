@@ -594,7 +594,7 @@ struct DYSearchLiveList: View {
     }
     private func cell(_ room: DYLiveRoom) -> some View {
         Color.black.frame(maxWidth: .infinity).aspectRatio(3/4, contentMode: .fit)
-            .overlay { CachedAsyncImage(url: room.cover.flatMap(URL.init(string:)), thumbnailMaxPixel: 540) { $0.resizable().scaledToFill() } placeholder: { Color.white.opacity(0.06) } }
+            .overlay { DYSearchLiveCover(room: room) }
             .clipped()
             .overlay(alignment: .topLeading) {
                 Text("直播中").font(.caption2.weight(.bold)).foregroundStyle(DDPalette.onMedia)
@@ -611,6 +611,46 @@ struct DYSearchLiveList: View {
                 .background(LinearGradient(colors: [.clear, .black.opacity(0.65)], startPoint: .top, endPoint: .bottom))
             }
             .clipShape(RoundedRectangle(cornerRadius: 6))
+    }
+}
+
+/// 搜索直播网格封面：与主页网格同口径，抓真实直播流画面帧，
+/// 不用 room.cover 静态海报（与直播内容对不上）。
+private struct DYSearchLiveCover: View {
+    let room: DYLiveRoom
+    @State private var image: UIImage?
+    @State private var failed = false
+    var body: some View {
+        ZStack {
+            Color.white.opacity(0.06)
+            if let image {
+                GeometryReader { geo in
+                    Image(uiImage: image).resizable().scaledToFill()
+                        .frame(width: geo.size.width, height: geo.size.height).clipped()
+                }
+            } else {
+                Text(failed ? "直播画面暂时没拉到" : "直播画面加载中")
+                    .font(.caption2).foregroundStyle(.white.opacity(0.7))
+            }
+        }
+        .task(id: room.id) {
+            if let hit = DDLiveFrameCover.shared.cached(roomID: room.id) { image = hit }
+            let live = DYAweme.FeedLive(roomID: room.id, webRid: room.webRid, title: room.title,
+                                        owner: room.owner, avatar: room.avatar, cover: nil,
+                                        viewers: room.viewers, hls: room.hls, flv: room.flv ?? [:],
+                                        portrait: room.portrait, def: room.def,
+                                        ownerSec: room.ownerSec, ownerUID: room.ownerUID,
+                                        ownerFollow: room.ownerFollow)
+            while !Task.isCancelled {
+                if let frame = await DDLiveFrameCover.shared.frame(for: live) {
+                    image = frame; failed = false
+                    try? await Task.sleep(for: .seconds(DDLiveFrameCover.freshSeconds))
+                } else {
+                    if image == nil { failed = true }
+                    try? await Task.sleep(for: .seconds(10))
+                }
+            }
+        }
     }
 }
 

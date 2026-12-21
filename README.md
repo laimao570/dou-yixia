@@ -27,19 +27,16 @@ iPhone / iPad 原生第三方抖音客户端 · iOS 26+ · 开源免费 · 非�
 
 ## 🆕 最新版本更新
 
-### `v1.3.4`
+### `v1.3.5`
 
 **修复**
 
-- 群聊分享视频打不开
-- 主页标题截断、封面裁切不完整
-- 大小画幅尺寸不一致、上下黑边不一致
+- 主页标题首字被裁边
+- 直播封面与内容不匹配（真实帧保鲜）
 
 **优化**
 
-- 小画幅满宽 16:9 横幅、大画幅满宽 9:16 大框，视频/图文/直播统一居中纯黑
-- 黑边默认纯黑，手动打开才封面模糊填充
-- 预览卡发布时间移到右下角，作者名完整显示
+- 热搜海报内视频全屏铺满播放
 
 ---
 
@@ -184,12 +181,12 @@ open dou-yixia.xcodeproj
 
 ## 四、迭代版本历史
 
-只保留最新版本，完整说明见 [CHANGES-KAI.md](CHANGES-KAI.md) 与 [`docs/releases/v1.3.4.md`](docs/releases/v1.3.4.md)。
+只保留最新版本，完整说明见 [CHANGES-KAI.md](CHANGES-KAI.md) 与 [`docs/releases/v1.3.5.md`](docs/releases/v1.3.5.md)。
 
 <table width="100%">
 <colgroup><col width="14%"><col width="86%"></colgroup>
 <tr><th align="left" nowrap>版本</th><th align="left" nowrap>内容</th></tr>
-<tr><td valign="top" nowrap>v1.3.4</td><td valign="top" nowrap><b>修复</b>：群聊分享视频、标题封面完整、画幅黑边统一；<b>优化</b>：统一画框、纯黑黑边、预览发布时间右下</td></tr>
+<tr><td valign="top" nowrap>v1.3.5</td><td valign="top" nowrap><b>修复</b>：标题裁边、直播封面保鲜；<b>优化</b>：热搜海报全屏铺满</td></tr>
 </table>
 
 ---

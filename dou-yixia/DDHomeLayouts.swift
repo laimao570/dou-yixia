@@ -344,19 +344,22 @@ final class DDNetflixPreviewPlayer: ObservableObject {
 /// 预览画面层：封面垫底，首帧就绪（isReadyForDisplay）才淡入，不闪黑。
 private struct DDNetflixPreviewLayer: UIViewRepresentable {
     let player: AVPlayer
+    var gravity: AVLayerVideoGravity = .resizeAspect
     let onReady: () -> Void
 
     func makeUIView(context: Context) -> DDNetflixPreviewUIView {
         let view = DDNetflixPreviewUIView()
         view.playerLayer.player = player
-        // 缩略预览完整画幅：等比适配不裁切，垫底模糊封面填满空边
-        view.playerLayer.videoGravity = .resizeAspect
+        // 默认缩略预览完整画幅等比适配；热搜海报传 .resizeAspectFill
+        // 等比裁切铺满整个海报区，不拉伸、文字不变形、无黑边。
+        view.playerLayer.videoGravity = gravity
         view.onReady = onReady
         return view
     }
 
     func updateUIView(_ uiView: DDNetflixPreviewUIView, context: Context) {
         uiView.onReady = onReady
+        uiView.playerLayer.videoGravity = gravity
         if uiView.playerLayer.player !== player {
             uiView.playerLayer.player = player
         }
@@ -1301,10 +1304,15 @@ struct DDLayoutHomeView: View {
                     .multilineTextAlignment(.leading)
                     .lineLimit(2, reservesSpace: true)
                     .truncationMode(.tail)
+                    // 洋洋 2026-12-20 深查：标题左右各留 2pt 字面安全边，
+                    // 《等首字字形不再贴边；强制按列宽换行，不横向溢出。
+                    .padding(.horizontal, 2)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .topLeading)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .clipped()
+            // 不再整格 clipped：选中放大 1.04 后会被 Button 框裁掉标题首尾字
+            // （截图里选中项标题左缘被切的根源）；封面自身已有 clipShape。
             .contentShape(.rect)
             // 联动：选中项抬起放大、其余略压暗，焦点与下方预览卡连成一体；
             // 只动 scale/opacity 合成层，不触发网格重排
@@ -1315,7 +1323,6 @@ struct DDLayoutHomeView: View {
         }
         .buttonStyle(DDPressScaleButtonStyle())
         .frame(maxWidth: .infinity, alignment: .leading)
-        .clipped()
         .accessibilityLabel(item.cardTitle)
         .accessibilityHint(selected ? "已选中，下方预览点开全屏" : "点选在下方生成预览")
         .accessibilityIdentifier("douyin.home.thumb.\(item.id)")
@@ -1365,6 +1372,10 @@ struct DDLayoutHomeView: View {
                         .multilineTextAlignment(.leading)
                         .lineLimit(3)
                         .truncationMode(.tail)
+                        // 首字安全边 + 强制按右栏宽度换行：长标题不再横向
+                        // 溢出被卡片裁掉首尾字（洋洋 2026-12-20 深查）。
+                        .padding(.horizontal, 2)
+                        .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     HStack(spacing: 6) {
                         DDLayoutAvatar(url: item.author.avatar, size: 22)
@@ -1619,11 +1630,15 @@ struct DDLayoutHomeView: View {
                                             .aspectRatio(1.28, contentMode: .fit)
                                             .clipped()
                                         }
-                                        // 当前页动态播放（静音），首帧就绪才淡入
+                                        // 当前页动态播放（静音）：等比裁切铺满整个
+                                        // 海报区全屏播放，无黑边不拉伸；静态封面
+                                        // 垫底，首帧就绪才淡入（洋洋 2026-12-21）
                                         if index == heroIndex, let item {
-                                            DDNetflixPreviewLayer(player: hotPlayer.player) {
+                                            DDNetflixPreviewLayer(player: hotPlayer.player,
+                                                                  gravity: .resizeAspectFill) {
                                                 hotPlayer.markReady(id: item.id)
                                             }
+                                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                                             .opacity(hotPlayer.ready && hotPlayer.currentID == item.id ? 1 : 0)
                                             .animation(.easeIn(duration: 0.2), value: hotPlayer.ready)
                                             .allowsHitTesting(false)
@@ -2199,9 +2214,9 @@ private struct DDMarqueeText: View {
 /// 改成播真实 HLS，网格缩略图仍走 DDLayoutCover 加载 room.cover 静态
 /// 海报，所以列表里看着还是不匹配。本轮网格本身改抓真实帧：
 /// 低清 HLS 静音起播→AVPlayerItemVideoOutput 取首个像素帧→立即停播释放，
-/// 结果按房间缓存 120 秒（过期且卡片仍可见时后台重抓，旧帧先留着不闪占位）。
+/// 结果按房间缓存：20 秒保鲜、90 秒过期（对齐 DouDuo 预览帧口径），可见期每 20 秒重抓，旧帧先留着不闪占位。
 /// 全局最多 3 路并发、同一房间去重，滚动时不把解码器和流量打满；
-/// 抓帧失败只显示中性占位并隔 30 秒重试，绝不回退静态海报凑数。
+/// 抓帧失败只显示中性占位并隔 10 秒重试，绝不回退静态海报凑数。
 @MainActor
 final class DDLiveFrameCover {
     static let shared = DDLiveFrameCover()
@@ -2209,46 +2224,90 @@ final class DDLiveFrameCover {
     private var failedAt: [String: Date] = [:]
     private var inFlight: [String: Task<UIImage?, Never>] = [:]
     private var running = 0
-    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var waiters: [(id: UUID, cont: CheckedContinuation<Bool, Never>)] = []
     private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
 
+    /// 保鲜口径对齐 DouDuo 预览帧（FollowLiveLogic DYLivePreloadPolicy：
+    /// fresh 20s / show 90s）：20 秒内算新帧不再抓；20~90 秒旧帧先垫着
+    /// 显示、后台重抓，超过 90 秒绝不上屏（旧到与正在播的内容对不上）。
+    static let freshSeconds: TimeInterval = 20
+    static let showSeconds: TimeInterval = 90
+
     func cached(roomID: String) -> UIImage? {
-        guard let hit = cache[roomID], Date().timeIntervalSince(hit.at) < 120 else { return nil }
+        guard let hit = cache[roomID], Date().timeIntervalSince(hit.at) < Self.showSeconds else { return nil }
         return hit.image
     }
 
+    private func isFresh(roomID: String) -> Bool {
+        guard let hit = cache[roomID] else { return false }
+        return Date().timeIntervalSince(hit.at) < Self.freshSeconds
+    }
+
     func frame(for live: DYAweme.FeedLive) async -> UIImage? {
-        if let hit = cached(roomID: live.roomID) { return hit }
+        if isFresh(roomID: live.roomID), let hit = cached(roomID: live.roomID) { return hit }
         if let task = inFlight[live.roomID] { return await task.value }
-        if let failed = failedAt[live.roomID], Date().timeIntervalSince(failed) < 30 { return nil }
+        if let failed = failedAt[live.roomID], Date().timeIntervalSince(failed) < 10 { return nil }
         let task = Task<UIImage?, Never> { [weak self] in
             guard let self else { return nil }
-            await self.acquire()
+            guard await self.acquire() else { self.inFlight[live.roomID] = nil; return nil }
             let image = await self.capture(live)
             self.release()
             if let image {
                 self.cache[live.roomID] = (image, Date())
                 self.failedAt[live.roomID] = nil
                 if self.cache.count > 120 { self.cache.removeAll() }
-            } else {
+            } else if !Task.isCancelled {
                 self.failedAt[live.roomID] = Date()
             }
             self.inFlight[live.roomID] = nil
             return image
         }
         inFlight[live.roomID] = task
-        return await task.value
+        // 卡片离屏（.task 取消）要真取消抓帧：旧版内层 Task 不受外层取消
+        // 影响，离屏卡片排满 FIFO 队列，可见卡片等几十秒只有占位/旧帧。
+        return await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
     }
 
-    private func acquire() async {
-        if running < 3 { running += 1; return }
-        await withCheckedContinuation { waiters.append($0) }
-        running += 1
+    /// 返回 false = 排队期间被取消（卡片已离屏），不占名额直接收工，
+    /// 名额留给还在屏上的卡片。
+    private func acquire() async -> Bool {
+        if Task.isCancelled { return false }
+        if running < 3 { running += 1; return true }
+        let id = UUID()
+        let granted = await withTaskCancellationHandler {
+            await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
+                waiters.append((id, cont))
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.cancelWaiter(id) }
+        }
+        if granted { running += 1 }
+        if granted, Task.isCancelled { release(); return false }
+        return granted
+    }
+
+    private func cancelWaiter(_ id: UUID) {
+        guard let i = waiters.firstIndex(where: { $0.id == id }) else { return }
+        waiters.remove(at: i).cont.resume(returning: false)
     }
 
     private func release() {
         running = max(0, running - 1)
-        if !waiters.isEmpty { waiters.removeFirst().resume() }
+        if !waiters.isEmpty { waiters.removeFirst().cont.resume(returning: true) }
+    }
+
+    private static func isNearBlack(_ img: UIImage) -> Bool {
+        guard let cg = img.cgImage else { return false }
+        var px: [UInt8] = [0, 0, 0, 0]
+        guard let ctx = CGContext(data: &px, width: 1, height: 1, bitsPerComponent: 8,
+                                  bytesPerRow: 4, space: CGColorSpaceCreateDeviceRGB(),
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return (Int(px[0]) + Int(px[1]) + Int(px[2])) < 36
     }
 
     private func capture(_ live: DYAweme.FeedLive) async -> UIImage? {
@@ -2281,8 +2340,8 @@ final class DDLiveFrameCover {
             player.replaceCurrentItem(with: nil)
             item.remove(output)
         }
-        // 最多等 8 秒首帧；期间任务取消（卡片离屏）立即收工释放解码
-        for _ in 0..<80 {
+        // 最多等 5 秒首帧（对齐 DouDuo previewProbeSeconds）；期间任务取消（卡片离屏）立即收工释放解码
+        for _ in 0..<50 {
             if Task.isCancelled { return nil }
             if item.status == .failed { return nil }
             let time = item.currentTime()
@@ -2293,7 +2352,11 @@ final class DDLiveFrameCover {
                 let scale = min(1, 480 / max(ci.extent.width, ci.extent.height))
                 let scaled = scale < 1 ? ci.transformed(by: CGAffineTransform(scaleX: scale, y: scale)) : ci
                 if let cg = ciContext.createCGImage(scaled, from: scaled.extent) {
-                    return UIImage(cgImage: cg)
+                    let image = UIImage(cgImage: cg)
+                    // 近黑帧（起播黑场/缓冲垫图）不算抓到：继续等下一帧，
+                    // 旧版首帧就缓存，黑块顶着直播标题缓存满 120 秒。
+                    if Self.isNearBlack(image) { try? await Task.sleep(for: .milliseconds(100)); continue }
+                    return image
                 }
                 return nil
             }
@@ -2426,8 +2489,8 @@ private struct DDLayoutCover: View {
         failedAll = true
     }
 
-    /// 直播缩略图抓真实帧；卡片可见期间每 120 秒重抓保持与正在播的内容一致，
-    /// 失败隔 30 秒重试。离屏后不再重抓；已在抓的那一帧抓完进缓存，下次回来直接用。
+    /// 直播缩略图抓真实帧；卡片可见期间每 20 秒重抓保持与正在播的内容一致，
+    /// 失败隔 10 秒重试。离屏后不再重抓；已在抓的那一帧抓完进缓存，下次回来直接用。
     private func loadLiveFrame(_ live: DYAweme.FeedLive) async {
         let id = item.id
         if let hit = DDLiveFrameCover.shared.cached(roomID: live.roomID) {
@@ -2439,11 +2502,11 @@ private struct DDLayoutCover: View {
             if let image = await DDLiveFrameCover.shared.frame(for: live) {
                 if Task.isCancelled { return }
                 uiImage = image; shownID = id; failedAll = false
-                try? await Task.sleep(for: .seconds(120))
+                try? await Task.sleep(for: .seconds(DDLiveFrameCover.freshSeconds))
             } else {
                 if Task.isCancelled { return }
                 if uiImage == nil { failedAll = true }
-                try? await Task.sleep(for: .seconds(30))
+                try? await Task.sleep(for: .seconds(10))
             }
         }
     }

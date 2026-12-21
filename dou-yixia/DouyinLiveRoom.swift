@@ -2718,7 +2718,7 @@ private struct DYLiveRoomPage: View {
                         // 视频画面区出画前保持纯黑，不随亮色外观变白
                         Color.black
                         // 省电预加载截到的真实画面优先（划的过程中、现连出画前都垫着它），没有才用封面
-                        let frame = model.previewFrame(for: room.id)
+                        let frame = model.previewFrame(for: room.id) ?? DDLiveFrameCover.shared.cached(roomID: room.id)
                         let aspect = frame.map { $0.size.width / max($0.size.height, 1) } ?? (room.portrait ? 9.0 / 16 : 16.0 / 9)
                         // 封面与正式画面同一条规则：大画面铺满，小画面完整居中
                         let fills = DYVideoFit.presentation(fillWidth: model.fillScreen, videoAspect: aspect,
@@ -2727,10 +2727,9 @@ private struct DYLiveRoomPage: View {
                         Group {
                             if let frame {
                                 Image(uiImage: frame).resizable().aspectRatio(contentMode: fills ? .fill : .fit)
-                            } else if let cover = room.cover, let url = URL(string: cover) {
-                                CachedAsyncImage(url: url, thumbnailMaxPixel: 1080) { $0.resizable().aspectRatio(contentMode: fills ? .fill : .fit) }
-                                    placeholder: { Color.black }
                             }
+                            // 无真实帧时保持纯黑+连接提示，绝不拿 room.cover
+                            // 静态海报顶替（洋洋：直播内容与封面不匹配）。
                         }
                         .frame(width: box.width, height: box.height).clipped()
                         .position(x: geo.size.width / 2 + DYDuoMetrics.closedPortraitVideoOffset(

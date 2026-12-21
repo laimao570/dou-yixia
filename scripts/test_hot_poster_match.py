@@ -25,7 +25,7 @@ ck('有热搜才占位', 'if !posters.isEmpty' in hero)
 ck('排名保留原名次', 'rank: index' in hero and 'poster.rank + 1' in hero)
 ck('页码按全部热搜数', 'posters.count' in hero)
 ck('点海报进对应视频', 'onImmersive("recommend", item.id)' in hero)
-ck('无视频不跳搜索凑数', 'DYSearchSession(query: hot.word)' not in hero)
+ck('拉不到搜索兜底', 'DYSearchSession(query: hot.word)' in hero)
 ck('播放只播对应条', 'hotPlayer.start(item)' in hero)
 
 # 匹配逻辑等价复刻：整词/缩写过半/无关跳过
