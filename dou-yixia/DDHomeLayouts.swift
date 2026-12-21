@@ -205,17 +205,17 @@ private enum DDHomeChannel: String, CaseIterable {
     }
 }
 
-/// 首页统一页签（洋洋大改）：三布局同口径 推荐 / 朋友 / 关注 / 直播，
+/// 首页统一页签（洋洋大改）：三布局同口径 推荐 / 关注 / 朋友 / 直播，
 /// 左对齐，右侧搜索框。官方数据优先：推荐=官方推荐流（本地重排仅辅助，
 /// 设置可关）、直播=官方直播列表原序、关注=官方关注流原序；
 /// 朋友=关注流里按时间优先、密友（特别关注）>互关>粉丝加权。
 private enum DDHomeSection: String, CaseIterable {
-    case recommend, friends, follow, live
+    case recommend, follow, friends, live
     var title: String {
         switch self {
         case .recommend: "推荐"
-        case .friends: "朋友"
         case .follow: "关注"
+        case .friends: "朋友"
         case .live: "直播"
         }
     }
@@ -370,8 +370,7 @@ private struct DDNetflixPreviewLayer: UIViewRepresentable {
     func makeUIView(context: Context) -> DDNetflixPreviewUIView {
         let view = DDNetflixPreviewUIView()
         view.playerLayer.player = player
-        // 默认缩略预览完整画幅等比适配；热搜海报传 .resizeAspectFill
-        // 等比裁切铺满整个海报区，不拉伸、文字不变形、无黑边。
+        // 缩略预览完整画幅等比适配，不拉伸、文字不变形。
         view.playerLayer.videoGravity = gravity
         view.onReady = onReady
         return view
@@ -434,7 +433,6 @@ struct DDLayoutHomeView: View {
     @State private var hotTapLoading: String? = nil
     @State private var hotLoading = false
     @State private var hotLoaded = false
-    @StateObject private var hotPlayer = DDNetflixPreviewPlayer()
     @AppStorage(DDHomeLayout.switchEnabledKey) private var layoutSwitchEnabled = true
     /// 「推荐里插入直播间」开关（默认关）：关时推荐网格不含直播，拨动立即重算
     @AppStorage(DYFeedExtras.liveKey) private var feedLiveOn = false
@@ -602,7 +600,6 @@ struct DDLayoutHomeView: View {
             if isCovered && !wasCovered {
                 DDPlayback.shared.pauseAll(reason: .cover)
                 previewPlayer.stop()   // Netflix 预览一并停播释放，不只靠静音
-                hotPlayer.stop()
             } else if wasCovered && !isCovered { DDPlayback.shared.releaseCover() }
         }
         .onChange(of: selectedPreviewID) { _, _ in syncPreviewPlayback() }
@@ -616,12 +613,10 @@ struct DDLayoutHomeView: View {
         .onReceive(NotificationCenter.default.publisher(for: DDHomeLayout.homeCoveredNotification)) { _ in
             homeCovered = true
             previewPlayer.stop()
-            hotPlayer.stop()
         }
         .onReceive(NotificationCenter.default.publisher(for: DDHomeLayout.homeRevealedNotification)) { _ in
             homeCovered = false
             syncPreviewPlayback()
-            syncHotPlayback()
         }
         .background(bg.ignoresSafeArea())
         .foregroundStyle(fg)
@@ -868,7 +863,7 @@ struct DDLayoutHomeView: View {
         // 与展示同尺寸才命中同一缓存键；只预取首屏附近，不整表抢解码
         let heroURLs = layout == .douyin
             ? hotWords.prefix(6).compactMap { hot in
-                hotItems[hot.word]?.coverURLs.first ?? hot.cover.flatMap(URL.init(string:))
+                hot.cover.flatMap(URL.init(string:)) ?? hotItems[hot.word]?.coverURLs.first
               }
             : []
         let posterURLs = displayItems.prefix(18).compactMap { $0.coverURLs.first }
@@ -923,7 +918,7 @@ struct DDLayoutHomeView: View {
     // 主页默认为推荐，朋友/直播由搜索扇形直达）
 
     /// Bilibili/YouTube 顶部：与 Netflix 海报下同一行
-    /// （推荐/朋友/关注/直播左对齐 + 右侧搜索框）。
+    /// （推荐/关注/朋友/直播左对齐 + 右侧搜索框）。
     private var topBar: some View {
         homeSectionTabs
             .padding(.top, 8)
@@ -1022,14 +1017,46 @@ struct DDLayoutHomeView: View {
 
     @ViewBuilder
     private var layoutContent: some View {
-        switch layout {
-        case .youtube: youtubeList
-        case .bilibili: bilibiliGrid
-        case .douyin:
-            // Netflix 统一布局：全部/推荐/朋友/直播都在大海报下同一网格，
-            // 数据按页签取（sectionItems），不再朋友/直播换双列。
-            ncatHome
+        // 洋洋 2026-12-21：朋友/直播三布局统一改朋友圈时间线排版
+        // （头像左+名字、文案、媒体大图、来源/时间、分隔线）；
+        // 推荐/关注排版不变。Netflix 仍保留海报+页签，只换页签下方列表。
+        if homeSection == .friends || homeSection == .live {
+            if layout == .douyin { ncatHome } else { timelineList }
+        } else {
+            switch layout {
+            case .youtube: youtubeList
+            case .bilibili: bilibiliGrid
+            case .douyin:
+                // Netflix 统一布局：推荐/关注都在大海报下同一网格，
+                // 数据按页签取（sectionItems）。
+                ncatHome
+            }
         }
+    }
+
+    /// 朋友/直播时间线（三布局共用）：单列逐条，点按走原 open()——
+    /// 朋友点视频进全屏沉浸定位该条，直播整间交接进本间不串房。
+    private var timelineList: some View {
+        LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(sectionItems.enumerated()), id: \.element.id) { index, item in
+                DDStableContent(key: [item.id, item.cover ?? "", item.desc,
+                                      item.author.name, item.liveViewersText ?? "",
+                                      String(Int(item.publishedAt ?? 0)), item.live?.roomID ?? "",
+                                      item.live?.def ?? ""]) {
+                    DDTimelineRow(item: item, fg: fg, subFg: subFg,
+                                  action: { open(item) })
+                }
+                .equatable()
+                .id(item.id)
+                .onAppear { cardAppeared(index: index) }
+            }
+        }
+        .padding(.top, 4)
+        // Netflix 海报页外层已留底栏净空；Bilibili/YouTube 自己留
+        .padding(.bottom, layout == .douyin ? 0 : Self.floatingBarClearance)
+        .frame(maxWidth: 760)
+        .frame(maxWidth: .infinity)
+        .accessibilityIdentifier("douyin.home.timeline.\(homeSection.rawValue)")
     }
 
     private var loadMoreSentinel: some View {
@@ -1195,7 +1222,7 @@ struct DDLayoutHomeView: View {
         }
     }
 
-    /// 统一页签行：推荐 / 朋友 / 关注 / 直播左对齐 + 右侧搜索框。
+    /// 统一页签行：推荐 / 关注 / 朋友 / 直播左对齐 + 右侧搜索框。
     /// 选中大字加粗 + 红色下划条（贴原「全部」选中观感），未选中灰字。
     private var homeSectionTabs: some View {
         HStack(alignment: .center, spacing: 20) {
@@ -1270,6 +1297,8 @@ struct DDLayoutHomeView: View {
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 36)
+                } else if homeSection == .friends || homeSection == .live {
+                    timelineList
                 } else {
                     thumbRows
                 }
@@ -1292,7 +1321,7 @@ struct DDLayoutHomeView: View {
             if !homeAppeared {
                 withAnimation(.spring(response: 0.55, dampingFraction: 0.85)) { homeAppeared = true }
             }
-            // 顶部热搜动态海报：首次露面后台拉官方热搜，不挡首帧
+            // 顶部热搜静态海报：首次露面后台拉官方热搜，不挡首帧
             if !hotLoaded { Task { await loadHot() } }
         }
     }
@@ -1519,11 +1548,14 @@ struct DDLayoutHomeView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// 顶部热搜动态海报：官方热搜全部显示（洋洋 2026-12-20），
-    /// 每页封面用官方热搜词自带封面（word_cover），与词天然对应；
-    /// 可播视频按需拉：优先官方代表作品（group_id 详情），
-    /// 没有代表作品才逐词官方搜索且必须通过对应校验，不拿无关视频凑。
-    /// 当前页静音自动播放，左右滑切换，显示原排名 + 热搜词。
+    /// 顶部热搜静态海报（洋洋 2026-12-21 明确改静态，以本次为准）：
+    /// 官方热搜全部显示，海报内不播视频、不预拉起播；静态封面优先
+    /// 官方热搜词自带封面（word_cover），没有才用对应条封面，
+    /// 都没有深色垫底不空白，封面与热搜词始终对应。
+    /// 对应条只解析元数据（副标题/无词封面时补封面/点开进全屏）：
+    /// 优先官方代表作品（group_id 详情），没有才逐词官方搜索且
+    /// 必须通过对应校验，不拿无关视频凑、不串到别的词。
+    /// 左右滑/自动轮播切换，显示原排名 + 热度 + 热搜词 + 副标题。
     private var hotPosters: [(rank: Int, hot: DYHot, item: DYAweme?)] {
         hotWords.enumerated().map { index, hot in
             let item = hotItems[hot.word].flatMap { candidate -> DYAweme? in
@@ -1559,6 +1591,17 @@ struct DDLayoutHomeView: View {
         return Double(hit) / Double(chars.count) >= 0.6
     }
 
+    /// 热度千分位完整显示（如 9,245,152），不缩写、不截断。
+    static func hotHeatText(_ value: Int) -> String {
+        let digits = String(abs(value))
+        var out = ""
+        for (i, ch) in digits.enumerated() {
+            if i > 0, (digits.count - i) % 3 == 0 { out += "," }
+            out.append(ch)
+        }
+        return (value < 0 ? "-" : "") + out
+    }
+
     private func loadHot(force: Bool = false) async {
         if hotLoading { return }
         if hotLoaded, !force { return }
@@ -1573,14 +1616,14 @@ struct DDLayoutHomeView: View {
         hotWords = words
         hotLoaded = true
         if heroIndex >= words.count { heroIndex = 0; heroScrollID = 0 }
-        // 全部热搜立刻上海报（官方词封面）；只给当前页+下一页拉可播视频，
-        // 不再逐词串行搜索 50 次抢桥接拖慢首屏，滑到哪页补哪页。
+        // 全部热搜立刻上静态海报（官方词封面）；只给当前页+下一页
+        // 解析对应条元数据，不再逐词串行搜索 50 次抢桥接拖慢首屏。
         prefetchCovers()
-        await ensureHotPlayback()
+        await ensureHotPosterMeta()
     }
 
-    /// 给指定热搜词补可播视频：官方代表作品详情优先；
-    /// 无代表作品才官方搜索，并只选标题/话题与词对应的条目。
+    /// 给指定热搜词解析对应条（只取元数据，不起播）：官方代表作品
+    /// 详情优先；无代表作品才官方搜索，并只选标题/话题与词对应的条目。
     @discardableResult
     private func ensureHotItem(_ hot: DYHot) async -> DYAweme? {
         if let cached = hotItems[hot.word], cached.live == nil,
@@ -1613,44 +1656,27 @@ struct DDLayoutHomeView: View {
         return nil
     }
 
-    /// 当前页起播 + 前后页并行预拉（洋洋 2026-12-21 海报卡顿/无画面深查）：
-    /// 旧版当前页串行 await 搜索（最长两页官方搜索）才起播、再串行拉下一页，
-    /// 自动轮播 5 秒翻过去时下一页还没拉到 → 空白页/无画面、起播慢。
-    /// 改当前/下一/上一并行拉，当前一到立刻起播；首屏另预拉前 3 页，
-    /// 1/51 置顶词常无 word_cover，靠对应视频封面打底不再空白只有标题。
-    private func ensureHotPlayback() async {
+    /// 只给当前页+下一页并行解析对应条元数据（副标题/补封面/点开
+    /// 即进对应视频），海报本身静态、不建播放器、不拉视频流。
+    /// 1/51 置顶词常无 word_cover，靠对应条封面打底不再空白只有标题。
+    private func ensureHotPosterMeta() async {
         let posters = hotPosters
         guard posters.indices.contains(heroIndex) else { return }
-        let wanted = [heroIndex, heroIndex + 1, heroIndex - 1, 0, 1, 2]
+        let wanted = [heroIndex, heroIndex + 1]
             .filter { posters.indices.contains($0) }
-        var seen = Set<Int>()
-        let indices = wanted.filter { seen.insert($0).inserted }
         await withTaskGroup(of: Void.self) { group in
-            for i in indices {
+            for i in wanted {
                 let hot = posters[i].hot
                 group.addTask { @MainActor in
                     _ = await self.ensureHotItem(hot)
-                    if i == self.heroIndex { self.syncHotPlayback() }
                 }
             }
         }
-        syncHotPlayback()
-    }
-
-    private func syncHotPlayback() {
-        let posters = hotPosters
-        guard layout == .douyin, previewActive, selectedPreviewID == nil,
-              posters.indices.contains(heroIndex),
-              let item = posters[heroIndex].item else {
-            hotPlayer.stop()
-            return
-        }
-        hotPlayer.start(item)
     }
 
     private var heroCarousel: some View {
-        // 热搜全部显示：每页官方词封面打底，可播视频就绪后同页淡入，
-        // 封面与画面始终是同一热搜的官方内容（洋洋 2026-12-20）。
+        // 热搜全部显示静态海报：官方词封面优先、对应条封面兜底，
+        // 海报内不播视频；点按才进对应条全屏（洋洋 2026-12-21）。
         let posters = hotPosters
         return ZStack(alignment: .bottomLeading) {
             if !posters.isEmpty {
@@ -1660,7 +1686,7 @@ struct DDLayoutHomeView: View {
                             let hot = poster.hot
                             let item = poster.item
                             Button {
-                                hotPlayer.stop()
+                                guard hotTapLoading == nil else { return }
                                 hotTapLoading = hot.word
                                 Task {
                                     defer { hotTapLoading = nil }
@@ -1687,42 +1713,22 @@ struct DDLayoutHomeView: View {
                                 }
                             } label: {
                                 ZStack(alignment: .bottomLeading) {
-                                    Group {
-                                        // 视频条已对应拉到：封面用该条自己的封面，与播放画面同源不串；
-                                        // 还没拉到才用官方热搜词封面打底（全量立即显示）
-                                        if let item {
-                                            DDLayoutCover(item: item, maxPixel: 828, aspect: 1.28)
-                                        } else {
-                                            CachedAsyncImage(url: hot.cover.flatMap(URL.init(string:)),
-                                                             thumbnailMaxPixel: 828) { image in
-                                                image.resizable().scaledToFill()
-                                            } placeholder: {
-                                                // 置顶词常无 word_cover：深色底垫标题，
-                                                // 不再浅色空白只有一行字（洋洋 2026-12-21）
-                                                LinearGradient(colors: [Color.black.opacity(0.85), Color.black.opacity(0.55)],
-                                                               startPoint: .topLeading, endPoint: .bottomTrailing)
-                                            }
-                                            .frame(maxWidth: .infinity)
-                                            .aspectRatio(1.28, contentMode: .fit)
-                                            .clipped()
-                                        }
-                                        // 当前页动态播放（静音）：等比裁切铺满整个
-                                        // 海报区全屏播放，无黑边不拉伸；静态封面
-                                        // 垫底，首帧就绪才淡入（洋洋 2026-12-21）
-                                        if index == heroIndex, let item {
-                                            DDNetflixPreviewLayer(player: hotPlayer.player,
-                                                                  gravity: .resizeAspectFill) {
-                                                hotPlayer.markReady(id: item.id)
-                                            }
-                                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                            .opacity(hotPlayer.ready && hotPlayer.currentID == item.id ? 1 : 0)
-                                            .animation(.easeIn(duration: 0.2), value: hotPlayer.ready)
-                                            .allowsHitTesting(false)
-                                        }
+                                    // 静态封面：官方 word_cover 优先（与热搜词天然对应），
+                                    // 没有才用对应条自己的封面；都没有/加载失败深色垫底，
+                                    // 不空白、不拿别的词的图凑（洋洋 2026-12-21）。
+                                    CachedAsyncImage(url: hot.cover.flatMap(URL.init(string:))
+                                                            ?? item?.coverURLs.first,
+                                                     thumbnailMaxPixel: 828) { image in
+                                        image.resizable().scaledToFill()
+                                    } placeholder: {
+                                        LinearGradient(colors: [Color.black.opacity(0.85), Color.black.opacity(0.55)],
+                                                       startPoint: .topLeading, endPoint: .bottomTrailing)
                                     }
-                                    // 不做 scrollTransition 视差/缩放：视频层只挂当前页，
-                                    // 翻页中途 heroIndex 变化会重建视频层，再叠视差位移
-                                    // 就是真机看到的画面撕裂（洋洋 2026-12-21）。
+                                    .frame(maxWidth: .infinity)
+                                    .aspectRatio(1.28, contentMode: .fit)
+                                    .clipped()
+                                    // 不做视差/缩放：翻页时整页平移，
+                                    // 标题完整跟随页面，不被切掉首字/半截。
                                     LinearGradient(stops: [.init(color: .clear, location: 0.45),
                                                            .init(color: .black.opacity(0.62), location: 0.86),
                                                            .init(color: bg, location: 1)],
@@ -1731,35 +1737,48 @@ struct DDLayoutHomeView: View {
                                         HStack(spacing: 6) {
                                             Text(hot.pos == nil ? "热搜 · 置顶" : "热搜 \(poster.rank + 1)")
                                                 .font(.caption.weight(.bold)).foregroundStyle(DDPalette.onMedia)
+                                                .lineLimit(1).fixedSize(horizontal: true, vertical: false)
                                                 .padding(.horizontal, 10).padding(.vertical, 4)
                                                 .background(Capsule().fill(Color.red))
                                             if hot.hot > 0 {
-                                                Text("\(hot.hot)")
+                                                Text(Self.hotHeatText(hot.hot))
                                                     .font(.caption.weight(.semibold)).foregroundStyle(DDPalette.onMedia)
+                                                    .lineLimit(1).fixedSize(horizontal: true, vertical: false)
                                                     .padding(.horizontal, 8).padding(.vertical, 4)
                                                     .background(Capsule().fill(Color.black.opacity(0.35)))
                                             }
                                         }
                                         Text(hot.word)
                                             .font(.title2.weight(.bold)).foregroundStyle(DDPalette.onMedia)
+                                            .multilineTextAlignment(.leading)
                                             .lineLimit(2)
+                                            // 左右各留 2pt 字面安全边，首字字形不贴边被切；
+                                            // 强制按可用宽换行，不横向溢出（同缩略标题口径）。
+                                            .padding(.horizontal, 2)
                                             .fixedSize(horizontal: false, vertical: true)
                                             .frame(maxWidth: .infinity, alignment: .leading)
                                             .shadow(color: .black.opacity(0.5), radius: 4)
-                                        if let item {
-                                            Text(item.cardTitle)
-                                                .font(.subheadline).foregroundStyle(DDPalette.onMedia.opacity(0.85))
-                                                .lineLimit(1)
-                                        }
+                                        // 副标题常占一行高：对应条解析到才显字，
+                                        // 没解析到留空行，标题块高度不跳、页码不压字。
+                                        Text(item?.cardTitle ?? " ")
+                                            .font(.subheadline).foregroundStyle(DDPalette.onMedia.opacity(0.85))
+                                            .multilineTextAlignment(.leading)
+                                            .lineLimit(1)
+                                            .padding(.horizontal, 2)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .opacity(item == nil ? 0 : 1)
+                                            .accessibilityHidden(item == nil)
                                     }
-                                    .padding(.horizontal, 16)
-                                    .padding(.bottom, 36)
+                                    // 左下安全边距：左右 20、底部 40，
+                                    // 热度/标题/副标题完整不裁边，且整块在
+                                    // 右下页码胶囊上方，不被页码/渐变遮挡。
+                                    .padding(.leading, 20)
+                                    .padding(.trailing, 20)
+                                    .padding(.bottom, 40)
                                     .frame(maxWidth: .infinity, alignment: .leading)
-                                    // 标题不位移不淡出：翻页时标题完整跟随页面，
-                                    // 不再被切掉首字/半截（洋洋 2026-12-21）。
                                 }
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .clipped()
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                                 .overlay {
                                     if hotTapLoading == hot.word {
                                         ProgressView().tint(.white)
@@ -1795,30 +1814,25 @@ struct DDLayoutHomeView: View {
         .onChange(of: heroScrollID) { _, id in
             if let id, id != heroIndex { heroIndex = id }
         }
-        .onChange(of: heroIndex) { _, _ in Task { await ensureHotPlayback() } }
-        .onChange(of: previewActive) { _, _ in syncHotPlayback() }
-        .onChange(of: hotItems.count) { _, _ in syncHotPlayback() }
-        .onChange(of: selectedPreviewID) { _, _ in syncHotPlayback() }
+        .onChange(of: heroIndex) { _, _ in Task { await ensureHotPosterMeta() } }
         .onChange(of: posters.count) { _, count in
             if heroIndex >= count { heroIndex = 0; heroScrollID = 0 }
         }
         // 自动轮播：停留 5 秒翻下一条；手动滑动重置计时；预览选中/切 tab 时停。
         .task(id: "\(heroIndex)-\(mainTab)-\(posters.count)-\(selectedPreviewID == nil)") {
             guard posters.count > 1, mainTab == .home, selectedPreviewID == nil else { return }
-            let nextReady = posters.indices.contains(heroIndex + 1)
-                && (posters[heroIndex + 1].item != nil || posters[heroIndex + 1].hot.cover != nil)
-            try? await Task.sleep(for: .seconds(posters.indices.contains(heroIndex) && posters[heroIndex].item == nil ? 9 : (nextReady ? 5 : 9)))
+            try? await Task.sleep(for: .seconds(5))
             guard !Task.isCancelled else { return }
             if heroIndex + 1 >= posters.count {
                 heroScrollID = 0 // 回绕直接跳，不带动画倒滚过全部页撕裂闪白
             } else {
-                withAnimation(.spring(response: 0.55, dampingFraction: 0.88)) {
+                // 无过冲缓动：spring 过冲会把整页推过头，左下文字被切
+                withAnimation(.easeInOut(duration: 0.45)) {
                     heroScrollID = heroIndex + 1
                 }
             }
         }
-        .onAppear { syncHotPlayback() }
-        .onDisappear { hotPlayer.stop() }
+        .onAppear { Task { await ensureHotPosterMeta() } }
         .accessibilityIdentifier("douyin.home.hero")
     }
 
@@ -2690,6 +2704,8 @@ private struct DDLayoutCover: View {
 private struct DDLayoutAvatar: View {
     let url: String?
     var size: CGFloat = 36
+    /// 时间线用朋友圈式圆角方头像；其余位置保持圆形不变
+    var rounded: Bool = false
     var body: some View {
         CachedAsyncImage(url: url.flatMap(URL.init(string:)), thumbnailMaxPixel: 144) { img in
             img.resizable().scaledToFill()
@@ -2697,7 +2713,7 @@ private struct DDLayoutAvatar: View {
             Image(systemName: "person.crop.circle.fill").resizable().scaledToFit().foregroundStyle(DDPalette.textSecondary)
         }
         .frame(width: size, height: size)
-        .clipShape(.circle)
+        .clipShape(rounded ? AnyShape(.rect(cornerRadius: size * 0.16)) : AnyShape(.circle))
     }
 }
 
@@ -2930,5 +2946,128 @@ private struct DDBilibiliCard: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .clipped()
+    }
+}
+
+/// 朋友/直播时间线单条（洋洋 2026-12-21 按朋友圈截图）：
+/// 头像在左（40 圆角方）+ 名字（17 蓝灰）/ 文案（17，最多四行）/
+/// 媒体大图（竖版 240 宽 3:4、横版满列 16:9，圆角 6，完整画幅不拉伸）/
+/// 来源（15 蓝灰）/ 时间（14 灰）/ 分隔线。颜色随系统浅深统一切换。
+/// 数据全走官方真值：朋友来源只写接口回的关系（特别关注/互相关注/粉丝），
+/// 时间只写真实发布时间（无则不写）；直播来源写官方在看人数（无则只写「直播」），
+/// 媒体走 DDLayoutCover 的真实直播帧抓取，无帧诚实占位、不回退静态海报。
+private struct DDTimelineRow: View {
+    let item: DYAweme
+    let fg: Color
+    let subFg: Color
+    let action: () -> Void
+    @Environment(\.colorScheme) private var scheme
+
+    private var isLive: Bool { item.live != nil }
+    /// 朋友圈名字/来源的蓝灰，浅深两套随系统
+    private var nameColor: Color {
+        scheme == .dark
+            ? Color(red: 0.62, green: 0.71, blue: 0.88)
+            : Color(red: 0.34, green: 0.42, blue: 0.58)
+    }
+    private var caption: String {
+        let d = item.desc.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !d.isEmpty { return d }
+        return item.live?.title ?? ""
+    }
+    private var mediaAspect: CGFloat {
+        guard item.width > 0, item.height > 0 else {
+            return item.live?.portrait == false ? 16 / 9 : 3 / 4
+        }
+        // 竖版收进 3:4 大图框、横版收到 16:9，框内完整画幅等比不裁字不拉伸
+        return min(max(CGFloat(item.width / item.height), 3 / 4), 16 / 9)
+    }
+    private var sourceText: String? {
+        if isLive {
+            if let v = item.liveViewersText { return "直播 · \(v) 人在看" }
+            return "直播"
+        }
+        if (item.author.special ?? 0) > 0 { return "特别关注" }
+        if DDLayoutHomeView.isMutual(item) { return "互相关注" }
+        if (item.author.follower ?? 0) > 0 { return "粉丝" }
+        return nil
+    }
+    private var timeText: String? {
+        // 真实发布时间，朋友圈口径去掉「发布」二字（2分钟前 / 昨天式日期原样）
+        guard let t = item.publicationText() else { return isLive ? "正在直播" : nil }
+        return t.replacingOccurrences(of: "发布", with: "")
+            .trimmingCharacters(in: .whitespaces)
+    }
+
+    var body: some View {
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(alignment: .top, spacing: 10) {
+                    DDLayoutAvatar(url: item.author.avatar, size: 40, rounded: true)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(item.author.name.isEmpty ? "直播间" : item.author.name)
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(nameColor)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                        if !caption.isEmpty {
+                            Text(caption)
+                                .font(.system(size: 17))
+                                .foregroundStyle(fg)
+                                .multilineTextAlignment(.leading)
+                                .lineLimit(4)
+                                .truncationMode(.tail)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        ZStack {
+                            DDLayoutCover(item: item, maxPixel: 900,
+                                          aspect: mediaAspect, completeFrame: true)
+                            // 截图同款居中播放圈；只作点按提示，不新增按钮
+                            Image(systemName: "play.fill")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .offset(x: 2)
+                                .frame(width: 44, height: 44)
+                                .overlay(Circle().stroke(.white.opacity(0.9), lineWidth: 1.5))
+                                .shadow(color: .black.opacity(0.25), radius: 4)
+                        }
+                        .frame(maxWidth: mediaAspect >= 1 ? .infinity : 240,
+                               alignment: .leading)
+                        .clipShape(.rect(cornerRadius: 6))
+                        .overlay(alignment: .bottomTrailing) {
+                            DDDurationBadge(item: item).fixedSize().padding(6)
+                        }
+                        .padding(.top, 2)
+                        if let sourceText {
+                            Text(sourceText)
+                                .font(.system(size: 15))
+                                .foregroundStyle(nameColor)
+                                .lineLimit(1)
+                                .padding(.top, 4)
+                        }
+                        if let timeText {
+                            Text(timeText)
+                                .font(.system(size: 14))
+                                .foregroundStyle(subFg.opacity(0.75))
+                                .lineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                Rectangle()
+                    .fill(DDPalette.separator)
+                    .frame(height: 0.5)
+                    .padding(.horizontal, 16)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(item.author.name)，\(caption)")
+        .accessibilityHint(isLive ? "点开直播间" : "点开全屏播放")
+        .accessibilityIdentifier("douyin.home.timeline.row.\(item.id)")
     }
 }

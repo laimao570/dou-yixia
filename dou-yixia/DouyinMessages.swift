@@ -943,8 +943,13 @@ struct DYMessagesScreen: View {
                                         .onAppear { if startsOnMine, mineContent != nil { showingMine = true } }
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("douyin.messages.root")
+                    // 卡片布局（bottomContentInset>0）底栏是悬浮胶囊盖在内容上，
+                    // 列表已用 contentMargins 留白避让；再走经典底栏的
+                    // safeAreaPadding(100) 会把整页截短 100pt：底部露出白带、
+                    // 扇形最下颗被 root 裁掉（洋洋 2026-12-21 截图）。
+                    // 只有经典入口（bottomContentInset==0）才预留那 100pt。
                     .modifier(DYSystemTabBar(hidden: !sidebarVisible && navigation.hasDetail && !keepsSharedChatDock,
-                                             owner: onClose == nil ? .messages : nil))
+                                             owner: onClose == nil && bottomContentInset == 0 ? .messages : nil))
                     .ignoresSafeArea(.container, edges: keepsSharedChatDock ? [.top] : [.top, .bottom])
                     .navigationTitle("")
                     .navigationBarTitleDisplayMode(.inline)
@@ -2352,6 +2357,10 @@ struct DYMessagesScreen: View {
                 floatingCategoryFan
             }
         }
+        // 扇形展开期间底部上滑也不许把胶囊唤出来压住最下颗
+        .onChange(of: DYBottomBarReveal.shared.shown) { _, shown in
+            if shown && showCategoryFan { DYBottomBarReveal.shared.hide() }
+        }
         .onChange(of: navigation.isChat) { _, isChat in
             if isChat {
                 collapseCategoryFan()
@@ -2464,6 +2473,8 @@ struct DYMessagesScreen: View {
     private static let fanCollapseMotion = Animation.spring(response: 0.18, dampingFraction: 0.92) // 与视频页一致
 
     private func fanScrubBegan() {
+        // 扇形最下颗落进底栏胶囊区：展开时先收胶囊，两者不叠（功能不动）
+        DYBottomBarReveal.shared.hide()
         if showMessageSearch { closeMessageSearch() }
         fanHighlightIndex = nil
         fanScrubOffset = .zero
