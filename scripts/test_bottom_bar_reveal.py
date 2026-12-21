@@ -18,8 +18,8 @@ ck("edge strip 64 swipe up reveal onChanged", "DYBottomEdgeRevealArea" in dock a
 ck("edge swipe down hide", "value.translation.height > Self.threshold" in dock)
 ck("grabber indicator tap reveal", "douyin.bottomBar.grabber" in dock and "Capsule()" in dock)
 ck("root simultaneous swipe fallback", "struct DYBottomRevealSwipe" in dock
-   and "simultaneousGesture(" in dock and "static let startZone: CGFloat = 120" in dock
-   and "value.translation.height < -20" in dock)
+   and "simultaneousGesture(" in dock and "static let startZone: CGFloat = 48" in dock
+   and "value.translation.height < -26" in dock)
 ck("capsule swipe down hide", "value.translation.height > 30" in dock)
 ck("classic capsule reveal modifier", dock.count("DYBottomBarCapsuleReveal(shown: barShown)") == 1)
 ck("classic select hides", dock.count("DYBottomBarReveal.shared.hide(); onSelect") == 3
@@ -43,6 +43,7 @@ ck("card root swipe fallback gated by chat", "DYBottomRevealSwipe(enabled: !hide
 ck("classic root swipe fallback gated", "DYBottomRevealSwipe(enabled: !(cleanScreen && mainTab == .home)" in feed
    and "!DYClassicBarState.shared.hidden.contains(mainTab)" in feed)
 
+ck("paging swipe does not summon bar", dock.count("!DDScrollGate.shared.paging") == 2)
 ck("layout menu holds bar", "func hold()" in dock and "holdCount == 0" in dock)
 failed = [n for n, ok in checks if not ok]
 for n, ok in checks:

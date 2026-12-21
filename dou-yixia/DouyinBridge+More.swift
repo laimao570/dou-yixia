@@ -250,6 +250,24 @@ extension DouyinBridge {
         }
     }
 
+    /// 分享卡兜底：详情被拦时按作者作品列表找同一条（id或标题匹配且可播）
+    func awemeDetailShared(id: String, authorSec: String?, title: String) async throws -> DYAweme {
+        do { return try await awemeDetail(id) } catch let first {
+            guard let sec = authorSec, !sec.isEmpty else { throw first }
+            var cursor = "0"
+            for _ in 0..<4 {
+                guard let page = try? await userPosts(sec, cursor: cursor) else { break }
+                if let hit = page.items.first(where: { ($0.id == id || (!title.isEmpty && $0.desc == title)) && ($0.play != nil || !$0.images.isEmpty) }) {
+                    DYLiveModel.log("DDDETAIL author-fallback ok id=\(id)")
+                    return hit
+                }
+                guard page.hasMore, page.cursor != cursor else { break }
+                cursor = page.cursor
+            }
+            throw first
+        }
+    }
+
     private func parseDetail(_ d: Data, id: String) throws -> DYAweme {
         let p = try JSONDecoder().decode(DYDetailPage.self, from: d)
         if let sh = p.shape {

@@ -1705,7 +1705,8 @@ struct DYMessagesScreen: View {
     private func openSharedVideo(_ id: String) {
         Task { @MainActor in
             do {
-                let item = try await bridge.awemeDetail(id)
+                let card = nativeChat.sharedWorkCards.first(where: { $0.id == id })
+                let item = try await bridge.awemeDetailShared(id: id, authorSec: card?.author.secUid, title: card?.desc ?? "")
                 var items = nativeChat.sharedWorkCards
                 if let i = items.firstIndex(where: { $0.id == id }) {
                     items[i] = item

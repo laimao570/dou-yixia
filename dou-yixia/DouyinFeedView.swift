@@ -1097,7 +1097,8 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
       return Number.isFinite(n) && n > 0 ? Math.round(n) : null;
     };
     const mapA = a => {
-      const v = a.video || {}, urls = (v.play_addr && v.play_addr.url_list) || [];
+      const v = a.video || {}; let urls = (v.play_addr && v.play_addr.url_list) || [];
+      if (!urls.length && v.play_addr && v.play_addr.uri) urls = ['https://www.douyin.com/aweme/v1/play/?video_id=' + encodeURIComponent(v.play_addr.uri) + '&ratio=720p&line=0'];
       const st = a.statistics || {};
       const allURLs = [...urls, ...((v.bit_rate || []).filter(withAudio).flatMap(r => (r.play_addr && r.play_addr.url_list) || []))];
       const def = pickPlay(urls), br = bestRate(v), best = br ? pickPlay(br.play_addr.url_list) : null;
@@ -2149,7 +2150,7 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
     private var feedArea: some View {
         ZStack(alignment: .top) {
             if tab == .live {
-                DYLiveFeed(bridge: bridge, model: live, onWeb: { u in web = DYWebTarget(url: u) }, active: web == nil && !overlayOpen,
+                DYLiveFeed(bridge: bridge, model: live, onWeb: { u in web = DYWebTarget(url: u) }, active: web == nil && !overlayOpen, onExitRoom: onBackHome,
                            topChrome: topChrome, screenInsets: insets,
                            // 直播分类还没进房时右滑回推荐。
                            onChannelDragEnd: { dx, _, _, _ in
@@ -3302,7 +3303,7 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
                                    }) { moreExtrasMenu }
             }
         }
-        // 第十五轮追加：底部 120pt 内上滑同时识别兜底唤出（清屏/整栏隐藏时不唤出）
+        // 第十五轮追加：底部 48pt 内上滑同时识别兜底唤出（翻视频不误触）（清屏/整栏隐藏时不唤出）
         .modifier(DYBottomRevealSwipe(enabled: !(cleanScreen && mainTab == .home)
                                        && !DYClassicBarState.shared.hidden.contains(mainTab)))
         // Only the tab selector inherits this accent. Every tab restores the
@@ -3686,7 +3687,7 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
         switch channel {
         case .live:
             DYLiveFeed(bridge: bridge, model: live, onWeb: { u in web = DYWebTarget(url: u) },
-                       active: audible && web == nil && !overlayOpen,
+                       active: audible && web == nil && !overlayOpen, onExitRoom: onBackHome,
                        topChrome: topChrome, screenInsets: insets,
                        onChannelDrag: interactive ? { dx, width in applyChannelDrag(translation: dx, width: width) } : nil,
                        onChannelDragEnd: interactive ? { dx, predicted, width, cancelled in

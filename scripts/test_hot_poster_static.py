@@ -15,7 +15,9 @@ ck('海报无视频层', 'DDNetflixPreviewLayer' not in hero and 'resizeAspectFi
 ck('只解析当前下一页元数据', 'ensureHotPosterMeta' in hero and '[heroIndex, heroIndex + 1]' in hero)
 ck('word_cover优先对应条兜底', 'hot.cover.flatMap(URL.init(string:))' in hero and '?? item?.coverURLs.first' in hero)
 ck('无封面深色垫底', 'Color.black.opacity(0.85)' in hero and 'placeholder:' in hero)
-ck('静态封面裁切铺满', 'image.resizable().scaledToFill()' in hero and '.aspectRatio(1.28, contentMode: .fit)' in hero)
+ck('切割铺满scaledToFill', '切割铺满（洋洋 2026-12-22）：scaledToFill' in hero and 'image.resizable().scaledToFill()' in hero and 'image.resizable().scaledToFit()' not in hero and '.aspectRatio(1.28' not in hero)
+ck('页框写死实测宽高', 'let heroH = min(max(contentWidth * 0.78, 260), 420)' in hero and hero.count('.frame(width: contentWidth, height: heroH)') >= 5 and 'containerRelativeFrame' not in hero)
+ck('右下热搜保留', '右下方热搜字样保留' in hero and 'VStack(alignment: .trailing, spacing: 6)' in hero)
 ck('热度千分位完整', 'Self.hotHeatText(hot.hot)' in hero and '9,245,152' in hero)
 def heat(v):
     d = str(abs(v)); out = ''
@@ -26,8 +28,8 @@ def heat(v):
 ck('热度格式化等价', heat(9245152) == '9,245,152' and heat(1000) == '1,000' and heat(999) == '999')
 ck('徽标不截断', hero.count('.lineLimit(1).fixedSize(horizontal: true, vertical: false)') == 2)
 ck('标题字面安全边', '.padding(.horizontal, 2)' in hero and '.fixedSize(horizontal: false, vertical: true)' in hero)
-ck('左下安全边距', '.padding(.leading, 20)' in hero and '.padding(.trailing, 20)' in hero and '.padding(.bottom, 40)' in hero)
-ck('整页不clipped切字', '.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)' in hero)
+ck('左下安全边距', '.padding(.horizontal, 20)' in hero and '.padding(.bottom, 36)' in hero and 'contentWidth * 0.58' in hero)
+ck('整页框内不沉底', '.frame(width: contentWidth, height: heroH)' in hero)
 ck('副标题占位保高', 'Text(item?.cardTitle ?? " ")' in hero and '.opacity(item == nil ? 0 : 1)' in hero)
 ck('页码右下不压标题', 'min(heroIndex + 1, posters.count)' in hero and '.padding(.bottom, 10)' in hero)
 ck('点按进对应全屏', 'onImmersive("recommend", item.id)' in hero and 'ensureHotItem(hot)' in hero)

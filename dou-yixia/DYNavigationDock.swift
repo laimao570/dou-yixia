@@ -236,7 +236,7 @@ struct DYBottomEdgeRevealArea: View {
             // 内容层之上，contentShape 会把落进底部 64pt 的触摸全吃掉——
             // 消息页搜索圆钮拖到底边后正落在这条带下面，短拖/长按全无响应
             // （主页圆钮在底栏层内所以没事）。透明带不再吃触摸，唤出靠
-            // 根视图 DYBottomRevealSwipe（底部 120pt 同时识别）+ 小指示条点按。
+            // 根视图 DYBottomRevealSwipe（底部 48pt 同时识别）+ 小指示条点按。
             Color.clear
                 .frame(height: Self.height)
                 .frame(maxWidth: .infinity)
@@ -265,6 +265,8 @@ struct DYBottomEdgeRevealArea: View {
         .simultaneousGesture(
             DragGesture(minimumDistance: 6)
                 .onChanged { value in
+                    // 上滑翻视频时手指常从底部起滑：分页拖动中不唤出，避免偶发误触功能栏
+                    guard !DDScrollGate.shared.paging else { return }
                     guard abs(value.translation.height) > abs(value.translation.width) else { return }
                     if shown {
                         if value.translation.height > Self.threshold { DYBottomBarReveal.shared.hide() }
@@ -283,7 +285,9 @@ struct DYBottomEdgeRevealArea: View {
     }
 }
 
-/// 根视图同时识别兜底：手指在屏幕底部 120pt 内起滑、向上滑过 20pt 就唤出功能栏。
+/// 根视图同时识别兜底：手指在屏幕底部 48pt 内起滑、向上滑过 26pt 就唤出功能栏。
+/// 起滑区曾放宽到 120pt/阈值 20pt，真机上滑翻视频手指落在下部就偶发误触唤出；
+/// 收窄到贴底一带并在视频分页拖动中抑制，翻页不再带出功能栏（小指示条点按仍可唤出）。
 /// 用 simultaneousGesture 与列表滚动/沉浸翻页同时识别、不拦截它们——
 /// 边缘手势条没接住（起滑点偏高、被滚动接管）时这条仍能唤出；
 /// 出现时在底部下滑 28pt 隐藏。聊天/清屏时 enabled=false，不唤出。
@@ -292,13 +296,13 @@ struct DYBottomRevealSwipe: ViewModifier {
     let enabled: Bool
     private final class Box { var fired = false }
     private let box = Box()
-    /// 起滑区：距屏幕底 120pt 内（比边缘手势条宽得多，真机随手上滑即可）
-    static let startZone: CGFloat = 120
+    /// 起滑区：距屏幕底 48pt 内（贴底起滑才算唤出，翻视频的下部起滑不误触）
+    static let startZone: CGFloat = 48
     func body(content: Content) -> some View {
         content.simultaneousGesture(
             DragGesture(minimumDistance: 8, coordinateSpace: .global)
                 .onChanged { value in
-                    guard enabled, !box.fired else { return }
+                    guard enabled, !box.fired, !DDScrollGate.shared.paging else { return }
                     let screenH = UIApplication.shared.connectedScenes
                         .compactMap { ($0 as? UIWindowScene)?.keyWindow?.bounds.height }
                         .first ?? UIScreen.main.bounds.height
@@ -309,7 +313,7 @@ struct DYBottomRevealSwipe: ViewModifier {
                             box.fired = true
                             DYBottomBarReveal.shared.hide()
                         }
-                    } else if value.translation.height < -20 {
+                    } else if value.translation.height < -26 {
                         box.fired = true
                         DYBottomBarReveal.shared.reveal()
                     }

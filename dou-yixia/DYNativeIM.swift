@@ -195,14 +195,14 @@ struct DYIMMessage: Equatable, Identifiable {
         case 500...599:
             return .sticker(url: url("url"), width: int("width"), height: int("height"))
         case 800, 801, 802, 803:
-            let id = o["itemId"] as? String ?? (o["itemId"] as? NSNumber)?.stringValue ?? ""
+            let id = Self.rawID(content, keys: ["itemId","item_id","aweme_id","awemeId"])
             return .video(itemID: id, cover: url("cover_url") ?? url("content_thumb"),
                           title: o["content_title"] as? String ?? "", author: o["content_name"] as? String ?? "",
                           width: int("cover_width"), height: int("cover_height"))
         case 11054, 11055:
             // 团购 / 地点视频卡（LIFE_MSG_VIDEO_POI）：item_id + cover_url + description
             let cover = o["cover_url"] as? [String: Any]
-            let id = o["item_id"] as? String ?? (o["item_id"] as? NSNumber)?.stringValue ?? ""
+            let id = Self.rawID(content, keys: ["item_id","itemId","aweme_id"])
             return .video(itemID: id, cover: ((cover?["url_list"] as? [String])?.first).flatMap(URL.init(string:)),
                           title: o["description"] as? String ?? "", author: "",
                           width: (cover?["width"] as? NSNumber)?.intValue ?? 0, height: (cover?["height"] as? NSNumber)?.intValue ?? 0)
@@ -213,7 +213,7 @@ struct DYIMMessage: Equatable, Identifiable {
             let h = int("cover_height") > 0 ? int("cover_height") : (r["height"] as? NSNumber)?.intValue ?? 0
             return .image(url: list.first.flatMap(URL.init(string:)), width: w, height: h, skey: r["skey"] as? String ?? "")
         case 10500:
-            let id = o["itemId"] as? String ?? (o["itemId"] as? NSNumber)?.stringValue ?? ""
+            let id = Self.rawID(content, keys: ["itemId","item_id","aweme_id","awemeId"])
             let comment = o["comment"] as? String ?? ""
             return .video(itemID: id, cover: url("cover_url") ?? url("content_thumb"),
                           title: comment.isEmpty ? (o["aweme_title"] as? String ?? "") : "评论：" + comment,
@@ -229,9 +229,10 @@ struct DYIMMessage: Equatable, Identifiable {
         default:
             if type == 15, let hello = o["hello_text"] as? String { return .system("[打招呼] " + hello) }
             if type == 15, let hint = o["hint_text"] as? String, !hint.isEmpty { return .system(hint) }
-            if let id = o["itemId"] as? String ?? (o["itemId"] as? NSNumber)?.stringValue, !id.isEmpty,
+            let rawFallbackID = Self.rawID(content, keys: ["itemId","item_id","aweme_id"])
+            if !rawFallbackID.isEmpty,
                o["content_title"] != nil || o["cover_url"] != nil {
-                return .video(itemID: id, cover: url("cover_url") ?? url("content_thumb"),
+                return .video(itemID: rawFallbackID, cover: url("cover_url") ?? url("content_thumb"),
                               title: o["content_title"] as? String ?? "", author: o["content_name"] as? String ?? "",
                               width: int("cover_width"), height: int("cover_height"))
             }
@@ -252,6 +253,16 @@ struct DYIMMessage: Equatable, Identifiable {
             }
             return .unsupported(awe)
         }
+    }
+    /// 19位作品ID若JSON里是数字，NSNumber会丢精度；从原文按字符串提取
+    static func rawID(_ content: String, keys: [String]) -> String {
+        for k in keys {
+            if let r = content.range(of: "\"\\(k)\"\\s*:\\s*\"?(\\d{6,})", options: .regularExpression) {
+                let m = String(content[r]); let digits = m.filter(\.isNumber)
+                if digits.count >= 6 { return digits }
+            }
+        }
+        return ""
     }
     static func hasPlaceholder(_ t: String) -> Bool {
         t.range(of: "\\{\\{?\\d+\\}\\}?", options: .regularExpression) != nil

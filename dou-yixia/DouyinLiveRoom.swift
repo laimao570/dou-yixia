@@ -1635,14 +1635,9 @@ struct DYLiveFeed: View {
     var classicPreviewChrome: Bool = true
     var onChannelDrag: ((CGFloat, CGFloat) -> Void)? = nil
     var onChannelDragEnd: ((CGFloat, CGFloat, CGFloat, Bool) -> Void)? = nil
+    /// 退出直播间直接回主界面（洋洋 2026-12-22），不再停在直播预览
+    var onExitRoom: (() -> Void)? = nil
     @StateObject private var chat = DYLiveChat()
-    @State private var draft = ""
-    @State private var sending = false
-    /// 输入框还没连上时先排队的文字：连通后自动发出去，不用让用户干等 15 秒再打一遍
-    @State private var queuedSend: String?
-    /// 表情面板（跟官网直播间输入框的「小表情」一样：点一下把 [名称] 插进输入框）
-    @State private var emojiOpen = false
-    @State private var sendError: String?
     @State private var showCategories = false
     @State private var showFollowLive = false
     /// 直播间里点了主播：打开原生主播主页
@@ -1658,7 +1653,8 @@ struct DYLiveFeed: View {
     @State private var userScrolling = false
     @State private var gestureStartID: String?
     @State private var scrollEndTask: Task<Void, Never>?
-    @FocusState private var inputFocused: Bool
+    /// 只记焦点给分页锁用；输入状态在 DYLiveCommentInput 内，打字不惊动整页
+    @State private var inputFocused = false
     /// 键盘盖住当前视口底部的高度。分页本身忽略键盘安全区，只用这个值把评论栏抬上去。
     @State private var keyboardOverlap: CGFloat = 0
     @State private var viewportMinY: CGFloat = 0
@@ -1698,7 +1694,9 @@ struct DYLiveFeed: View {
             let placement = layoutTogglePlacement(stable: layout.stable.decision, in: geo)
             // 整屏仍按竖屏铺满。只有桌面模式把横屏画面放到状态栏下面，并贴住上窗格底边。
             // 统一规则：大画面铺满、小画面完整居中；还原按钮关掉时强制完整画面
-            let fillWidth = model.fillScreen
+            // 直播间默认沉浸播放（洋洋 2026-12-22）：进房一律铺满，
+            // 不改全局铺满偏好，预览态仍按原偏好；房内不再放沉浸按钮。
+            let fillWidth = model.entered ? true : model.fillScreen
             let videoFrame = shown.layout == .layoutA
                 ? DYLiveLayoutAVideo.frame(
                     in: shown.video,
@@ -1858,7 +1856,7 @@ struct DYLiveFeed: View {
         }
         .onChange(of: model.currentID) { _, id in
             if let id, scrollID != id { scrollID = id }
-            draft = ""; sendError = nil; inputFocused = false; queuedSend = nil
+            inputFocused = false
             presentCurrentRoom()
             model.warmNeighbors()
             if !model.isFollowedVisit, !model.isFollowedCatalog, let id, let i = model.rooms.firstIndex(where: { $0.id == id }), i >= model.rooms.count - 3 {
@@ -1880,20 +1878,6 @@ struct DYLiveFeed: View {
             }
             chat.open(id)
         }
-        .onChange(of: chat.composer) { _, state in
-            switch state {
-            case .ready:
-                // 排队的那句话：连通后自动发出，用户不用重新打字
-                guard let queued = queuedSend else { return }
-                queuedSend = nil
-                if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { draft = queued }
-                sendComment()
-            case .loginRequired:
-                if queuedSend != nil { queuedSend = nil; sendError = "直播发言需要先登录" }
-            case .loading, .unavailable:
-                break
-            }
-        }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
             // 从网页版登录回来：隐藏页还停在登录墙，重载一次才会渲染输入框
             if chat.composer == .loginRequired { chat.refresh() }
@@ -1901,7 +1885,9 @@ struct DYLiveFeed: View {
         .onChange(of: model.entered) { _, entered in
             if entered { dismissPreviewOverlays() }
             else {
-                inputFocused = false; draft = ""; sendError = nil
+                inputFocused = false
+                // 退出直接回主界面，不停直播预览
+                onExitRoom?()
                 if model.isFollowedCatalog, currentRoom?.liveStreams.isEmpty == true { presentCurrentRoom() }
             }
         }
@@ -2386,7 +2372,7 @@ struct DYLiveFeed: View {
                                    ticker: model.currentID == room.id && chat.loadedRoom == room.webRid ? chat.ticker : nil,
                                    stats: model.currentID == room.id && chat.loadedRoom == room.webRid ? chat.stats : DYLiveRoomStats(),
                                    keyboardOverlap: model.currentID == room.id ? keyboardOverlap : 0,
-                                   input: AnyView(commentInput), onWeb: onWeb,
+                                   input: AnyView(model.currentID == room.id ? commentInput : AnyView(EmptyView())), onWeb: onWeb,
                                    videoPane: video, interactionPane: interaction,
                                    screenTop: screenInsets.top,
                                    ambientAxis: model.currentID == room.id ? ambientAxis : nil,
@@ -2480,9 +2466,10 @@ struct DYLiveFeed: View {
             viewportMaxY: viewportMaxY,
             keyboardMinY: frame.minY,
             keyboardMaxY: frame.maxY)
-        if abs(keyboardOverlap - overlap) > 0.5 {
-            let duration = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? 0.25
-            withAnimation(.easeOut(duration: min(duration, 0.35))) { keyboardOverlap = overlap }
+        // 不套 withAnimation：键盘帧逐帧通知再叠动画会让整页布局逐帧重算，
+        // 点聊天框异常卡顿（洋洋 2026-12-22）；直接跟随系统键盘帧。
+        if abs(keyboardOverlap - overlap) > 2 {
+            keyboardOverlap = overlap
         }
         if overlap > 1 { pinCurrentPage() }
     }
@@ -2495,35 +2482,87 @@ struct DYLiveFeed: View {
     }
 
     private var commentInput: some View {
+        DYLiveCommentInput(chat: chat, chatRoom: chatRoom, onWeb: onWeb,
+                           onFocus: { inputFocused = $0 })
+            .id(model.currentID ?? "")
+    }
+}
+
+/// 直播聊天输入（独立子视图）：草稿/焦点/表情/发送状态都在这里，
+/// 点输入框、打字只重算这一小条，不惊动整页分页与播放器
+/// （洋洋 2026-12-22 点聊天框异常卡顿）。换房靠 .id 重建清草稿。
+private struct DYLiveCommentInput: View {
+    @Environment(\.appTheme) private var theme
+    @Environment(\.colorScheme) private var scheme
+    @ObservedObject var chat: DYLiveChat
+    let chatRoom: String?
+    let onWeb: (URL) -> Void
+    let onFocus: (Bool) -> Void
+    @State private var draft = ""
+    @State private var sending = false
+    @State private var queuedSend: String?
+    @State private var emojiOpen = false
+    @State private var sendError: String?
+    @FocusState private var inputFocused: Bool
+
+    var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             if let sendError { Text(sendError).font(.caption).foregroundStyle(theme.status.warning.color(for: scheme)) }
             if emojiOpen { DYLiveEmojiPanel { draft += $0 } }
-            HStack(spacing: 8) {
+            HStack(alignment: .bottom, spacing: 8) {
                 // 官方同款：表情按钮在输入框里面右侧
                 HStack(spacing: 4) {
                     TextField(composerHint, text: $draft)
                         .font(.subheadline).foregroundStyle(DDPalette.textPrimary).focused($inputFocused)
                         .submitLabel(.send).onSubmit(sendComment)
                         .accessibilityIdentifier("live.chat.input")
-                        .onChange(of: inputFocused) { _, focused in if focused { emojiOpen = false } }
+                        .onChange(of: inputFocused) { _, focused in onFocus(focused); if focused { emojiOpen = false } }
                         .onChange(of: draft) { _, text in if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { queuedSend = nil } }
                     Button {
                         inputFocused = false
                         withAnimation(.easeOut(duration: 0.2)) { emojiOpen.toggle() }
                     } label: {
-                        Image(systemName: emojiOpen ? "keyboard" : "face.smiling").font(.system(size: 20, weight: .regular))
-                            .frame(width: 36, height: 40).contentShape(Rectangle())
+                        Image(systemName: emojiOpen ? "keyboard" : "face.smiling").font(.system(size: 19, weight: .regular))
+                            .foregroundStyle(DDPalette.textPrimary.opacity(0.85))
+                            .frame(width: 34, height: 34)
+                            .background(Circle().fill(Color.white.opacity(0.12)))
+                            .frame(width: 40, height: 44).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(emojiOpen ? "收起表情" : "表情")
                     .accessibilityIdentifier("live.chat.emoji")
                 }
-                .padding(.leading, 14).padding(.trailing, 4).frame(height: 44).ddMediaGlassCapsule()
+                .padding(.leading, 16).padding(.trailing, 2).frame(height: 44).ddMediaGlassCapsule()
+                .layoutPriority(1)
                 if !draft.isEmpty {
                     Button(action: sendComment) {
-                        if sending { ProgressView() } else { Text(sendLabel).font(.subheadline.weight(.semibold)) }
-                    }.disabled(sending || isSendBlocked).accessibilityIdentifier("live.chat.send")
+                        Group {
+                            if sending { ProgressView().tint(.white) }
+                            else { Text(sendLabel).font(.subheadline.weight(.semibold)) }
+                        }
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 16).frame(height: 44)
+                        .background(Capsule().fill(theme.status.danger.color(for: scheme)))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(sending || isSendBlocked)
+                    .opacity(isSendBlocked ? 0.45 : 1)
+                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                    .accessibilityIdentifier("live.chat.send")
                 }
+            }
+        }
+        .onChange(of: chat.composer) { _, state in
+            switch state {
+            case .ready:
+                guard let queued = queuedSend else { return }
+                queuedSend = nil
+                if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { draft = queued }
+                sendComment()
+            case .loginRequired:
+                if queuedSend != nil { queuedSend = nil; sendError = "直播发言需要先登录" }
+            case .loading, .unavailable:
+                break
             }
         }
     }
@@ -2833,21 +2872,24 @@ private struct DYLiveRoomPage: View {
                                     DYLiveChatOverlay(messages: floatDanmaku ? [] : messages, ticker: ticker, rows: floatDanmaku ? 1 : 8)
                                 }
                                 // 底部一排（官方同款）：输入框（表情在框里）· 礼物 · 转发 · 更多。底对齐：表情面板展开时别的按钮不跟着飘上去
-                                HStack(alignment: .bottom, spacing: 10) {
+                                HStack(alignment: .bottom, spacing: 8) {
                                     input
                                     // 送礼物要花抖币：打开这一间的官网页面，用抖音自己的送礼和支付确认流程，App 不代发
                                     Button { onWeb(room.webURL) } label: {
-                                        Image(systemName: "gift.fill").font(.system(size: 19, weight: .semibold))
+                                        Image(systemName: "gift.fill").font(.system(size: 18, weight: .semibold))
                                             .foregroundStyle(Color(red: 1.0, green: 0.36, blue: 0.55))
-                                            .frame(width: 44, height: 44).ddMediaGlassCircle()
+                                            .frame(width: 40, height: 40).ddMediaGlassCircle()
+                                            .frame(width: 44, height: 44).contentShape(Circle())
                                     }
                                     .buttonStyle(.plain)
                                     .accessibilityLabel("送礼物（打开官网直播间）")
                                     .accessibilityIdentifier("live.room.gift")
                                     ShareLink(item: room.webURL, subject: Text(room.owner),
                                               message: Text(room.title.isEmpty ? "\(room.owner) 正在直播" : "\(room.owner) 正在直播：\(room.title)")) {
-                                        Image(systemName: "arrowshape.turn.up.right.fill").font(.system(size: 18, weight: .semibold))
-                                            .frame(width: 44, height: 44).ddMediaGlassCircle()
+                                        Image(systemName: "arrowshape.turn.up.right.fill").font(.system(size: 17, weight: .semibold))
+                                            .foregroundStyle(DDPalette.textPrimary)
+                                            .frame(width: 40, height: 40).ddMediaGlassCircle()
+                                            .frame(width: 44, height: 44).contentShape(Circle())
                                     }
                                     .buttonStyle(.plain)
                                     .accessibilityLabel("转发直播间")
@@ -2883,17 +2925,19 @@ private struct DYLiveRoomPage: View {
                                         .accessibilityIdentifier("live.room.split")
                                     Button("重新连接", systemImage: "arrow.clockwise", action: model.retry)
                                     Button("官网互动（礼物）", systemImage: "safari") { onWeb(room.webURL) }
-                                    } label: { Image(systemName: "ellipsis").font(.title2).frame(width: 44, height: 44).ddMediaGlassCircle() }
+                                    } label: {
+                                        Image(systemName: "ellipsis").font(.system(size: 18, weight: .bold))
+                                            .foregroundStyle(DDPalette.textPrimary)
+                                            .frame(width: 40, height: 40).ddMediaGlassCircle()
+                                            .frame(width: 44, height: 44).contentShape(Circle())
+                                    }
                                     .accessibilityIdentifier("live.room.more")
                                 }
                             }
                             .frame(maxWidth: 420, alignment: .leading)
                             if closeOnBottom {
                                 Spacer(minLength: 12)
-                                HStack(spacing: 4) {
-                                    fillButton
-                                    closeX(action: model.leaveRoom, id: "live.room.close")
-                                }
+                                closeX(action: model.leaveRoom, id: "live.room.close")
                                 .modifier(DYRailReservedNudge())
                             }
                         }
@@ -2972,7 +3016,6 @@ private struct DYLiveRoomPage: View {
             }
             .onChange(of: isLandscape) { _, _ in wakeChrome() }
             .onChange(of: model.entered) { _, _ in wakeChrome() }
-            .onChange(of: keyboardOverlap) { _, _ in wakeChrome() }
             .overlay(alignment: .topLeading) {
                 // 横屏按钮跟画面走：右边缘内缩（横屏时再让开刘海侧安全区），垂直居中。
                 // 不再顶进主播栏那一排，也不跟底部输入框/关闭按钮抢宽度。
@@ -3073,10 +3116,8 @@ private struct DYLiveRoomPage: View {
             case .avatars: viewerStrip(avatars: true)
             }
             if showsClose {
-                HStack(spacing: 0) {
-                    fillButton
-                    closeX(action: model.leaveRoom, id: "live.room.close")
-                }
+                // 人数旁沉浸按钮已去掉（默认沉浸），只留关闭
+                closeX(action: model.leaveRoom, id: "live.room.close")
             }
         }
     }

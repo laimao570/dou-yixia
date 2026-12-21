@@ -565,13 +565,16 @@ struct DDSettingSegmentedRow<Content: View>: View {
     }
 }
 
-/// 开关正常比例：iOS 26 下 labelsHidden 的 Toggle 会吃掉 HStack 剩余宽度被横向拉成奇形怪状，
-/// 锁定系统开关固有尺寸（51×31）不拉伸，圆钮保持正圆。
+/// 开关正常比例：iOS 26 下 labelsHidden 的 Toggle 会吃掉 HStack 剩余宽度被横向拉宽，
+/// 且旧写法 fixedSize 在 frame 之前，Toggle 先按贪婪的理想宽度排版、再被 51 宽的框居中，
+/// 溢出部分被行尾裁掉（截图里开关右半截被遮挡）。必须先用 frame 把提议宽度锁死 51×31
+/// 再 fixedSize，Toggle 从一开始就只拿到系统开关尺寸，圆钮保持正圆、右缘完整。
 extension View {
     func ddNormalSwitch() -> some View {
-        self.controlSize(.regular)
+        self.toggleStyle(.switch)
+            .controlSize(.regular)
+            .frame(width: 51, height: 31, alignment: .center)
             .fixedSize(horizontal: true, vertical: true)
-            .frame(width: 51, height: 31)
             .layoutPriority(2)
     }
 }

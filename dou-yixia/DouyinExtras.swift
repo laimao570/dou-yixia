@@ -2674,8 +2674,6 @@ struct DYMineScreen: View {
     /// 设置入口（第十二轮：卡片主页小胶囊/右上头像去掉后，设置统一从「我的」页进）
     @State private var showSettings = false
     @State private var settingsCoverID = UUID()
-    /// 发布作品：开抖音创作者中心的上传页（DYUploadScreen），关掉后刷新作品列表
-    @State private var showUpload = false
     /// 批量管理（作品 / 喜欢 / 收藏）：多选后删除、改可见范围、取消喜欢 / 收藏、放进收藏夹
     @State private var managing = false
     @State private var picked: Set<String> = []
@@ -2805,21 +2803,6 @@ struct DYMineScreen: View {
                 .accessibilityIdentifier("douyin.mine.title")
             }
             header.padding(.horizontal, 16).padding(.bottom, 12)
-            if user != nil {
-                // 第二十二轮追加（洋洋）：发布作品改外圈同款清透玻璃，不再粉底；
-                // 静态同配方零采样，图标文字走 textPrimary 高对比看得清
-                Button { showUpload = true } label: {
-                    Label("发布作品", systemImage: "plus.circle.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(DDPalette.textPrimary)
-                        .frame(maxWidth: .infinity, minHeight: 48)
-                        .ddSystemGlassStatic(in: .capsule)
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .padding(.horizontal, 16).padding(.bottom, 10)
-                .accessibilityIdentifier("douyin.mine.upload")
-            }
 
             HStack(spacing: 22) {
                 ForEach(DYListKind.allCases) { k in
@@ -2991,16 +2974,6 @@ struct DYMineScreen: View {
         }
         .fullScreenCover(item: $relations) { t in
             DYRelationsScreen(bridge: bridge, kind: t.kind, uid: t.user.uid, secUid: t.user.secUid, manageFollowers: true)
-        }
-        .fullScreenCover(isPresented: $showUpload, onDismiss: {
-            // 发完回来：作品数和「作品」栏重拉（抖音转码审核要一会儿，刚发的可能稍后才出现）
-            Task {
-                await refreshProfile()
-                models[.post] = nil; Self.cachedModels[.post] = nil
-                if kind == .post { ensure(.post) }
-            }
-        }) {
-            DYUploadScreen()
         }
     }
 
@@ -3403,7 +3376,6 @@ struct DYAuthorScreen: View {
     @State private var selfSec: String?
     @State private var blockBusy = false
     @State private var confirmBlock = false
-    @State private var showUpload = false
     @State private var player: DYAuthorPlay?
 
     enum Tab: String, CaseIterable { case posts = "作品", likes = "喜欢", collects = "收藏" }
@@ -3475,7 +3447,6 @@ struct DYAuthorScreen: View {
         } message: {
             Text(blocked ? "解除拉黑后，对方可以搜索到你，可以给你发私信" : "拉黑后，对方将无法搜索到你，也不能给你发私信")
         }
-        .sheet(isPresented: $showUpload) { DYUploadScreen() }
         .fullScreenCover(item: $player, onDismiss: {
             onWorkPresentationChange?(false)
             // 从主页点开作品看完回来：「刚刚看过」换成最后停留的那条
@@ -3583,16 +3554,7 @@ struct DYAuthorScreen: View {
     @ViewBuilder
     private var actionButtons: some View {
         if isSelf {
-            Button { showUpload = true } label: {
-                Label("发布作品", systemImage: "plus.circle.fill")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(DDPalette.textPrimary)
-                    .frame(maxWidth: .infinity, minHeight: 48)
-                    .ddSystemGlassStatic(in: .capsule)
-                    .contentShape(Capsule())
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier("douyin.author.publish")
+            EmptyView()
         } else {
             HStack(spacing: 12) {
                 Button {

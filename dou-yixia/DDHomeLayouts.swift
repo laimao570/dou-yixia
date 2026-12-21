@@ -590,7 +590,7 @@ struct DDLayoutHomeView: View {
         }
         // 内容铺到屏幕底边，悬浮玻璃栏盖在内容上（Telegram 同款）；顶部安全区不动
         .ignoresSafeArea(.container, edges: .bottom)
-        // 第十五轮追加：底部 120pt 内上滑同时识别兜底唤出（聊天打开时不唤出）
+        // 第十五轮追加：底部 48pt 内上滑同时识别兜底唤出（翻视频不误触）（聊天打开时不唤出）
         .modifier(DYBottomRevealSwipe(enabled: !hidesBottomBar))
         .onChange(of: mainTab) { old, selected in
             // 消息/我的盖住时暂停。
@@ -769,7 +769,10 @@ struct DDLayoutHomeView: View {
             let m = followHolder.model(bridge)
             let before = m.items.first?.id
             await m.refresh()
-            if homeSection == .friends { await primeFriends() }
+            // 朋友补拉放后台：第一页回来就结束刷新指示，不等串行翻满
+            // 一屏才报「已刷新」（洋洋 2026-12-22 刷新慢）；补拉中
+            // friendsPriming 仍让空状态显示加载中，不误报真没有。
+            if homeSection == .friends { Task { await primeFriends() } }
             if m.error != nil, m.items.first?.id == before {
                 feed.showToast("刷新失败，已保留当前内容")
             } else {
@@ -787,16 +790,17 @@ struct DDLayoutHomeView: View {
     }
 
     /// 朋友页补拉：关注流第一页可能全是普通关注，关系作品在后面几页。
-    /// 连续翻到至少一屏朋友作品 / 官方到底 / 本轮 8 页上限；真没有才显示空状态。
+    /// 连续翻到 6 条朋友作品（时间线一屏约 2 条，够 3 屏）/ 官方到底 /
+    /// 本轮 8 页上限；真没有才显示空状态。以前翻满 12 条才停，刷新久等。
     private func primeFriends() async {
         guard homeSection == .friends, !friendsPriming else { return }
         let m = followHolder.model(bridge)
-        guard Self.friendSorted(m.items).count < 12, m.hasMore, m.error == nil else { return }
+        guard Self.friendSorted(m.items).count < 6, m.hasMore, m.error == nil else { return }
         friendsPriming = true
         defer { friendsPriming = false }
         var pages = 0
         while homeSection == .friends,
-              Self.friendSorted(m.items).count < 12,
+              Self.friendSorted(m.items).count < 6,
               m.hasMore, m.error == nil, pages < 8 {
             let before = m.items.count
             _ = await m.loadMore()
@@ -813,7 +817,7 @@ struct DDLayoutHomeView: View {
         guard !channelLoading else { return }
         if !force {
             guard !stalledChannels.contains(c),
-                  Date().timeIntervalSince(lastLoadMoreAt) > 1.5 else { return }
+                  Date().timeIntervalSince(lastLoadMoreAt) > (c == .follow ? 0.4 : 1.5) else { return }
         }
         lastLoadMoreAt = Date()
         let before = displayItems.count
@@ -850,9 +854,12 @@ struct DDLayoutHomeView: View {
         }
     }
 
-    /// 卡片滑到倒数第 4 张就提前拉下一批，滚到底时已经备好
+    /// 卡片滑到倒数第 4 张就提前拉下一批，滚到底时已经备好；
+    /// 朋友/直播时间线行高（一屏约 2 条），提前到倒数第 8 条触发，
+    /// 不等滚到底才开始串行翻页、底部「加载中」久等（洋洋 2026-12-22）。
     private func cardAppeared(index: Int) {
-        guard index >= displayItems.count - 4 else { return }
+        let lookahead = (homeSection == .friends || homeSection == .live) ? 8 : 4
+        guard index >= displayItems.count - lookahead else { return }
         Task { await loadMoreCurrent() }
     }
 
@@ -866,14 +873,22 @@ struct DDLayoutHomeView: View {
                 hot.cover.flatMap(URL.init(string:)) ?? hotItems[hot.word]?.coverURLs.first
               }
             : []
-        let posterURLs = displayItems.prefix(18).compactMap { $0.coverURLs.first }
+        // 时间线大图按 900 预取（与 DDTimelineRow 同缓存键），以前只预取
+        // 420 缩略图，滚到时还要重下大图；头像 144 一并预取。
+        let timeline = homeSection == .friends || homeSection == .live
+        let posterURLs = displayItems.prefix(timeline ? 8 : 18).compactMap { $0.coverURLs.first }
+        let avatarURLs = timeline ? displayItems.prefix(8).compactMap { $0.author.avatar.flatMap(URL.init(string:)) } : []
+        let posterPixel = timeline ? 900 : 420
         Task.detached(priority: .userInitiated) {
             await withTaskGroup(of: Void.self) { group in
                 for u in heroURLs {
                     group.addTask { _ = await ImageCache.shared.loadThumb(u, maxPixel: 828) }
                 }
                 for u in posterURLs {
-                    group.addTask { _ = await ImageCache.shared.loadThumb(u, maxPixel: 420) }
+                    group.addTask { _ = await ImageCache.shared.loadThumb(u, maxPixel: posterPixel) }
+                }
+                for u in avatarURLs {
+                    group.addTask { _ = await ImageCache.shared.loadThumb(u, maxPixel: 144) }
                 }
             }
         }
@@ -1074,8 +1089,11 @@ struct DDLayoutHomeView: View {
         .frame(maxWidth: .infinity)
         .padding(.vertical, 16)
         .onAppear {
-            // 第十六轮横向行没有逐卡 onAppear，滚到底部哨兵补下一批
-            if layout == .douyin { Task { await loadMoreCurrent() } }
+            // 第十六轮横向行没有逐卡 onAppear，滚到底部哨兵补下一批；
+            // 朋友/直播时间线三布局都走哨兵兜底，不漏触发。
+            if layout == .douyin || homeSection == .friends || homeSection == .live {
+                Task { await loadMoreCurrent() }
+            }
         }
     }
 
@@ -1678,6 +1696,10 @@ struct DDLayoutHomeView: View {
         // 热搜全部显示静态海报：官方词封面优先、对应条封面兜底，
         // 海报内不播视频；点按才进对应条全屏（洋洋 2026-12-21）。
         let posters = hotPosters
+        // 页宽页高写死为容器实测宽：此前只给 maxWidth/aspectRatio，
+        // 封面原图尺寸把整页撑得比屏宽/比轮播框高，左下文字被推到
+        // 右边缘切掉、或沉到框外看不见（5/51、9/51 无热度标题）。
+        let heroH = min(max(contentWidth * 0.78, 260), 420)
         return ZStack(alignment: .bottomLeading) {
             if !posters.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -1716,16 +1738,21 @@ struct DDLayoutHomeView: View {
                                     // 静态封面：官方 word_cover 优先（与热搜词天然对应），
                                     // 没有才用对应条自己的封面；都没有/加载失败深色垫底，
                                     // 不空白、不拿别的词的图凑（洋洋 2026-12-21）。
+                                    // 切割铺满（洋洋 2026-12-22）：scaledToFill
+                                    // 等比放大裁切铺满整页框，无留白、不拉伸变形；
+                                    // 页框写死实测宽高，裁切只在框内，左下标题与
+                                    // 右下热搜在上层完整显示，不随封面尺寸漂移。
                                     CachedAsyncImage(url: hot.cover.flatMap(URL.init(string:))
                                                             ?? item?.coverURLs.first,
                                                      thumbnailMaxPixel: 828) { image in
                                         image.resizable().scaledToFill()
+                                            .frame(width: contentWidth, height: heroH)
+                                            .clipped()
                                     } placeholder: {
                                         LinearGradient(colors: [Color.black.opacity(0.85), Color.black.opacity(0.55)],
                                                        startPoint: .topLeading, endPoint: .bottomTrailing)
                                     }
-                                    .frame(maxWidth: .infinity)
-                                    .aspectRatio(1.28, contentMode: .fit)
+                                    .frame(width: contentWidth, height: heroH)
                                     .clipped()
                                     // 不做视差/缩放：翻页时整页平移，
                                     // 标题完整跟随页面，不被切掉首字/半截。
@@ -1733,8 +1760,37 @@ struct DDLayoutHomeView: View {
                                                            .init(color: .black.opacity(0.62), location: 0.86),
                                                            .init(color: bg, location: 1)],
                                                    startPoint: .top, endPoint: .bottom)
-                                    VStack(alignment: .leading, spacing: 6) {
-                                        HStack(spacing: 6) {
+                                        .frame(width: contentWidth, height: heroH)
+                                    VStack(spacing: 0) {
+                                        Spacer(minLength: 0)
+                                        HStack(alignment: .bottom, spacing: 12) {
+                                        VStack(alignment: .leading, spacing: 6) {
+                                        Text(hot.word)
+                                            .font(.title2.weight(.bold)).foregroundStyle(DDPalette.onMedia)
+                                            .multilineTextAlignment(.leading)
+                                            .lineLimit(2)
+                                            // 左右各留 2pt 字面安全边，首字字形不贴边被切；
+                                            // 强制按可用宽换行，不横向溢出（同缩略标题口径）。
+                                            .padding(.horizontal, 2)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                            .frame(maxWidth: contentWidth * 0.58, alignment: .leading)
+                                            .shadow(color: .black.opacity(0.5), radius: 4)
+                                        // 副标题常占一行高：对应条解析到才显字，
+                                        // 没解析到留空行，标题块高度不跳、页码不压字。
+                                        Text(item?.cardTitle ?? " ")
+                                            .font(.subheadline).foregroundStyle(DDPalette.onMedia.opacity(0.85))
+                                            .multilineTextAlignment(.leading)
+                                            .lineLimit(1)
+                                            .padding(.horizontal, 2)
+                                            .fixedSize(horizontal: false, vertical: true)
+                                            .frame(maxWidth: contentWidth * 0.58, alignment: .leading)
+                                            .opacity(item == nil ? 0 : 1)
+                                            .accessibilityHidden(item == nil)
+                                        }
+                                        Spacer(minLength: 0)
+                                        // 右下方热搜字样保留（洋洋 2026-12-22）：
+                                        // 热搜排名+热度固定右下，页码在其下方。
+                                        VStack(alignment: .trailing, spacing: 6) {
                                             Text(hot.pos == nil ? "热搜 · 置顶" : "热搜 \(poster.rank + 1)")
                                                 .font(.caption.weight(.bold)).foregroundStyle(DDPalette.onMedia)
                                                 .lineLimit(1).fixedSize(horizontal: true, vertical: false)
@@ -1748,37 +1804,16 @@ struct DDLayoutHomeView: View {
                                                     .background(Capsule().fill(Color.black.opacity(0.35)))
                                             }
                                         }
-                                        Text(hot.word)
-                                            .font(.title2.weight(.bold)).foregroundStyle(DDPalette.onMedia)
-                                            .multilineTextAlignment(.leading)
-                                            .lineLimit(2)
-                                            // 左右各留 2pt 字面安全边，首字字形不贴边被切；
-                                            // 强制按可用宽换行，不横向溢出（同缩略标题口径）。
-                                            .padding(.horizontal, 2)
-                                            .fixedSize(horizontal: false, vertical: true)
-                                            .frame(maxWidth: .infinity, alignment: .leading)
-                                            .shadow(color: .black.opacity(0.5), radius: 4)
-                                        // 副标题常占一行高：对应条解析到才显字，
-                                        // 没解析到留空行，标题块高度不跳、页码不压字。
-                                        Text(item?.cardTitle ?? " ")
-                                            .font(.subheadline).foregroundStyle(DDPalette.onMedia.opacity(0.85))
-                                            .multilineTextAlignment(.leading)
-                                            .lineLimit(1)
-                                            .padding(.horizontal, 2)
-                                            .fixedSize(horizontal: false, vertical: true)
-                                            .frame(maxWidth: .infinity, alignment: .leading)
-                                            .opacity(item == nil ? 0 : 1)
-                                            .accessibilityHidden(item == nil)
+                                        }
                                     }
-                                    // 左下安全边距：左右 20、底部 40，
-                                    // 热度/标题/副标题完整不裁边，且整块在
-                                    // 右下页码胶囊上方，不被页码/渐变遮挡。
-                                    .padding(.leading, 20)
-                                    .padding(.trailing, 20)
-                                    .padding(.bottom, 40)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    // 左下标题完整、右下热搜完整：左右 20，
+                                    // 底部 36 给页码留位，整块在页框内。
+                                    .padding(.horizontal, 20)
+                                    .padding(.bottom, 36)
+                                    .frame(width: contentWidth, height: heroH)
                                 }
-                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                                .frame(width: contentWidth, height: heroH)
+                                .clipped()
                                 .overlay {
                                     if hotTapLoading == hot.word {
                                         ProgressView().tint(.white)
@@ -1789,7 +1824,7 @@ struct DDLayoutHomeView: View {
                                 .contentShape(.rect)
                             }
                             .buttonStyle(.plain)
-                            .containerRelativeFrame(.horizontal)
+                            .frame(width: contentWidth, height: heroH)
                             .id(index)
                             .accessibilityLabel("热搜第\(poster.rank + 1)，\(hot.word)")
                         }
@@ -1798,7 +1833,7 @@ struct DDLayoutHomeView: View {
                 }
                 .scrollTargetBehavior(.paging)
                 .scrollPosition(id: $heroScrollID)
-                .frame(height: min(max(contentWidth * 0.78, 260), 420))
+                .frame(width: contentWidth, height: heroH)
                 // 入场透明度只罩 ScrollView 会出现「只有页码、其余全空」
                 // （洋洋 2026-12-21 1/51 空白），海报区不再做入场淡入位移。
                 // 页码：热搜条数多，指示点只显示当前/总数，不铺一排点
