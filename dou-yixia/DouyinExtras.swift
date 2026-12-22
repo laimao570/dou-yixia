@@ -4032,7 +4032,7 @@ struct DYFollowFeed: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("douyin.follow.feed")
-        .simultaneousGesture(DragGesture(minimumDistance: 12).onChanged { value in
+        .simultaneousGesture(DragGesture(minimumDistance: 4, coordinateSpace: .global).onChanged { value in
             guard m.items.isEmpty, let onChannelDrag,
                   abs(value.translation.width) > abs(value.translation.height) * 1.2 else { return }
             onChannelDrag(value.translation.width, 0)

@@ -84,6 +84,8 @@ struct DYTouchpadPane: View {
     @State private var lastBoostEnd = Date.distantPast
     @State private var axis: Axis?
     @State private var seeking = false
+    /// 定轴那一刻的横向位移：快进上报减掉它，预览从当前进度连续走不跳
+    @State private var seekOriginX: CGFloat = 0
 
     var body: some View {
         GeometryReader { g in
@@ -117,15 +119,19 @@ struct DYTouchpadPane: View {
     private func pad(_ size: CGSize) -> some View {
         Color.clear
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 10)
+            // minimumDistance 4（原 10）：手指走 10pt 才有反应且首帧快进跳一段。
+            // 定轴仍等位移够 6pt 方向可信，seek 位移减定轴点，之后 1:1 跟手。
+            .gesture(DragGesture(minimumDistance: 4)
                 .onChanged { v in
                     guard !holding, !boostOn else { return }
                     if axis == nil {
+                        guard max(abs(v.translation.width), abs(v.translation.height)) >= 6 else { return }
                         axis = abs(v.translation.width) > abs(v.translation.height) ? .horizontal : .vertical
+                        seekOriginX = v.translation.width
                     }
                     guard axis == .horizontal else { return }
                     if !seeking { seeking = true; link.player?.seekBegan(); UIImpactFeedbackGenerator(style: .light).impactOccurred() }
-                    link.player?.seekChanged(v.translation.width, max(size.width, 1))
+                    link.player?.seekChanged(v.translation.width - seekOriginX, max(size.width, 1))
                 }
                 .onEnded { v in
                     defer { axis = nil }

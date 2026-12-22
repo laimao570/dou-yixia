@@ -1256,7 +1256,11 @@ struct PlayerPage: View {
 
     private func changeSeekGesture(_ dx: CGFloat, _ w: CGFloat) {
         guard duration > 0, seeking else { return }
-        seekPreview = max(0, min(duration, holdAnchor + dx / max(w, 1) * duration * 0.9))
+        let target = max(0, min(duration, holdAnchor + dx / max(w, 1) * duration * 0.9))
+        // 同值不写：seekBox 是 @Published，逐事件同值写会让 HUD/彩虹环
+        // 无谓重绘，拖动中抢帧（手指停住/钳到两端时最明显）
+        guard abs(target - seekPreview) > 0.001 else { return }
+        seekPreview = target
         seekDelta = seekPreview - holdAnchor
         requestPreview(seekPreview)
     }
@@ -1348,17 +1352,31 @@ struct PlayerPage: View {
             onHorizontalDrag: onHorizontalDrag,
             onHorizontalDragEnd: onHorizontalDragEnd,
             onPinchChanged: { scale in
-                videoScale = min(1.2, max(0.8, scale))
+                // 手指直驱、无动画；同值不写免整页重算打断捏合
+                let target = min(1.2, max(0.8, scale))
+                guard target != videoScale else { return }
+                var tx = Transaction(); tx.disablesAnimations = true
+                withTransaction(tx) { videoScale = target }
             },
-            onPinchEnded: { scale in
-                // 用识别器的最终 scale 提交全局铺满偏好，松手后缩放回到 1。
+            onPinchEnded: { scale, velocity in
+                // 用识别器的最终 scale 提交全局铺满偏好，松手后缩放回到 1，
+                // spring 带松手初速度（还在放大松手先顺势走一点再回弹）。
                 DYVideoFit.applyPinchEnd(magnitude: scale, endedNormally: true, notify: onFillWidthChange)
-                withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) { videoScale = DYVideoFit.releasedScale }
+                settleVideoScale(velocity: velocity)
             },
-            onPinchCancelled: {
-                withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) { videoScale = DYVideoFit.releasedScale }
+            onPinchCancelled: { velocity in
+                settleVideoScale(velocity: velocity)
             }
         )
+    }
+
+    private func settleVideoScale(velocity: CGFloat) {
+        let dist = max(abs(videoScale - DYVideoFit.releasedScale), 0.05)
+        let norm = min(6, max(-6, -velocity * (videoScale > DYVideoFit.releasedScale ? 1 : -1) / dist))
+        withAnimation(.interpolatingSpring(mass: 1, stiffness: 260, damping: 27,
+                                           initialVelocity: Double(norm))) {
+            videoScale = DYVideoFit.releasedScale
+        }
     }
 
     @ViewBuilder private func playbackBadge(offlinePosition: Int?) -> some View {

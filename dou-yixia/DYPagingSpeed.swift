@@ -230,6 +230,12 @@ final class DYPagingDelegate: NSObject, UIScrollViewDelegate {
     private var jumpFixes = 0
     private var target: CGPoint?
     private var start = CGPoint.zero
+    /// 松手初速度（pt/s，WillEndDragging 捕获）：收尾曲线带上它，
+    /// 不再丢弃手指速度、从静止/固定斜率起步（快甩时那一下顿挫的来源）。
+    private var releaseVelocityY: CGFloat = 0
+    /// 收尾曲线起点斜率（Hermite m0）：3 = 旧 easeOut 立方，自动连播沿用；
+    /// 手滑收尾按松手速度折算，速度连续。
+    private var settleInitialSlope: CGFloat = 3
     private var startTime: CFTimeInterval = 0
     private var animationDuration: TimeInterval = 0
     private var link: CADisplayLink?
@@ -324,6 +330,7 @@ final class DYPagingDelegate: NSObject, UIScrollViewDelegate {
         recordSample(scrollView)
         let recent = DYFeedPagingDecision.recentVelocity(dragSamples)
         let v = DYFeedPagingDecision.effectiveVelocity(release: velocity.y, recent: recent)
+        releaseVelocityY = v * 1000 // pt/ms → pt/s，收尾初速度用
         let step = DYFeedPagingDecision.step(dragged: dragged, velocity: v, pageHeight: h)
         var index = curIndex0 + step
         index = min(max(index, 0), max(items.count - 1, 0))
@@ -353,6 +360,14 @@ final class DYPagingDelegate: NSObject, UIScrollViewDelegate {
         }
         start = scrollView.contentOffset; startTime = CACurrentMediaTime()
         expected = start; jumpFixes = 0; earlyFired = false; prestarted = false
+        // 起点斜率 = 松手速度 × 时长 / 剩余距离（速度连续）；钳制防过冲/反冲过头。
+        // 弹回原页时手指还在往外甩 → 斜率为负，页面先顺势外冲一小段再弹回。
+        if let t = target {
+            let delta = t.y - start.y
+            let dur = 0.16 + 0.06 * Double(min(abs(delta) / max(scrollView.bounds.height, 1), 1))
+            settleInitialSlope = abs(delta) > 1
+                ? min(2.5, max(-1.5, releaseVelocityY * CGFloat(dur) / delta)) : 0
+        }
         // 剩余距离越长越久（0.22–0.32s），不再固定 0.10s 一闪而过
         if let t = target {
             let remain = abs(t.y - scrollView.contentOffset.y) / max(scrollView.bounds.height, 1)
@@ -408,7 +423,10 @@ final class DYPagingDelegate: NSObject, UIScrollViewDelegate {
             prestarted = true
             NotificationCenter.default.post(name: Self.prestart, object: nil, userInfo: ["id": targetID])
         }
-        let progress = 1 - pow(1 - fraction, 3)
+        // Hermite 立方：起点斜率带松手初速度、终点斜率 0 停稳；
+        // slope=3 时退化为旧 easeOut（自动连播无手指速度时沿用）
+        let f = fraction, m0 = settleInitialSlope
+        let progress = (3 * f * f - 2 * f * f * f) + m0 * (f * f * f - 2 * f * f + f)
         let p = CGPoint(x: start.x + (target.x - start.x) * progress,
                         y: start.y + (target.y - start.y) * progress)
         expected = p
@@ -442,6 +460,7 @@ final class DYPagingDelegate: NSObject, UIScrollViewDelegate {
         target = CGPoint(x: scroll.contentOffset.x, y: y)
         start = scroll.contentOffset; startTime = CACurrentMediaTime()
         expected = start; jumpFixes = 0; earlyFired = false; prestarted = false
+        settleInitialSlope = 3 // 无手指速度：旧 easeOut 斜率
         // 比手滑收尾（0.16–0.22s）慢一点：没有手指带着，要看得出是「滑上来」而不是闪过去
         animationDuration = 0.34
         let next = CADisplayLink(target: displayTarget, selector: #selector(DYPagingDisplayTarget.tick(_:)))

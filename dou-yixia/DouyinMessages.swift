@@ -2543,7 +2543,9 @@ struct DYMessagesScreen: View {
     }
 
     private func fanScrubChanged(_ offset: CGSize) {
-        withAnimation(.spring(response: 0.20, dampingFraction: 0.82)) { fanScrubOffset = offset }
+        // 跟手直写：旧写法把手指偏移包进 0.20 弹簧，牵引永远追着手指跑、
+        // 慢半拍。关动画事务直写，高亮项位置与手指同帧。
+        DYDragFollow.direct { fanScrubOffset = offset }
         let hit = Self.fanHitIndex(offset)
         guard hit != fanHighlightIndex else { return }
         fanHighlightIndex = hit
@@ -2553,7 +2555,8 @@ struct DYMessagesScreen: View {
     private func fanScrubEnded(_ offset: CGSize) {
         let hit = Self.fanHitIndex(offset)
         fanHighlightIndex = nil
-        fanScrubOffset = .zero
+        // 牵引随回收弹簧一起归零，不在松手瞬间 snap 回原位
+        withAnimation(Self.fanCollapseMotion) { fanScrubOffset = .zero }
         // 长按松手一律自动收回：拖到功能打开，没拖到只收回（同视频菜单）
         guard let hit else { collapseCategoryFan(); return }
         fanBurstIndex = hit
@@ -2634,7 +2637,10 @@ struct DYMessagesScreen: View {
     private func collapseCategoryFan() {
         fanGeneration += 1
         fanHighlightIndex = nil
-        withAnimation(Self.fanCollapseMotion) { showCategoryFan = false }
+        withAnimation(Self.fanCollapseMotion) {
+            showCategoryFan = false
+            fanScrubOffset = .zero
+        }
     }
 
     /// 内圈 = 我的头像：轻点展开/回收扇形、按住跟手滑选、短按拖动
@@ -4410,19 +4416,41 @@ struct DYStrangerListScreen: View {
     }
 }
 
-/// 根页（fullScreenCover）没有导航栈可退，用左缘右滑关闭
+/// 根页（fullScreenCover）没有导航栈可退，用左缘右滑关闭。
+/// 跟手：左缘起滑整页随手指右移（与 DYEdgeBackStrip 同口径），
+/// 松手达标返回、不达标带初速度弹簧回弹；旧写法只在松手判定，
+/// 拖时页面不动、松手突然关闭。判定口径不变。
 struct DYEdgeSwipeBack: ViewModifier {
     let action: () -> Void
+    @State private var dragX: CGFloat = 0
     func body(content: Content) -> some View {
-        content.simultaneousGesture(
-            DragGesture(minimumDistance: 16)
-                .onEnded { v in
-                    if v.startLocation.x < 30, v.translation.width > 70,
-                       abs(v.translation.height) < abs(v.translation.width) {
-                        action()
+        content
+            .offset(x: dragX)
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 8, coordinateSpace: .global)
+                    .onChanged { v in
+                        guard v.startLocation.x < 30,
+                              abs(v.translation.width) > abs(v.translation.height) else { return }
+                        DYDragFollow.direct {
+                            dragX = DYEdgeBackStrip.followOffset(
+                                DYDragFollow.effective(v.translation.width, threshold: 8))
+                        }
                     }
-                }
-        )
+                    .onEnded { v in
+                        if v.startLocation.x < 30, v.translation.width > 70,
+                           abs(v.translation.height) < abs(v.translation.width) {
+                            action()
+                        } else if dragX != 0 {
+                            let velocity = DYDragFollow.velocity(
+                                translation: v.translation.width,
+                                predicted: v.predictedEndTranslation.width)
+                            withAnimation(DYDragFollow.springBack(current: dragX, velocity: velocity)) {
+                                dragX = 0
+                            }
+                        }
+                    }
+            )
+            .onDisappear { dragX = 0 }
     }
 }
 

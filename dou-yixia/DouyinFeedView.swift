@@ -3651,25 +3651,32 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
         let width = width > 1 ? width : channelWidth
         guard width > 1 else { return }
         let drag = DYClassicChannelDrag.update(tab: tab, translation: translation, width: width)
-        channelFraction = drag.fraction
-        channelNeighbor = drag.neighbor
-        channelAuthorEdge = drag.authorEdge
+        // translation 直驱 offset 且关动画事务：不被外层动画拖尾；
+        // 同值不写（边缘橡皮筋区/邻页不变时逐帧写状态会整页重算打断跟手）
+        var tx = Transaction(); tx.disablesAnimations = true
+        withTransaction(tx) {
+            if channelFraction != drag.fraction { channelFraction = drag.fraction }
+            if channelNeighbor != drag.neighbor { channelNeighbor = drag.neighbor }
+            if channelAuthorEdge != drag.authorEdge { channelAuthorEdge = drag.authorEdge }
+        }
     }
 
     private func endChannelDrag(translation: CGFloat, predicted: CGFloat, width: CGFloat, cancelled: Bool) {
         guard !channelSettling else { return }
         let width = width > 1 ? width : channelWidth
+        // 松手初速度：预测落点与当前位移差折算（pt/s），spring 吸附/回弹带上
+        let velocity = (predicted - translation) / 0.25
         if DYClassicChannelDrag.opensAuthor(authorEdge: channelAuthorEdge, translation: translation,
                                             predicted: predicted, width: width, cancelled: cancelled) {
-            cancelChannelDrag()
+            cancelChannelDrag(velocity: velocity, width: width)
             openCurrentAuthor()
             return
         }
         if !cancelled, let dest = channelNeighbor, width > 1,
            DYClassicChannelDrag.commits(translation: translation, predicted: predicted, width: width) {
-            commitChannelDrag(to: dest)
+            commitChannelDrag(to: dest, velocity: velocity, width: width)
         } else {
-            cancelChannelDrag()
+            cancelChannelDrag(velocity: cancelled ? 0 : velocity, width: width)
         }
     }
 
@@ -3687,25 +3694,40 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
         authorTarget = author
     }
 
-    private func commitChannelDrag(to dest: DYTab, duration: TimeInterval = 0.22) {
+    /// velocity/width 给了（拖动松手）走带初速度 spring 吸附；点按切页仍定时长 easeOut。
+    /// 原来松手一律 easeOut 0.22 定时长：甩得快也慢吞吞、慢拖松手反而窜，速度断层。
+    private func commitChannelDrag(to dest: DYTab, duration: TimeInterval = 0.22,
+                                   velocity: CGFloat? = nil, width: CGFloat = 0) {
         guard !channelSettling, dest != tab else { cancelChannelDrag(); return }
         let tabs = DYClassicChannelDrag.order
         let forward = (tabs.firstIndex(of: dest) ?? 0) > (tabs.firstIndex(of: tab) ?? 0)
         channelSettling = true
-        withAnimation(.easeOut(duration: duration)) { channelFraction = forward ? -1 : 1 }
-        let wait = UInt64(duration * 1000) + 30
+        let target: CGFloat = forward ? -1 : 1
+        var wait = UInt64(duration * 1000) + 30
+        if let velocity, width > 1 {
+            let dist = max(abs(target - channelFraction) * width, 1)
+            let norm = min(6, max(-6, velocity * (target > channelFraction ? 1 : -1) / dist))
+            withAnimation(.interpolatingSpring(mass: 1, stiffness: 300, damping: 31,
+                                               initialVelocity: Double(norm))) { channelFraction = target }
+            wait = 400
+        } else {
+            withAnimation(.easeOut(duration: duration)) { channelFraction = target }
+        }
         Task { @MainActor in
             try? await ddSleep(milliseconds: Double(wait))
             finishChannel(at: dest)
         }
     }
 
-    private func cancelChannelDrag() {
+    private func cancelChannelDrag(velocity: CGFloat = 0, width: CGFloat = 0) {
         guard channelFraction != 0 || channelNeighbor != nil else { return }
         channelSettling = true
-        withAnimation(.easeOut(duration: 0.22)) { channelFraction = 0 }
+        let dist = max(abs(channelFraction) * (width > 1 ? width : channelWidth), 1)
+        let norm = min(6, max(-6, -velocity * (channelFraction > 0 ? 1 : -1) / dist))
+        withAnimation(.interpolatingSpring(mass: 1, stiffness: 300, damping: 31,
+                                           initialVelocity: Double(norm))) { channelFraction = 0 }
         Task { @MainActor in
-            try? await ddSleep(milliseconds: Double(230))
+            try? await ddSleep(milliseconds: Double(400))
             var transaction = Transaction()
             transaction.disablesAnimations = true
             withTransaction(transaction) {
@@ -5184,8 +5206,12 @@ private struct DYVideoInteractionCluster: View {
     }
 
     private func scrubChanged(_ offset: CGSize) {
-        // 拖动动效：高亮项被手指轻轻牵引（pullOffset），松手弹簧回收
-        withAnimation(.spring(response: 0.12, dampingFraction: 0.85)) { scrubOffset = offset } // 跟手牵引不拖沓
+        // 高亮项牵引 offset 由手指直驱：原来每事件套 spring(response:0.12)，
+        // 牵引永远慢手指一截、停手还滑一段。关动画直写，松手回收走 collapse 弹簧。
+        if scrubOffset != offset {
+            var tx = Transaction(); tx.disablesAnimations = true
+            withTransaction(tx) { scrubOffset = offset }
+        }
         let hit = DYFanScrub.hitIndex(offset: offset, angles: Self.angles,
                                       radius: Self.radius, inner: 42, maxDistance: 42)
         guard hit != highlightIndex else { return }

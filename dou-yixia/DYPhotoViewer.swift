@@ -328,8 +328,14 @@ final class DYPhotoPage: UIViewController, UIScrollViewDelegate, UIGestureRecogn
         return v.y > 0 && abs(v.y) > abs(v.x)
     }
 
+    /// pan 认领时手指已走的位移：扣掉它图片才从原位连续跟手，
+    /// 旧写法第一个 changed 就把认领前的位移整段跳到图片上。
+    private var panStartTranslation: CGPoint = .zero
+
     @objc private func dismissPan(_ g: UIPanGestureRecognizer) {
-        let t = g.translation(in: view)
+        if g.state == .began { panStartTranslation = g.translation(in: view) }
+        let raw = g.translation(in: view)
+        let t = CGPoint(x: raw.x - panStartTranslation.x, y: raw.y - panStartTranslation.y)
         let progress = max(0, t.y) / max(view.bounds.height * 0.5, 1)
         switch g.state {
         case .changed:
@@ -339,13 +345,20 @@ final class DYPhotoPage: UIViewController, UIScrollViewDelegate, UIGestureRecogn
         case .ended, .cancelled:
             let v = g.velocity(in: view).y
             if g.state == .ended && (progress > 0.25 || v > 900) {
-                UIView.animate(withDuration: 0.22, delay: 0, options: .curveEaseOut, animations: {
+                // 带手指初速度弹簧滑出（归一化：速度/剩余距离），不从静止 easeOut
+                let remain = max(view.bounds.height - max(0, t.y), 1)
+                UIView.animate(withDuration: 0.35, delay: 0, usingSpringWithDamping: 0.9,
+                               initialSpringVelocity: min(6, max(0, v / remain)),
+                               options: [.allowUserInteraction], animations: {
                     self.scroll.transform = CGAffineTransform(translationX: t.x, y: self.view.bounds.height).scaledBy(x: 0.6, y: 0.6)
                     self.scroll.alpha = 0
                     self.onDismissProgress?(1)
                 }) { _ in self.onDismiss?() }
             } else {
-                UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.85, initialSpringVelocity: 0, animations: {
+                // 回弹带初速度：手指还在向下甩时先顺势外冲再弹回（负值=背离目标）
+                UIView.animate(withDuration: 0.35, delay: 0, usingSpringWithDamping: 0.85,
+                               initialSpringVelocity: min(6, max(-6, -v / max(max(0, t.y), 24))),
+                               options: [.allowUserInteraction], animations: {
                     self.scroll.transform = .identity
                     self.onDismissProgress?(0)
                 })

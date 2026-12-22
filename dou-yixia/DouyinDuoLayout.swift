@@ -319,7 +319,8 @@ enum DYBottomSheetKind {
 
 struct DYSheetDragActions {
     let update: (CGFloat) -> Void
-    let finish: (Bool) -> Void
+    /// (是否关闭, 松手纵向速度 pt/s)：回弹 spring 带初速度
+    let finish: (Bool, CGFloat) -> Void
 }
 
 private struct DySheetDragKey: EnvironmentKey {
@@ -359,7 +360,7 @@ struct DYPanelDismissGesture: ViewModifier {
     @State private var startedAtTop = false
 
     func body(content: Content) -> some View {
-        content.simultaneousGesture(DragGesture(minimumDistance: 10, coordinateSpace: .global)
+        content.simultaneousGesture(DragGesture(minimumDistance: 4, coordinateSpace: .global)
             .onChanged { value in
                 guard onClose != nil else { return }
                 if direction == nil {
@@ -380,7 +381,10 @@ struct DYPanelDismissGesture: ViewModifier {
                 let down = direction == .vertical && startedAtTop && dy > abs(dx) * 1.2 &&
                     (dy > 70 || (dy > 20 && value.predictedEndTranslation.height > 150))
                 if right || down { onClose() }
-                else { sheetDrag?.finish(false) }
+                else {
+                    // 预测落点差折算松手速度，回弹不从静止硬起步
+                    sheetDrag?.finish(false, (value.predictedEndTranslation.height - dy) / 0.25)
+                }
             }, including: onClose == nil ? .none : .all)
     }
 }
@@ -621,10 +625,20 @@ private struct DYEdgePanelSurface<Panel: View>: View {
         VStack(spacing: 0) {
             panel()
                 .environment(\.dySheetDrag, DYSheetDragActions(update: { offset in
-                    dragOffset = min(height, max(0, offset))
-                }, finish: { shouldClose in
+                    // translation 直驱 offset 且关动画：不被面板呈现弹簧拖尾；同值不写
+                    let y = min(height, max(0, offset))
+                    guard y != dragOffset else { return }
+                    var tx = Transaction(); tx.disablesAnimations = true
+                    withTransaction(tx) { dragOffset = y }
+                }, finish: { shouldClose, velocity in
                     if shouldClose { onClose() }
-                    else { withAnimation(reduceMotion ? nil : .spring(response: 0.22, dampingFraction: 0.85)) { dragOffset = 0 } }
+                    else if reduceMotion {
+                        withAnimation(nil) { dragOffset = 0 }
+                    } else {
+                        let norm = min(6, max(-6, -velocity / max(dragOffset, 20)))
+                        withAnimation(.interpolatingSpring(mass: 1, stiffness: 280, damping: 29,
+                                                           initialVelocity: Double(norm))) { dragOffset = 0 }
+                    }
                 }))
         }
         .frame(width: width, height: height, alignment: .top)

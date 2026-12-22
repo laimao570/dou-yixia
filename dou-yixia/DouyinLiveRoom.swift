@@ -1679,6 +1679,9 @@ struct DYLiveFeed: View {
     @State private var categoryHint: String?
     @State private var followPick = DYFollowSelection()
     @State private var scrollID: String?
+    /// 进房横滑跟手位移：清屏前驱动界面层右移淡出，清屏后驱动整页位移
+    /// （右滑退出/左滑恢复的跟手反馈）。旧写法只在松手判定，拖时纹丝不动。
+    @State private var cleanDragX: CGFloat = 0
     @State private var userScrolling = false
     @State private var gestureStartID: String?
     @State private var scrollEndTask: Task<Void, Never>?
@@ -2427,7 +2430,8 @@ struct DYLiveFeed: View {
                                    showsPreviewFill: classicPreviewChrome,
                                    previewFillTop: previewFillTop,
                                    previewFillTrailing: previewFillTrailing,
-                                   avoidsRail: !classicPreviewChrome)
+                                   avoidsRail: !classicPreviewChrome,
+                                   cleanDragX: isCurrent && !model.clean ? cleanDragX : 0)
                         .ddContainerRelativeFrame([.horizontal, .vertical])
                         .contentShape(Rectangle())
                         .accessibilityHidden(!isCurrent)
@@ -2441,11 +2445,21 @@ struct DYLiveFeed: View {
         .ignoresSafeArea(.container, edges: .bottom)
         .ignoresSafeArea(.keyboard)
         .background(DYLivePagingKeyboardLock(locked: keyboardLocksPaging))
-        .simultaneousGesture(DragGesture(minimumDistance: 12)
+        // 清屏后横滑整页跟手（右滑退出/左滑恢复）；未清屏时只动界面层，画面不动
+        .offset(x: model.clean ? cleanDragX * 0.6 : 0)
+        .simultaneousGesture(DragGesture(minimumDistance: 4, coordinateSpace: .global)
             .onChanged { value in
                 let horizontal = abs(value.translation.width) > abs(value.translation.height) * 1.2
                 if horizontal, !model.entered, !model.clean, onChannelDrag != nil {
                     onChannelDrag?(value.translation.width, paneWidth)
+                    return
+                }
+                // 进房横滑跟手：translation 直驱位移（阈值 4 只分类不跳变），
+                // 松手判定口径不变（DYLiveRoomSwipe 70pt）
+                if horizontal, model.entered {
+                    DYDragFollow.direct {
+                        cleanDragX = DYDragFollow.effective(value.translation.width, threshold: 4)
+                    }
                     return
                 }
                 guard abs(value.translation.height) > abs(value.translation.width) else { return }
@@ -2466,14 +2480,32 @@ struct DYLiveFeed: View {
                 // 进房后横滑（官方同款）：右滑一次把界面上的信息全划走（清屏），清屏后再右滑一次退出直播间；左滑恢复。
                 // 刻意复用分页这一个手势，不再叠第二层 simultaneousGesture，避免影响上滑换台。
                 if model.entered, DYLiveRoomSwipe.isHorizontal(width: value.translation.width, height: value.translation.height) {
+                    // 松手吸附：跟手位移与清屏/恢复同一弹簧归零，界面从手指
+                    // 当前处连续滑走/滑回，不再 easeInOut 从静止硬切
+                    let settle = Animation.spring(response: 0.32, dampingFraction: 0.86)
                     switch DYLiveRoomSwipe.action(width: value.translation.width, clean: model.clean) {
-                    case .clean: withAnimation(.easeInOut(duration: 0.2)) { model.clean = true }
-                    case .leave: model.leaveRoom()
-                    case .restore: withAnimation(.easeInOut(duration: 0.2)) { model.clean = false }
-                    case .none: break
+                    case .clean: withAnimation(settle) { model.clean = true; cleanDragX = 0 }
+                    case .leave:
+                        model.leaveRoom()
+                        withAnimation(settle) { cleanDragX = 0 }
+                    case .restore: withAnimation(settle) { model.clean = false; cleanDragX = 0 }
+                    case .none:
+                        withAnimation(DYDragFollow.springBack(
+                            current: cleanDragX,
+                            velocity: DYDragFollow.velocity(
+                                translation: value.translation.width,
+                                predicted: value.predictedEndTranslation.width))) { cleanDragX = 0 }
                     }
                     scrollEndTask?.cancel(); userScrolling = false; gestureStartID = nil
                     return
+                }
+                // 横滑没拖够 70pt：带初速度弹簧回弹，不停在半路也不瞬移
+                if cleanDragX != 0 {
+                    withAnimation(DYDragFollow.springBack(
+                        current: cleanDragX,
+                        velocity: DYDragFollow.velocity(
+                            translation: value.translation.width,
+                            predicted: value.predictedEndTranslation.width))) { cleanDragX = 0 }
                 }
                 scrollEndTask = Task {
                     try? await ddSleep(milliseconds: Double(600))
@@ -2739,6 +2771,8 @@ private struct DYLiveRoomPage: View {
     var previewFillTrailing: CGFloat = 18
     /// 简洁 / 极简模式的预览态右缘由功能栏占着：横屏钮要往画面里让一格，不压在模块圆钮上
     var avoidsRail = false
+    /// 清屏横滑跟手位移（仅当前间、未清屏）：界面层随手指右移淡出
+    var cleanDragX: CGFloat = 0
     /// 横屏观看的状态镜像：系统的旋转回调不会通知 SwiftUI，靠这个单例的 @Published 驱动按钮
     @StateObject private var orientation = DYLiveOrientation.shared
     /// 横屏挂机：若干秒无操作就把主播栏、输入框、礼物/转发/更多、横屏钮全部隐去，
@@ -3061,8 +3095,10 @@ private struct DYLiveRoomPage: View {
                 .frame(width: interaction.width, height: interaction.height)
                 .padding(.leading, interaction.minX)
                 .padding(.top, interaction.minY)
+                // 清屏横滑跟手：界面层随手指位移并按进度淡出，松手弹簧吸附/回弹
+                .offset(x: cleanDragX * 0.45)
                 // 横屏空闲时整层隐去（含输入框），不吃点击，让底下的画面接住「点一下恢复」。
-                .opacity(chromeDimmed ? 0 : 1)
+                .opacity(chromeDimmed ? 0 : max(0, 1 - abs(cleanDragX) / 140))
                 .allowsHitTesting(!chromeDimmed)
                 .simultaneousGesture(TapGesture().onEnded { _ in wakeChrome() })
             }

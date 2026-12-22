@@ -136,6 +136,26 @@ let DYClassicBottomBarHeight: CGFloat = 100
 final class DYBottomBarReveal: ObservableObject {
     static let shared = DYBottomBarReveal()
     @Published private(set) var shown = false
+    /// 跟手位移：隐藏时上滑为负（胶囊随手指探出）、出现时下滑为正（随手指退下）。
+    /// 旧写法拖动中胶囊纹丝不动、过阈值整颗弹簧跳入，手指与胶囊完全脱节。
+    /// 触发 reveal/hide 时在同一动画事务里清零，位移从手指当前处连续接管。
+    @Published private(set) var dragOffset: CGFloat = 0
+
+    /// 拖动中直写（关动画事务）；按显隐钳方向，另一条手势/自动隐藏后
+    /// 残余事件写不进反方向位移。
+    func setDrag(_ value: CGFloat) {
+        let clamped = shown ? min(96, max(0, value)) : max(-96, min(0, value))
+        guard clamped != dragOffset else { return }
+        DYDragFollow.direct { dragOffset = clamped }
+    }
+
+    /// 没拖到触发阈值就松手：带初速度弹簧回原位。
+    func springBackDrag(velocity: CGFloat) {
+        guard dragOffset != 0 else { return }
+        withAnimation(DYDragFollow.springBack(current: dragOffset, velocity: velocity)) {
+            dragOffset = 0
+        }
+    }
     /// 出现后无操作自动隐藏的等待时长
     static let autoHideDelay: TimeInterval = 3.5
     private var hideTask: Task<Void, Never>?
@@ -155,7 +175,11 @@ final class DYBottomBarReveal: ObservableObject {
 
     func reveal() {
         if !shown {
-            withAnimation(.spring(response: 0.5, dampingFraction: 0.78)) { shown = true }
+            // dragOffset 同事务清零：胶囊从手指探到的位置继续弹簧入场，不跳回 96 再入场
+            withAnimation(.spring(response: 0.5, dampingFraction: 0.78)) {
+                shown = true
+                dragOffset = 0
+            }
         }
         scheduleHide()
     }
@@ -169,7 +193,10 @@ final class DYBottomBarReveal: ObservableObject {
         hideTask?.cancel()
         hideTask = nil
         if shown {
-            withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { shown = false }
+            withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) {
+                shown = false
+                dragOffset = 0
+            }
         }
     }
 
@@ -187,19 +214,41 @@ final class DYBottomBarReveal: ObservableObject {
 /// 挂在胶囊上（搜索圆钮不挂，一直保留）。
 struct DYBottomBarCapsuleReveal: ViewModifier {
     let shown: Bool
+    /// 跟手位移单一驱动：只读 DYBottomBarReveal.dragOffset（隐藏时上滑为负、
+    /// 出现时下滑为正），胶囊自身下滑、边缘手势、根视图兜底三条手势都写
+    /// 同一个 setDrag。原来胶囊本地 dragY 与 reveal.dragOffset 在 offset
+    /// 相加，手指从胶囊下半部（落进根兜底起滑区）下滑时两条同时识别的手势
+    /// 各写一份、位移叠加成约 2 倍跟手。现在同写一份且换算口径一致
+    /// （effective 阈值 4），谁后写都是同一个值，恒 1:1；透明度随进度走不跳变。
+    @ObservedObject private var reveal = DYBottomBarReveal.shared
     func body(content: Content) -> some View {
         content
-            .offset(y: shown ? 0 : 96)
-            .opacity(shown ? 1 : 0)
+            .offset(y: (shown ? 0 : 96) + reveal.dragOffset)
+            .opacity(shown ? max(0, 1 - max(0, reveal.dragOffset) / 96)
+                           : min(1, max(0, -reveal.dragOffset) / 40))
             .allowsHitTesting(shown)
             .accessibilityHidden(!shown)
             // 胶囊上向下滑 = 隐藏；只认纵向为主的拖动，不抢点按与长按菜单
             .simultaneousGesture(
-                DragGesture(minimumDistance: 24)
+                DragGesture(minimumDistance: 4, coordinateSpace: .global)
+                    .onChanged { value in
+                        guard shown,
+                              value.translation.height > abs(value.translation.width) else { return }
+                        if reveal.dragOffset == 0 { DYBottomBarReveal.shared.poke() } // 拖着时别被自动隐藏打断
+                        DYBottomBarReveal.shared.setDrag(
+                            DYDragFollow.effective(value.translation.height, threshold: 4))
+                    }
                     .onEnded { value in
-                        if value.translation.height > 30,
-                           value.translation.height > abs(value.translation.width) {
+                        let dy = value.translation.height
+                        let vertical = dy > abs(value.translation.width)
+                        if shown, vertical, dy > 30 || value.predictedEndTranslation.height > 110 {
+                            // hide() 同事务清零 dragOffset，offset 从跟手位置连续滑到隐藏位
                             DYBottomBarReveal.shared.hide()
+                        } else {
+                            // 没拖到阈值：带初速度弹簧回原位（根兜底已触发时 dragOffset 已清零，无操作）
+                            DYBottomBarReveal.shared.springBackDrag(velocity: DYDragFollow.velocity(
+                                translation: dy,
+                                predicted: value.predictedEndTranslation.height))
                         }
                     })
     }
@@ -265,16 +314,26 @@ struct DYBottomEdgeRevealArea: View {
         // 64pt 带上，横向拖进度条也被它先认领吃掉。改同时识别：纵向上滑照样唤出
         // （onChanged 只认纵向为主），横向拖动同时交给进度条，互不拦截。
         .simultaneousGesture(
-            DragGesture(minimumDistance: 6)
+            DragGesture(minimumDistance: 4)
                 .onChanged { value in
                     // 上滑翻视频时手指常从底部起滑：分页拖动中不唤出，避免偶发误触功能栏
                     guard !DDScrollGate.shared.paging else { return }
                     guard abs(value.translation.height) > abs(value.translation.width) else { return }
+                    // 跟手：过阈值前胶囊随手指探出/退下，过阈值 reveal/hide
+                    // 同事务清零位移连续接管，不再整颗跳入跳出
+                    DYBottomBarReveal.shared.setDrag(
+                        DYDragFollow.effective(value.translation.height, threshold: 4))
                     if shown {
                         if value.translation.height > Self.threshold { DYBottomBarReveal.shared.hide() }
                     } else if value.translation.height < -Self.threshold {
                         DYBottomBarReveal.shared.reveal()
                     }
+                }
+                .onEnded { value in
+                    // 没拖到阈值：带初速度弹簧回原位（已触发时 dragOffset 已清零，无操作）
+                    DYBottomBarReveal.shared.springBackDrag(velocity: DYDragFollow.velocity(
+                        translation: value.translation.height,
+                        predicted: value.predictedEndTranslation.height))
                 })
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(shown ? "隐藏功能栏" : "显示功能栏")
@@ -302,7 +361,7 @@ struct DYBottomRevealSwipe: ViewModifier {
     static let startZone: CGFloat = 48
     func body(content: Content) -> some View {
         content.simultaneousGesture(
-            DragGesture(minimumDistance: 8, coordinateSpace: .global)
+            DragGesture(minimumDistance: 4, coordinateSpace: .global)
                 .onChanged { value in
                     guard enabled, !box.fired, !DDScrollGate.shared.paging else { return }
                     let screenH = UIApplication.shared.connectedScenes
@@ -310,6 +369,9 @@ struct DYBottomRevealSwipe: ViewModifier {
                         .first ?? UIScreen.main.bounds.height
                     guard value.startLocation.y > screenH - Self.startZone else { return }
                     guard abs(value.translation.height) > abs(value.translation.width) * 1.2 else { return }
+                    // 跟手探出/退下（触发前）；触发时 reveal/hide 同事务清零连续接管
+                    DYBottomBarReveal.shared.setDrag(
+                        DYDragFollow.effective(value.translation.height, threshold: 4))
                     if DYBottomBarReveal.shared.shown {
                         if value.translation.height > 28 {
                             box.fired = true
@@ -320,7 +382,14 @@ struct DYBottomRevealSwipe: ViewModifier {
                         DYBottomBarReveal.shared.reveal()
                     }
                 }
-                .onEnded { _ in box.fired = false })
+                .onEnded { value in
+                    if !box.fired {
+                        DYBottomBarReveal.shared.springBackDrag(velocity: DYDragFollow.velocity(
+                            translation: value.translation.height,
+                            predicted: value.predictedEndTranslation.height))
+                    }
+                    box.fired = false
+                })
     }
 }
 
@@ -481,7 +550,8 @@ struct DYDraggableSearchButton: ViewModifier {
 
     /// 存下偏移 + 本次拖动，再按窗口钳制（旋转/换屏后旧位置也不会丢出屏幕）。
     /// 钳的是圆钮中心：整簇的展开区靠各页自适应方向避开屏幕边缘。
-    private var appliedOffset: CGSize {
+    /// 这是松手落点（硬钳制）；拖动中显示走 appliedOffset 的橡皮筋版。
+    private var clampedOffset: CGSize {
         let raw = CGSize(width: CGFloat(storedX) + dragTranslation.width,
                          height: CGFloat(storedY) + dragTranslation.height)
         guard let baseCenter else { return raw }
@@ -498,6 +568,22 @@ struct DYDraggableSearchButton: ViewModifier {
         return CGSize(width: cx - baseCenter.x, height: cy - baseCenter.y)
     }
 
+    /// 拖动中显示偏移：界内 translation 1:1 直驱；越界部分橡皮筋衰减
+    /// （原来硬钳制：手指越界后按钮钉死、往回拖要先走完越界死区才动，
+    /// 像被粘住）。松手 spring 带初速度回 clampedOffset 落点。
+    private var appliedOffset: CGSize {
+        let raw = CGSize(width: CGFloat(storedX) + dragTranslation.width,
+                         height: CGFloat(storedY) + dragTranslation.height)
+        let clamped = clampedOffset
+        func rubber(_ excess: CGFloat) -> CGFloat {
+            let cap: CGFloat = 44
+            let sign: CGFloat = excess < 0 ? -1 : 1
+            return sign * cap * (1 - CGFloat(exp(-Double(abs(excess) / cap))))
+        }
+        return CGSize(width: clamped.width + rubber(raw.width - clamped.width),
+                      height: clamped.height + rubber(raw.height - clamped.height))
+    }
+
     func body(content: Content) -> some View {
         content
             // 手势层盖在圆钮上（只吃圆钮范围内的触摸，展开区按钮照常点）
@@ -510,17 +596,45 @@ struct DYDraggableSearchButton: ViewModifier {
                         onDragStart()
                     },
                     onDragChanged: { t in
-                        // 第二十三轮跟手：每事件直写位移且关动画事务，
-                        // 不合并、不被弹簧拖慢，手指到哪按钮到哪
+                        // 跟手：每事件直写位移且关动画事务，不合并、不被弹簧
+                        // 拖慢，手指到哪按钮到哪；同值不写，免整簇无谓重绘
+                        guard t != dragTranslation else { return }
                         var tx = Transaction(); tx.disablesAnimations = true
                         withTransaction(tx) { dragTranslation = t }
                     },
-                    onDragEnded: {
-                        let final = appliedOffset
-                        storedX = Double(final.width)
-                        storedY = Double(final.height)
-                        dragTranslation = .zero
+                    onDragEnded: { velocity in
+                        let target = clampedOffset
+                        let displayed = appliedOffset
                         dragging = false
+                        if displayed == target {
+                            // 界内松手停原地：存位与拖动位移同事务互换且关动画，
+                            // 不被 dragging 的 scale 弹簧顺带把 offset 动画化
+                            var tx = Transaction(); tx.disablesAnimations = true
+                            withTransaction(tx) {
+                                storedX = Double(target.width)
+                                storedY = Double(target.height)
+                                dragTranslation = .zero
+                            }
+                        } else {
+                            // 越界松手：先把显示位置原样留住，再带手指初速度
+                            // spring 回钳制落点（归一化速度 = 沿回弹方向速度/距离）
+                            let delta = CGSize(width: target.width - displayed.width,
+                                               height: target.height - displayed.height)
+                            let dist = max(hypot(delta.width, delta.height), 1)
+                            let along = (velocity.width * delta.width + velocity.height * delta.height) / dist
+                            let norm = min(6, max(-6, along / dist))
+                            var tx = Transaction(); tx.disablesAnimations = true
+                            withTransaction(tx) {
+                                storedX = Double(target.width)
+                                storedY = Double(target.height)
+                                dragTranslation = CGSize(width: displayed.width - target.width,
+                                                         height: displayed.height - target.height)
+                            }
+                            withAnimation(.interpolatingSpring(mass: 1, stiffness: 240, damping: 26,
+                                                               initialVelocity: Double(norm))) {
+                                dragTranslation = .zero
+                            }
+                        }
                     },
                     fanExpanded: fanExpanded, holdDuration: holdDuration, tapThroughScrub: tapThroughScrub,
                     onFanScrubBegan: onFanScrubBegan.map { began in
@@ -584,7 +698,7 @@ private struct DYSearchGestureOverlay: UIViewRepresentable {
     var onLongPress: () -> Void
     var onDragBegan: () -> Void
     var onDragChanged: (CGSize) -> Void
-    var onDragEnded: () -> Void
+    var onDragEnded: (CGSize) -> Void
     var fanExpanded: Bool = false
     var holdDuration: TimeInterval = 0.22
     var tapThroughScrub = false
@@ -628,7 +742,7 @@ private final class DYSearchGestureView: UIView, UIGestureRecognizerDelegate {
     var onLongPress: () -> Void = {}
     var onDragBegan: () -> Void = {}
     var onDragChanged: (CGSize) -> Void = { _ in }
-    var onDragEnded: () -> Void = {}
+    var onDragEnded: (CGSize) -> Void = { _ in }
     var fanExpanded: Bool = false
     var holdDuration: TimeInterval = 0.22
     var tapThroughScrub = false
@@ -647,7 +761,10 @@ private final class DYSearchGestureView: UIView, UIGestureRecognizerDelegate {
     private var startPoint: CGPoint = .zero
     private var startTime = Date()
     private var scrubOffset: CGSize = .zero
-    private var lastSentScrubOffset: CGSize = .zero
+    /// 拖动速度（pt/s，指数平滑）：松手越界回弹带初速度用
+    private var dragVelocity: CGSize = .zero
+    private var lastMovePoint: CGPoint = .zero
+    private var lastMoveTime: CFTimeInterval = 0
     private var holdWork: DispatchWorkItem?
     private var generation = 0
 
@@ -704,7 +821,6 @@ private final class DYSearchGestureView: UIView, UIGestureRecognizerDelegate {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         if let onFanScrubBegan {
             onFanScrubBegan()
-            lastSentScrubOffset = scrubOffset
             onFanScrubChanged?(scrubOffset)
         } else {
             onLongPress()
@@ -718,6 +834,9 @@ private final class DYSearchGestureView: UIView, UIGestureRecognizerDelegate {
             mode = .undecided
             startPoint = p
             startTime = Date()
+            dragVelocity = .zero
+            lastMovePoint = p
+            lastMoveTime = CACurrentMediaTime()
             scrubOffset = offsetFromCenter(g)
             generation += 1
             let gen = generation
@@ -731,28 +850,31 @@ private final class DYSearchGestureView: UIView, UIGestureRecognizerDelegate {
             scrubOffset = offsetFromCenter(g)
             let dx = p.x - startPoint.x, dy = p.y - startPoint.y
             let dist = hypot(dx, dy)
+            // 速度跟踪（平滑，防单帧抖动）：松手回弹初速度
+            let now = CACurrentMediaTime(), dt = now - lastMoveTime
+            if dt > 0.001 {
+                let vx = (p.x - lastMovePoint.x) / CGFloat(dt)
+                let vy = (p.y - lastMovePoint.y) / CGFloat(dt)
+                dragVelocity = CGSize(width: dragVelocity.width * 0.6 + vx * 0.4,
+                                      height: dragVelocity.height * 0.6 + vy * 0.4)
+                lastMovePoint = p; lastMoveTime = now
+            }
             switch mode {
             case .undecided:
-                // 短按先动过 10pt = 移位（不等长按计时），超出阈值的
-                // 位移才传出去，起步不跳、跟手丝滑
-                guard dist > 10 else { return }
+                // 短按先动过 3pt = 移位（不等长按计时）。原来阈值 10pt 且只报
+                // 超出部分：手指先走 10pt 按钮不动，之后永远落后手指 10pt。
+                // 现在阈值只够滤点按抖动，报全量 translation，按钮贴在指下。
+                guard dist > 3 else { return }
                 holdWork?.cancel()
                 mode = .dragMove
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 onDragBegan()
-                onDragChanged(CGSize(width: dx - dx / dist * 10,
-                                     height: dy - dy / dist * 10))
+                onDragChanged(CGSize(width: dx, height: dy))
             case .dragMove:
-                let excess = max(0, dist - 10)
-                onDragChanged(dist > 0
-                    ? CGSize(width: dx / dist * excess, height: dy / dist * excess)
-                    : .zero)
+                onDragChanged(CGSize(width: dx, height: dy))
             case .scrub:
-                // 滑选回调节流：位移不足 2pt 不惊动 SwiftUI，命中判定不受影响
-                // （松手用 scrubOffset 原值），手指高频事件不再逐个重绘菜单。
-                guard hypot(scrubOffset.width - lastSentScrubOffset.width,
-                            scrubOffset.height - lastSentScrubOffset.height) >= 2 else { return }
-                lastSentScrubOffset = scrubOffset
+                // 不节流：原来位移不足 2pt 的事件被吞，高亮切换/牵引慢半拍
+                // 且步进。下游只在高亮变化时写状态，牵引 offset 直写不动画。
                 onFanScrubChanged?(scrubOffset)
             }
         case .ended:
@@ -763,7 +885,7 @@ private final class DYSearchGestureView: UIView, UIGestureRecognizerDelegate {
                 if Date().timeIntervalSince(startTime) < holdDuration { onTap() }
             case .dragMove:
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                onDragEnded()
+                onDragEnded(dragVelocity)
             case .scrub:
                 // 消息页头像内圈：0.35 秒内在内圈松手是轻点不是长按滑选，
                 // 先回收滑选态再走轻点展开，展开保持不闪退；再点内圈回收。
@@ -779,7 +901,7 @@ private final class DYSearchGestureView: UIView, UIGestureRecognizerDelegate {
         case .cancelled, .failed:
             holdWork?.cancel()
             generation += 1
-            if mode == .dragMove { onDragEnded() }
+            if mode == .dragMove { onDragEnded(.zero) }
             // 取消只回收不触发：旧写法走释放回调，滑到外圈时被系统打断会误触发
             if mode == .scrub { onFanScrubCancelled?() }
             mode = .undecided
@@ -858,6 +980,10 @@ struct DYFanItemModifier: ViewModifier {
                 }
             }
             .scaleEffect(expanded ? (highlighted ? highlightScale : 1) : 0.25)
+            // 高亮弹簧只管放大：挂在 offset 之前，不许把牵引位移也动画化——
+            // 旧写法高亮翻转时 pullOffset 从 0 跳到手指处被 0.18 弹簧拖着追，
+            // 磁吸慢半拍；现在牵引 offset 在动画之后，translation 直驱即时跟随。
+            .animation(.spring(response: 0.18, dampingFraction: 0.78), value: highlighted)
             // 高亮不挂动态阴影（逐项离屏是扇形卡顿来源），放大+描边已足够
             .opacity(expanded ? 1 : 0)
             .offset(expanded ? CGSize(width: target.width + pullOffset.width * 0.6,
@@ -867,7 +993,6 @@ struct DYFanItemModifier: ViewModifier {
             // 展开顺次弹出、收缩逆序回收，整群联动不打架
             .animation((expanded ? expandAnimation : collapseAnimation)
                 .delay(Double(expanded ? index : max(0, total - 1 - index)) * stagger), value: expanded)
-            .animation(.spring(response: 0.18, dampingFraction: 0.78), value: highlighted)
             .ddOnChange(of: burstToken) { _, _ in
                 burstScale = 1
                 burstOpacity = 0.9
@@ -1041,7 +1166,7 @@ struct DYClassicBottomBar<More: View>: View {
     }
 
     private func channelFanScrubChanged(_ offset: CGSize) {
-        if hypot(offset.width, offset.height) > 56 { channelFanMovedOut = true }
+        if !channelFanMovedOut, hypot(offset.width, offset.height) > 56 { channelFanMovedOut = true } // 同值不写，滑选逐帧不整簇重绘
         let hit = DYFanScrub.hitIndex(offset: offset, angles: Self.channelFanAngles,
                                       radius: Self.channelFanRadius, inner: 56, maxDistance: 56)
         guard hit != channelFanHighlight else { return }

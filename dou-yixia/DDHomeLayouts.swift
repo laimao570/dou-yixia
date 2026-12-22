@@ -1755,36 +1755,6 @@ struct DDLayoutHomeView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// 海报底部液态玻璃过渡带：清透折射液面，深浅色同配方。
-    /// iOS 26+ 走 glassEffect(.clear) 原配方；旧系统无 Liquid Glass，
-    /// 降级为半透明磨砂垫底 + 同款渐变描边（形状自绘顶圆角，
-    /// UnevenRoundedRectangle 是 iOS 16+，iOS 15 没有）。
-    @ViewBuilder
-    private var posterGlassTransition: some View {
-        let shape = DDPosterGlassShape(radius: 18)
-        Group {
-            if #available(iOS 26.0, *) {
-                shape.fill(Color.white.opacity(0.06))
-                    .glassEffect(.clear, in: shape)
-            } else {
-                shape.fill(.ultraThinMaterial)
-                    .overlay { shape.fill(Color.white.opacity(0.06)) }
-            }
-        }
-        .overlay {
-            // 液面顶缘高光 + 底缘 distinct outline，折射感靠描边不靠雾面
-            shape.stroke(LinearGradient(colors: [Color.white.opacity(0.75),
-                                                 DDPalette.glassStroke,
-                                                 Color.white.opacity(0.35)],
-                                        startPoint: .top, endPoint: .bottom),
-                         lineWidth: 1)
-                .allowsHitTesting(false)
-        }
-        .frame(width: contentWidth, height: 26)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-
     private var heroCarousel: some View {
         // 大海报随机视频（洋洋 2026-12-22）：只放小画幅横屏视频，
         // 海报框按 16:9 横屏定高；画面完整等比显示（resizeAspect，
@@ -1807,13 +1777,13 @@ struct DDLayoutHomeView: View {
                     Text(item.cardTitle)
                         .font(.headline).foregroundStyle(.white)
                         .lineLimit(2).truncationMode(.tail)
-                    Text("@\(item.author.name) · 点一下换一个")
+                    Text("@\(item.author.name)")
                         .font(.footnote).foregroundStyle(.white.opacity(0.85))
                         .lineLimit(1)
                 }
                 .shadow(color: .black.opacity(0.55), radius: 6, y: 1)
                 .padding(.horizontal, 16)
-                .padding(.bottom, 38)
+                .padding(.bottom, 16)
                 .frame(maxWidth: contentWidth * 0.86, alignment: .leading)
                 .allowsHitTesting(false)
             } else {
@@ -1836,8 +1806,6 @@ struct DDLayoutHomeView: View {
             }
         }
         .onTapGesture { pickHeroVideo() }
-        // 海报底部液态玻璃过渡带保留，不挡点击、不压频道文字
-        .overlay(alignment: .bottom) { posterGlassTransition }
         .onAppear {
             heroVisible = true
             if heroVideoItem == nil { pickHeroVideo(force: true) } else { syncHeroPlayback() }
@@ -1847,7 +1815,7 @@ struct DDLayoutHomeView: View {
             heroPlayer.pause()
         }
         .ddOnChange(of: scenePhase) { _, _ in syncHeroPlayback() }
-        .accessibilityLabel(heroVideoItem.map { "随机视频，\($0.cardTitle)，点一下换一个" } ?? "随机视频加载中")
+        .accessibilityLabel(heroVideoItem.map { "随机视频，\($0.cardTitle)" } ?? "随机视频加载中")
         .accessibilityIdentifier("douyin.home.hero")
     }
 
@@ -3161,22 +3129,3 @@ private struct DDTimelineRow: View {
 }
 
 
-/// 仅顶部两角圆角的矩形（UnevenRoundedRectangle 的 iOS 15 替身，
-/// 海报玻璃过渡带专用；半径自动夹到宽高一半内防自交）。
-private struct DDPosterGlassShape: Shape {
-    var radius: CGFloat
-    func path(in rect: CGRect) -> Path {
-        let r = min(radius, rect.width / 2, rect.height)
-        var p = Path()
-        p.move(to: CGPoint(x: rect.minX, y: rect.maxY))
-        p.addLine(to: CGPoint(x: rect.minX, y: rect.minY + r))
-        p.addQuadCurve(to: CGPoint(x: rect.minX + r, y: rect.minY),
-                       control: CGPoint(x: rect.minX, y: rect.minY))
-        p.addLine(to: CGPoint(x: rect.maxX - r, y: rect.minY))
-        p.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.minY + r),
-                       control: CGPoint(x: rect.maxX, y: rect.minY))
-        p.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
-        p.closeSubpath()
-        return p
-    }
-}

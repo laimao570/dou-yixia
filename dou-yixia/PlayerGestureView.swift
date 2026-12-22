@@ -32,10 +32,10 @@ struct PlayerGestureView: UIViewRepresentable {
 
     var onPinchBegan: () -> Void = {}
     var onPinchChanged: (CGFloat) -> Void = { _ in }
-    /// 正常松手：参数是识别器的最终 scale，不读可能还没刷新的 SwiftUI state。
-    var onPinchEnded: (CGFloat) -> Void = { _ in }
-    /// 取消或失败只收回临时缩放，不改铺满偏好。
-    var onPinchCancelled: () -> Void = {}
+    /// 正常松手：(识别器最终 scale, 松手 scale 速度)，不读可能还没刷新的 SwiftUI state。
+    var onPinchEnded: (CGFloat, CGFloat) -> Void = { _, _ in }
+    /// 取消或失败只收回临时缩放，不改铺满偏好。参数为松手 scale 速度。
+    var onPinchCancelled: (CGFloat) -> Void = { _ in }
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -110,6 +110,13 @@ struct PlayerGestureView: UIViewRepresentable {
         private var pinchStart: CGPoint = .zero
         private var pinchLive = false
         private var pinchSwipeLike = false
+        /// 捏合闸门打开那一刻的 scale：显示缩放从 1 连续起步（原来过闸
+        /// 直接报 1.06/0.94，画面跳一档），之后与手指增量 1:1。
+        private var pinchGateScale: CGFloat = 1
+        /// Pan/边缘识别成功那一刻已累积的位移：上报时减掉，画面/进度从
+        /// 当前位置连续跟手（原来首帧就跳识别阈值那一段）。
+        private var panOriginX: CGFloat = 0
+        private var edgeOriginX: CGFloat = 0
         init(_ p: PlayerGestureView) { parent = p }
 
         @objc func handleSingle(_ g: UITapGestureRecognizer) {
@@ -194,13 +201,15 @@ struct PlayerGestureView: UIViewRepresentable {
                     if moved >= 18, squeeze < 0.12 { pinchSwipeLike = true; return }
                     guard squeeze >= 0.06 else { return }
                     pinchLive = true
+                    pinchGateScale = gesture.scale
                 }
-                parent.onPinchChanged(gesture.scale)
+                parent.onPinchChanged(1 + (gesture.scale - pinchGateScale))
             case .ended:
-                if pinchLive { parent.onPinchEnded(gesture.scale) } else { parent.onPinchCancelled() }
+                if pinchLive { parent.onPinchEnded(gesture.scale, gesture.velocity) }
+                else { parent.onPinchCancelled(gesture.velocity) }
                 restoreAfterPinch()
             case .cancelled, .failed:
-                parent.onPinchCancelled()
+                parent.onPinchCancelled(gesture.velocity)
                 restoreAfterPinch()
             default: break
             }
@@ -218,11 +227,12 @@ struct PlayerGestureView: UIViewRepresentable {
             let dx = g.translation(in: v).x
             switch g.state {
             case .began:
+                edgeOriginX = dx
                 parent.onEdgeChanged(0)
             case .changed:
-                parent.onEdgeChanged(max(0, dx))      // 跟手位移上报给容器，画面 1:1 右移
+                parent.onEdgeChanged(max(0, dx - edgeOriginX)) // 减识别段，画面 1:1 跟手不跳
             case .ended, .cancelled, .failed:
-                parent.onEdgeEnded(max(0, dx), g.velocity(in: v).x, v.bounds.width)
+                parent.onEdgeEnded(max(0, dx - edgeOriginX), g.velocity(in: v).x, v.bounds.width)
             default: break
             }
         }
@@ -230,7 +240,10 @@ struct PlayerGestureView: UIViewRepresentable {
         @objc func handlePan(_ g: UIPanGestureRecognizer) {
             guard let v = view else { return }
             if parent.onHorizontalDrag != nil || parent.onHorizontalDragEnd != nil {
-                let dx = g.translation(in: v).x
+                let raw = g.translation(in: v).x
+                if g.state == .began { panOriginX = raw }
+                // 减掉识别成功前累积段：频道页从原位连续跟手，首帧不跳
+                let dx = raw - panOriginX
                 let width = max(v.bounds.width, 1)
                 switch g.state {
                 case .began, .changed:
@@ -255,8 +268,12 @@ struct PlayerGestureView: UIViewRepresentable {
                 return
             }
             switch g.state {
-            case .began: parent.onSeekBegan()
-            case .changed: parent.onSeekChanged(g.translation(in: v).x, v.bounds.width)
+            case .began:
+                panOriginX = g.translation(in: v).x
+                parent.onSeekBegan()
+            case .changed:
+                // 减识别段：快进预览从当前进度连续走，不先跳一段
+                parent.onSeekChanged(g.translation(in: v).x - panOriginX, v.bounds.width)
             case .ended, .cancelled, .failed: parent.onSeekEnded()
             default: break
             }

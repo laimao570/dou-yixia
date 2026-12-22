@@ -10,7 +10,7 @@ dock = read("dou-yixia/DYNavigationDock.swift")
 ck("reveal default hidden", "final class DYBottomBarReveal" in dock and "private(set) var shown = false" in dock)
 ck("auto hide 3.5s", "autoHideDelay: TimeInterval = 3.5" in dock and "scheduleHide()" in dock)
 ck("spring float in", "spring(response: 0.5, dampingFraction: 0.78)" in dock)
-ck("capsule slides down hidden", "offset(y: shown ? 0 : 96)" in dock and "allowsHitTesting(shown)" in dock)
+ck("capsule slides down hidden", "offset(y: (shown ? 0 : 96) + dragY" in dock and "allowsHitTesting(shown)" in dock)
 ck("item stagger", "DYBottomBarItemReveal" in dock and "Double(index) * 0.05" in dock)
 ck("edge strip 64 swipe up reveal onChanged", "DYBottomEdgeRevealArea" in dock and "static let height: CGFloat = 64" in dock
    and "static let threshold: CGFloat = 14" in dock and "value.translation.height < -Self.threshold" in dock
@@ -20,7 +20,7 @@ ck("grabber indicator tap reveal", "douyin.bottomBar.grabber" in dock and "Capsu
 ck("root simultaneous swipe fallback", "struct DYBottomRevealSwipe" in dock
    and "simultaneousGesture(" in dock and "static let startZone: CGFloat = 120" in dock
    and "value.translation.height < -20" in dock)
-ck("capsule swipe down hide", "value.translation.height > 30" in dock)
+ck("capsule swipe down hide", "dy > 30" in dock)
 ck("classic capsule reveal modifier", dock.count("DYBottomBarCapsuleReveal(shown: barShown)") == 1)
 ck("classic select hides", dock.count("DYBottomBarReveal.shared.hide(); onSelect") == 3
    and "DYBottomBarReveal.shared.hide(); onDiscover()" in dock)

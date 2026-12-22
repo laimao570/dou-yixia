@@ -16,8 +16,11 @@ struct DYMessageDivider: View {
                 .onChanged { value in
                     if dragStart == nil { dragStart = DYMessageSidebarLayout.listWidth(fraction: fraction, in: width) }
                     let sign: Double = layoutDirection == .rightToLeft ? -1 : 1
-                    fraction = DYMessageSidebarLayout.fraction(startWidth: dragStart ?? 280,
-                        translation: sign * value.translation.width, in: width)
+                    // translation 直驱且关动画事务：祖先布局动画不许把分割条拖成追赶动画
+                    DYDragFollow.direct {
+                        fraction = DYMessageSidebarLayout.fraction(startWidth: dragStart ?? 280,
+                            translation: sign * value.translation.width, in: width)
+                    }
                 }
                 .onEnded { _ in dragStart = nil }
         )
