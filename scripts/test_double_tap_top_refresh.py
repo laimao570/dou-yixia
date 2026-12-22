@@ -2,11 +2,11 @@
 """双击视频顶部刷新回归：顶部带刷新拉新一批，其余位置双击仍点赞。"""
 import pathlib
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-gesture = (ROOT / 'dou-yixia/PlayerGestureView.swift').read_text()
-player = (ROOT / 'dou-yixia/ShortVideoPlayer.swift').read_text()
-feed = (ROOT / 'dou-yixia/DouyinFeedView.swift').read_text()
-gallery = (ROOT / 'dou-yixia/DYGalleryMusic.swift').read_text()
-compat = (ROOT / 'dou-yixia/DDCompatB.swift').read_text()
+gesture = (ROOT / 'maodou/PlayerGestureView.swift').read_text()
+player = (ROOT / 'maodou/ShortVideoPlayer.swift').read_text()
+feed = (ROOT / 'maodou/DouyinFeedView.swift').read_text()
+gallery = (ROOT / 'maodou/DYGalleryMusic.swift').read_text()
+compat = (ROOT / 'maodou/DDCompatB.swift').read_text()
 
 # 手势层把触点 y 与高度一起上报（以前只报 x/宽度，分不出顶部）
 assert 'var onDoubleTap: (CGFloat, CGFloat, CGFloat, CGFloat) -> Void' in gesture

@@ -11,9 +11,9 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = next(p for p in (ROOT / "dou-yixia/ODDouyinAccount.swift", ROOT / "HongGuo/UI/ODDouyinAccount.swift") if p.exists())
-APP = "douliangxia" if "dou-yixia" in str(SRC) else "guoduo"
-SETTINGS = ROOT / ("dou-yixia/DYSettingsScreen.swift" if APP == "douliangxia" else "HongGuo/UI/HGUpdateViews.swift")
+SRC = next(p for p in (ROOT / "maodou/ODDouyinAccount.swift", ROOT / "HongGuo/UI/ODDouyinAccount.swift") if p.exists())
+APP = "maodouios15" if "maodou" in str(SRC) else "guoduo"
+SETTINGS = ROOT / ("maodou/DYSettingsScreen.swift" if APP == "maodouios15" else "HongGuo/UI/HGUpdateViews.swift")
 
 MAIN = r'''
 import Foundation
@@ -21,26 +21,26 @@ func check(_ ok: Bool, _ name: String) { if !ok { print("FAIL " + name); exit(1)
 func decode(_ s: String) -> ODAboutContent? { try? JSONDecoder().decode(ODAboutContent.self, from: Data(s.utf8)) }
 let B = ODAboutContent.builtin
 // 内置那份：dou 两下里不列dou 两下、果多里不列果多，果多 TV 两边都列
-let dd = B.sections(for: "douliangxia"), gd = B.sections(for: "guoduo")
+let dd = B.sections(for: "maodouios15"), gd = B.sections(for: "guoduo")
 check(dd.map(\.id) == ["follow", "family"], "内置两组")
-check(!dd[1].items.contains { $0.id == "douliangxia" } && dd[1].items.contains { $0.id == "guoduo" }, "dou 两下不列自己")
-check(!gd[1].items.contains { $0.id == "guoduo" } && gd[1].items.contains { $0.id == "douliangxia" }, "果多不列自己")
+check(!dd[1].items.contains { $0.id == "maodouios15" } && dd[1].items.contains { $0.id == "guoduo" }, "dou 两下不列自己")
+check(!gd[1].items.contains { $0.id == "guoduo" } && gd[1].items.contains { $0.id == "maodouios15" }, "果多不列自己")
 check(gd[1].items.contains { $0.id == "guoduo-tv" }, "果多里列果多 TV")
 check(dd[0].items.first?.kind == "douyin", "抖音卡")
 // 去掉抖音：删掉 follow 组 → 只剩 family
 let noDY = decode(#"{"schema":1,"sections":[{"id":"family","title":"我们的其他 App","items":[{"id":"x","kind":"app","title":"新 App","icon":"https://oneduo.app/about/x.png","url":"https://oneduo.app/x"}]}]}"#)!
-check(noDY.sections(for: "douliangxia").map(\.id) == ["family"], "后台删掉抖音组就不显示")
-check(noDY.sections(for: "douliangxia")[0].items[0].title == "新 App", "后台加的新 App 显示出来")
+check(noDY.sections(for: "maodouios15").map(\.id) == ["family"], "后台删掉抖音组就不显示")
+check(noDY.sections(for: "maodouios15")[0].items[0].title == "新 App", "后台加的新 App 显示出来")
 // only / hide
-let scoped = decode(#"{"sections":[{"id":"a","only":["guoduo"],"items":[{"id":"l","kind":"link","title":"只给果多","url":"https://a.b"}]},{"id":"b","items":[{"id":"m","kind":"link","title":"不给dou 两下","url":"https://a.b","hide":["douliangxia"]},{"id":"n","kind":"link","title":"都给","url":"https://a.b"}]}]}"#)!
-check(scoped.sections(for: "douliangxia").map(\.id) == ["b"] && scoped.sections(for: "douliangxia")[0].items.map(\.id) == ["n"], "only / hide 对dou 两下")
+let scoped = decode(#"{"sections":[{"id":"a","only":["guoduo"],"items":[{"id":"l","kind":"link","title":"只给果多","url":"https://a.b"}]},{"id":"b","items":[{"id":"m","kind":"link","title":"不给dou 两下","url":"https://a.b","hide":["maodouios15"]},{"id":"n","kind":"link","title":"都给","url":"https://a.b"}]}]}"#)!
+check(scoped.sections(for: "maodouios15").map(\.id) == ["b"] && scoped.sections(for: "maodouios15")[0].items.map(\.id) == ["n"], "only / hide 对dou 两下")
 check(scoped.sections(for: "guoduo").map(\.id) == ["a", "b"] && scoped.sections(for: "guoduo")[1].items.count == 2, "only / hide 对果多")
 // 坏数据：不认识的种类、http 链接、抖音卡没 uid → 不显示；组空了整组不显示；多余字段不报错
 let bad = decode(#"{"sections":[{"id":"z","extra":1,"items":[{"id":"q","kind":"banner","title":"新种类","url":"https://a.b"},{"id":"r","kind":"link","title":"明文","url":"http://a.b"},{"id":"s","kind":"douyin","title":"没 uid"}]}]}"#)
 check(bad != nil, "多余字段不报错")
-check(bad!.sections(for: "douliangxia").isEmpty, "坏行都不显示，空组不显示")
+check(bad!.sections(for: "maodouios15").isEmpty, "坏行都不显示，空组不显示")
 check(decode(#"{"oops":true}"#) == nil, "缺 sections 解析失败（不会覆盖缓存）")
-check(ODAboutContent.iconURL("douliangxia.png")?.absoluteString == "https://oneduo.app/about/douliangxia.png", "图标相对路径")
+check(ODAboutContent.iconURL("maodouios15.png")?.absoluteString == "https://oneduo.app/about/maodouios15.png", "图标相对路径")
 check(ODAboutContent.iconURL("https://x.y/i.png")?.absoluteString == "https://x.y/i.png", "图标完整地址")
 print("about passed")
 '''

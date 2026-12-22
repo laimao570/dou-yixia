@@ -10,13 +10,13 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "dou-yixia/DYAccountSnapshot.swift"
-STORE = ROOT / "dou-yixia/DYAccounts.swift"
+SOURCE = ROOT / "maodou/DYAccountSnapshot.swift"
+STORE = ROOT / "maodou/DYAccounts.swift"
 
 
 class AccountSnapshotTests(unittest.TestCase):
     def test_logic_suite(self):
-        with tempfile.TemporaryDirectory(prefix="douliangxia-account-snapshot-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="maodouios15-account-snapshot-") as tmp:
             binary = Path(tmp) / "account-snapshot"
             built = subprocess.run(
                 ["swiftc", "-parse-as-library", "-D", "ACCOUNT_SNAPSHOT_MAIN", str(SOURCE), "-o", str(binary)],

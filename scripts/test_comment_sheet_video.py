@@ -3,8 +3,8 @@
 from pathlib import Path
 import re
 root = Path(__file__).resolve().parents[1]
-duo = (root / 'dou-yixia/DouyinDuoLayout.swift').read_text()
-stage = (root / 'dou-yixia/DYCommentStage.swift').read_text()
+duo = (root / 'maodou/DouyinDuoLayout.swift').read_text()
+stage = (root / 'maodou/DYCommentStage.swift').read_text()
 
 fn = re.search(r'static func sheetVideoFrame\(.*?\n    }\n', duo, re.S).group()
 assert 'applies(to: aweme, enabled: true)' in fn, '只对横屏视频生效'

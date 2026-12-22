@@ -10,8 +10,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-LIVE = (ROOT / "dou-yixia/DouyinLiveRoom.swift").read_text()
-EXTRAS = (ROOT / "dou-yixia/DouyinExtras.swift").read_text()
+LIVE = (ROOT / "maodou/DouyinLiveRoom.swift").read_text()
+EXTRAS = (ROOT / "maodou/DouyinExtras.swift").read_text()
 START = "// MARK: - follow-live-sheet-layout\n"
 END = "// MARK: - follow-live-sheet-layout-end\n"
 

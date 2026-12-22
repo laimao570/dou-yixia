@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const swift = fs.readFileSync(path.join(__dirname, '../DouDuo/DouyinMessages.swift'), 'utf8');
+const swift = fs.readFileSync(path.join(__dirname, '../maodou/DouyinMessages.swift'), 'utf8');
 const script = swift.match(/static let pickerJS = #"""([\s\S]*?)"""#/)[1];
 const panelSelector = '[data-e2e="video-share-container"]';
 class Element {

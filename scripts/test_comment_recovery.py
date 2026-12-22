@@ -4,9 +4,9 @@ No simulator, account requests, or real writes. UI wiring guards supplement beha
 """
 import os, pathlib, re, subprocess, tempfile
 root = pathlib.Path(__file__).resolve().parents[1]
-extras = (root/'dou-yixia/DouyinExtras.swift').read_text()
-feed = (root/'dou-yixia/DouyinFeedView.swift').read_text()
-relogin = (root/'dou-yixia/DYRelogin.swift').read_text()
+extras = (root/'maodou/DouyinExtras.swift').read_text()
+feed = (root/'maodou/DouyinFeedView.swift').read_text()
+relogin = (root/'maodou/DYRelogin.swift').read_text()
 def section(s, begin, end):
     return s[s.index(begin):s.index(end, s.index(begin))]
 models = section(feed, 'struct DYComment:', '/// 评论里的一张图') + section(feed, 'struct DYCommentImage:', '\n}', ) + '\n}'
@@ -14,11 +14,11 @@ methods = section(extras, '    func publishComment(', '    /// 删除评论')
 recovery = section(relogin, '@MainActor\nenum DYRelogin', '\nstruct DYReloginSheet')
 verify_method = section(relogin, '    @MainActor private func verify()', '\n}\n\nextension View').replace('private func verify', 'func verify')
 send_method = section(feed, '    /// 点发送：先把评论放进列表', '    @ViewBuilder\n    private func row(').replace('private func ', 'func ')
-messages = (root/'dou-yixia/DouyinMessages.swift').read_text()
+messages = (root/'maodou/DouyinMessages.swift').read_text()
 reply_method = section(messages, '    private func sendReply() async {', '    private func showToast(').replace('private func sendReply()', 'func sendReply()')
 # View structs permit implicit self; the harness stores their @State equivalents in a class.
 send_method = send_method.replace('DYRelogin.start { showRelogin = true }', 'DYRelogin.start { [self] in showRelogin = true }')
-pending_src = (root/'dou-yixia/DYCommentPending.swift').read_text().replace('import Foundation','')
+pending_src = (root/'maodou/DYCommentPending.swift').read_text().replace('import Foundation','')
 reply_method = reply_method.replace('DYRelogin.start { showRelogin = true }', 'DYRelogin.start { [self] in showRelogin = true }')
 response_match = re.search(r'private struct DYPublishResp[^\n]+', extras)
 once_flag = re.search(r'@MainActor final class DYOnceFlag[^\n]+', extras)[0]
@@ -220,7 +220,7 @@ with tempfile.TemporaryDirectory(prefix='comment-recovery-', dir=os.environ['TMP
     if result.returncode: raise SystemExit(result.returncode)
 # Supplemental UI wiring: only the confirmed-success path may clear composer state.
 for filename, marker, end, draft in [('DouyinFeedView.swift','} catch is DYLoginExpired','private func replaceLocal','draft'),('DouyinMessages.swift','} catch is DYLoginExpired','private func showToast','replyDraft')]:
-    s=(root/'dou-yixia'/filename).read_text(); block=section(s,marker,end)
+    s=(root/'maodou'/filename).read_text(); block=section(s,marker,end)
     assert not re.search(r'\b'+draft+r'\s*=',block), 'recovery must preserve draft'
     assert 'clearCommentImage()' not in block and 'closeReply()' not in block
     assert '登录已失效' not in block

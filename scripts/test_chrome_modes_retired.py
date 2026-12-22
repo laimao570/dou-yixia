@@ -7,7 +7,7 @@
 import pathlib, re, sys
 
 root = pathlib.Path(__file__).resolve().parent.parent
-src = root / "dou-yixia"
+src = root / "maodou"
 feed = (src / "DouyinFeedView.swift").read_text()
 settings = (src / "DYSettingsScreen.swift").read_text()
 allswift = "\n".join(p.read_text(errors="ignore") for p in sorted(src.glob("*.swift")))
@@ -28,7 +28,7 @@ ck("migrateRetiredModes 存在", "static func migrateRetiredModes" in feed)
 ck("迁移覆盖任意旧值", "stored != defaultMode.rawValue" in feed
    and "defaults.set(defaultMode.rawValue, forKey: key)" in feed)
 ck("迁移后提示一次", "defaults.set(true, forKey: DDNewDefaults.noticeKey)" in feed)
-ck("启动时调用迁移", "DDChromeMode.migrateRetiredModes()" in (src / "DouYixiaApp.swift").read_text())
+ck("启动时调用迁移", "DDChromeMode.migrateRetiredModes()" in (src / "MaodouApp.swift").read_text())
 
 def migrate(stored):
     # 与 Swift 实现同口径的模拟
@@ -47,7 +47,7 @@ ck("DYConceptChrome.swift 不存在", not (src / "DYConceptChrome.swift").exists
 ck("无 conceptRail 引用", "conceptRail" not in allswift)
 ck("无 DYConcept 引用", "DYConcept" not in allswift)
 ck("无 concept 字样", "concept" not in allswift.lower())
-pbx = (root / "dou-yixia.xcodeproj/project.pbxproj").read_text()
+pbx = (root / "maodou.xcodeproj/project.pbxproj").read_text()
 ck("xcodeproj 无 DYConceptChrome 引用", "DYConceptChrome" not in pbx)
 ck("project.yml 无 DYConceptChrome 引用", "DYConceptChrome" not in (root / "project.yml").read_text())
 

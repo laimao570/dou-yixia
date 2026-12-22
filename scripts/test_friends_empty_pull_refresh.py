@@ -2,9 +2,9 @@
 """朋友页回归：有数据连续翻页刷得出；真没有只显示没有新作品、无重试按钮，下拉刷新重试。"""
 import pathlib
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-home = (ROOT / 'dou-yixia/DDHomeLayouts.swift').read_text()
-feed = (ROOT / 'dou-yixia/DouyinFeedView.swift').read_text()
-extras = (ROOT / 'dou-yixia/DouyinExtras.swift').read_text()
+home = (ROOT / 'maodou/DDHomeLayouts.swift').read_text()
+feed = (ROOT / 'maodou/DouyinFeedView.swift').read_text()
+extras = (ROOT / 'maodou/DouyinExtras.swift').read_text()
 checks = []
 def ck(name, cond): checks.append((name, bool(cond)))
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Bilibili/YouTube: 点标题=静音预览+标题滚动；点封面直达；去除点视频滚标题。"""
 import pathlib, sys
-s = pathlib.Path('dou-yixia/DDHomeLayouts.swift').read_text()
+s = pathlib.Path('maodou/DDHomeLayouts.swift').read_text()
 checks = [
  ("点标题切换预览", "toggleCardPreview" in s and "titleAction: { toggleCardPreview(item) }" in s),
  ("两布局都接标题预览", s.count("titleAction: { toggleCardPreview(item) }") == 2),

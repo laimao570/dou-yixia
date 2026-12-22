@@ -1,11 +1,11 @@
 #!/bin/sh
-# 下载 Anime4K GLSL 着色器（bloc97/Anime4K v4.0.1，MIT）到 dou-yixia/Anime4K/
+# 下载 Anime4K GLSL 着色器（bloc97/Anime4K v4.0.1，MIT）到 maodou/Anime4K/
 # 只取效率/画质两条链用到的 8 个文件 + 上游 LICENSE（MIT 要求随附版权声明）。
 # 着色器不进 git（照 VLCKit/MPVKit 的 fetch 方式），CI 编译前跑本脚本；本地缺文件时
 # 播放侧会跳过 glsl-shaders（只记日志），不会崩。
 set -e
 cd "$(dirname "$0")/.."
-DEST=dou-yixia/Anime4K
+DEST=maodou/Anime4K
 mkdir -p "$DEST"
 FILES="Anime4K_Clamp_Highlights.glsl Anime4K_Restore_CNN_M.glsl Anime4K_Restore_CNN_VL.glsl Anime4K_Upscale_CNN_x2_S.glsl Anime4K_Upscale_CNN_x2_M.glsl Anime4K_Upscale_CNN_x2_VL.glsl Anime4K_AutoDownscalePre_x2.glsl Anime4K_AutoDownscalePre_x4.glsl"
 missing=0

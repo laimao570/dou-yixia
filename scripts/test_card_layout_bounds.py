@@ -6,7 +6,7 @@
 """
 import pathlib
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-home = (ROOT / 'dou-yixia/DDHomeLayouts.swift').read_text()
+home = (ROOT / 'maodou/DDHomeLayouts.swift').read_text()
 
 marquee = home[home.index('private struct DDMarqueeText'):home.index('private struct DDLayoutCover')]
 inactive = marquee[marquee.index('if !active {'):marquee.index('} else {')]

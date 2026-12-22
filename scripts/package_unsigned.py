@@ -18,12 +18,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('app', type=Path)
     parser.add_argument('output', type=Path)
-    # 双包共用打包：iOS 26 包 dou-yixia / com.douyixia.app；
-    # iOS 15 包 dou-yixia-ios15 / com.douliangxia.app（显示名「抖一下 for iOS15」，
+    # 双包共用打包：iOS 26 包 maodou / com.maodou.app；
+    # iOS 15 包 maodou-ios15 / com.maodouios15.app（显示名「猫抖 for iOS15」，
     # bundle 沿用原 dou 两下）。workflow 里逐包显式传参，写死校验防工程配置漂移。
-    parser.add_argument('--app-name', default='dou-yixia',
+    parser.add_argument('--app-name', default='maodou',
                         help='包内 .app / CFBundleName / 可执行文件名')
-    parser.add_argument('--bundle-id', default='com.douyixia.app')
+    parser.add_argument('--bundle-id', default='com.maodou.app')
     parser.add_argument('--ipa-prefix', default=None,
                         help='IPA 文件名前缀，默认同 --app-name')
     args = parser.parse_args()
@@ -38,7 +38,7 @@ def main():
     output = args.output.resolve() / name
     if output.exists() or output.with_suffix('.ipa.sha256').exists():
         parser.error(f'Refusing to overwrite an existing delivery: {output.name}')
-    with tempfile.TemporaryDirectory(prefix='dou-yixia-ipa-') as temporary:
+    with tempfile.TemporaryDirectory(prefix='maodou-ipa-') as temporary:
         root = Path(temporary)
         staged = root / 'Payload' / f'{args.app_name}.app'
         staged.parent.mkdir()

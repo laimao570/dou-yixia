@@ -2,9 +2,9 @@
 """玻璃效果：A版透明/浅磨砂/常规三形态 + B版仿Claude混合，设置 → 界面。"""
 import pathlib,sys
 root=pathlib.Path(__file__).resolve().parent.parent
-theme=(root/"dou-yixia/Theme.swift").read_text()
-settings=(root/"dou-yixia/DYSettingsScreen.swift").read_text()
-allswift="\n".join(p.read_text(errors='ignore') for p in (root/"dou-yixia").glob("*.swift"))
+theme=(root/"maodou/Theme.swift").read_text()
+settings=(root/"maodou/DYSettingsScreen.swift").read_text()
+allswift="\n".join(p.read_text(errors='ignore') for p in (root/"maodou").glob("*.swift"))
 fails=[]
 def ck(n,c):
  print(("PASS " if c else "FAIL ")+n)

@@ -2,7 +2,7 @@
 """小画面真正垂直居中：画面中心就是屏幕正中，不再按上下预留挪到可用区。"""
 import pathlib, sys
 root = pathlib.Path(__file__).resolve().parent.parent
-s = (root / "dou-yixia/DYVideoFit.swift").read_text()
+s = (root / "maodou/DYVideoFit.swift").read_text()
 checks = []
 def ck(name, cond): checks.append((name, cond))
 

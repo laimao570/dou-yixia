@@ -3,13 +3,13 @@
 import pathlib, subprocess, sys, tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-src = (ROOT / "dou-yixia" / "DDAudioFloor.swift").read_text()
-pager = (ROOT / "dou-yixia" / "DYPagingSpeed.swift").read_text()
-page = (ROOT / "dou-yixia" / "DYFeedLivePage.swift").read_text()
-player = (ROOT / "dou-yixia" / "ShortVideoPlayer.swift").read_text()
-probe = (ROOT / "dou-yixia" / "DYSwipeProbe.swift").read_text()
-guard = (ROOT / "dou-yixia" / "DDAudioSessionGuard.swift").read_text()
-warm = (ROOT / "dou-yixia" / "DYFeedLiveWarm.swift").read_text()
+src = (ROOT / "maodou" / "DDAudioFloor.swift").read_text()
+pager = (ROOT / "maodou" / "DYPagingSpeed.swift").read_text()
+page = (ROOT / "maodou" / "DYFeedLivePage.swift").read_text()
+player = (ROOT / "maodou" / "ShortVideoPlayer.swift").read_text()
+probe = (ROOT / "maodou" / "DYSwipeProbe.swift").read_text()
+guard = (ROOT / "maodou" / "DDAudioSessionGuard.swift").read_text()
+warm = (ROOT / "maodou" / "DYFeedLiveWarm.swift").read_text()
 fails = []
 def check(ok, msg):
     print(("PASS " if ok else "FAIL ") + msg)

@@ -1,5 +1,5 @@
 import XCTest
-final class dou-yixiaUITests: XCTestCase {
+final class maodouUITests: XCTestCase {
  func testRates() throws {
    for mode in ["standard", "fast", "faster"] {
      let app=XCUIApplication();app.launchEnvironment["PROBE_MODE"]=mode;app.launch()
@@ -17,7 +17,7 @@ final class dou-yixiaUITests: XCTestCase {
  }
 }
 
-extension dou-yixiaUITests {
+extension maodouUITests {
  func testPagingEdgesAndPreference() throws {
   let app=XCUIApplication();app.launchEnvironment["PROBE_MODE"]="faster";app.launch()
   XCTAssertTrue(app.scrollViews["probe-scroll"].waitForExistence(timeout:10))

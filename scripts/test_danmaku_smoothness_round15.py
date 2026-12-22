@@ -6,19 +6,19 @@ def read(p): return (root / p).read_text()
 checks = []
 def ck(name, cond): checks.append((name, cond))
 
-svp = read("dou-yixia/ShortVideoPlayer.swift")
+svp = read("maodou/ShortVideoPlayer.swift")
 ck("danmaku clock isolated in store", "DYDanmakuClockStore" in svp and "@State private var dmClock =" not in svp)
 ck("only danmaku layer subscribes clock", "DYDanmakuClockLayer(store: dmClockStore" in svp)
 ck("lastTick in tick box", "tickBox.lastTick = t.seconds" in svp and "@State private var lastTick" not in svp)
 
-ext = read("dou-yixia/DouyinExtras.swift")
+ext = read("maodou/DouyinExtras.swift")
 ck("clock store observable", "final class DYDanmakuClockStore: ObservableObject" in ext)
 ck("clock layer wrapper", "struct DYDanmakuClockLayer" in ext and "@ObservedObject var store" in ext)
 
-eng = read("dou-yixia/DYDanmakuEngine.swift")
+eng = read("maodou/DYDanmakuEngine.swift")
 ck("rate cap x2", "density.maxPerSecond * 2" in eng)
 # 标准封顶 max(12, lanes*6) 不变，低端机经 DDCompatPerf 再限密度（非低端原样返回 standard）
-compat = read("dou-yixia/DDCompatC.swift")
+compat = read("maodou/DDCompatC.swift")
 ck("on-screen cap", "let maxOnScreen = DDCompatPerf.danmakuMaxOnScreen(lanes: lanes, standard: max(12, lanes * 6))" in eng
    and "isLowEnd ? min(standard, max(8, lanes * 4)) : standard" in compat)
 ck("spawn retry throttled 20hz", "nextSpawnAttempt = t + 0.05" in eng)
@@ -31,7 +31,7 @@ ck("incremental image evict", "evictImages()" in eng and "images.count > 800" no
 ck("adaptive fps thermal", "thermalState" in eng and "flying.count > 18" in eng)
 ck("pool capped", "pool.count < 40" in eng)
 
-live = read("dou-yixia/DYLiveDanmakuView.swift")
+live = read("maodou/DYLiveDanmakuView.swift")
 ck("live incremental feed", "lastFedID" in live)
 ck("live flying cap 24", "flying.count < 24" in live)
 ck("live wait drop", "if wait > 2 { return false }" in live)

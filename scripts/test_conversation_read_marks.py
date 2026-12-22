@@ -3,7 +3,7 @@
 from pathlib import Path
 import os, subprocess
 root = Path(__file__).resolve().parents[1]
-s = (root/'dou-yixia/DouyinMessages.swift').read_text()
+s = (root/'maodou/DouyinMessages.swift').read_text()
 a = s.index('struct DYConversationReadMarks {'); b = s.index('\nstruct DYConversationRow:', a)
 code = 'import Foundation\n' + s[a:b] + r'''
 var m = DYConversationReadMarks()

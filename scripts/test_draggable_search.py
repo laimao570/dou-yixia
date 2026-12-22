@@ -2,10 +2,10 @@
 """第十四轮追加：悬浮搜索圆钮短按拖动的静态回归。"""
 import pathlib
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-dock = (ROOT / 'dou-yixia/DYNavigationDock.swift').read_text()
-home = (ROOT / 'dou-yixia/DDHomeLayouts.swift').read_text()
-msgs = (ROOT / 'dou-yixia/DouyinMessages.swift').read_text()
-feed = (ROOT / 'dou-yixia/DouyinFeedView.swift').read_text()
+dock = (ROOT / 'maodou/DYNavigationDock.swift').read_text()
+home = (ROOT / 'maodou/DDHomeLayouts.swift').read_text()
+msgs = (ROOT / 'maodou/DouyinMessages.swift').read_text()
+feed = (ROOT / 'maodou/DouyinFeedView.swift').read_text()
 
 # 共用修饰器（第十九轮 UIKit 三识别器）：短按位移过阈值拖动、长按二级菜单、放大+震动、松手持久化、钳制窗口内
 assert 'struct DYDraggableSearchButton: ViewModifier' in dock

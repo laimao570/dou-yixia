@@ -2,9 +2,9 @@
 """全局流畅：正式包诊断探针/遥测/发热浮窗已删，功能保留。"""
 import pathlib
 root = pathlib.Path(__file__).resolve().parent.parent
-src = root / "dou-yixia"
+src = root / "maodou"
 all_swift = "\n".join(p.read_text(errors="ignore") for p in src.glob("*.swift"))
-pbx = (root / "dou-yixia.xcodeproj/project.pbxproj").read_text(errors="ignore")
+pbx = (root / "maodou.xcodeproj/project.pbxproj").read_text(errors="ignore")
 checks = []
 def chk(name, ok): checks.append((name, ok))
 for f in ["DYSwipeProbe.swift", "DDGPUProbe.swift", "DDHeatMonitor.swift"]:

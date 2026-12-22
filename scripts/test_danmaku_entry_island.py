@@ -2,7 +2,7 @@
 """概念模式「弹」按钮（和小黄车同一行）横屏贴左缘时要避开灵动岛：相交就整行往屏内让。不联网、不编译。"""
 from pathlib import Path
 import sys
-root = Path(__file__).resolve().parents[1] / "dou-yixia"
+root = Path(__file__).resolve().parents[1] / "maodou"
 feed = (root / "DouyinFeedView.swift").read_text()
 lay = (root / "DouyinDuoLayout.swift").read_text()
 row = feed.split("// 博主名上面一排")[1].split("HStack(spacing: 8) {\n                Button(action:")[0]

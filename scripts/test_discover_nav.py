@@ -2,9 +2,9 @@
 """底栏 首页/消息/我的/布局；发现页删除，朋友/直播由顶部页签直达。"""
 import pathlib
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-dock = (ROOT / 'dou-yixia/DYNavigationDock.swift').read_text()
-home = (ROOT / 'dou-yixia/DDHomeLayouts.swift').read_text()
-feed = (ROOT / 'dou-yixia/DouyinFeedView.swift').read_text()
+dock = (ROOT / 'maodou/DYNavigationDock.swift').read_text()
+home = (ROOT / 'maodou/DDHomeLayouts.swift').read_text()
+feed = (ROOT / 'maodou/DouyinFeedView.swift').read_text()
 
 assert 'case home = "首页", messages = "消息", mine = "我的"' in dock
 for src in (dock, home, feed):

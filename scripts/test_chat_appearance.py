@@ -14,12 +14,12 @@ def raw(source, name):
     assert found, name
     return found.group(1)
 
-messages = (ROOT / 'dou-yixia/DouyinMessages.swift').read_text()
-bridge = (ROOT / 'dou-yixia/DYChatWebBridge.swift').read_text()
-fixture = raw((ROOT / 'dou-yixia/DYMessageFixture.swift').read_text(), 'html')
+messages = (ROOT / 'maodou/DouyinMessages.swift').read_text()
+bridge = (ROOT / 'maodou/DYChatWebBridge.swift').read_text()
+fixture = raw((ROOT / 'maodou/DYMessageFixture.swift').read_text(), 'html')
 css = raw(messages, 'chatChromeCSS')
 helpers = raw(bridge, 'helpersJS')
-appearance = raw((ROOT / 'dou-yixia/DDWebAppearance.swift').read_text(), 'bootstrap')
+appearance = raw((ROOT / 'maodou/DDWebAppearance.swift').read_text(), 'bootstrap')
 # The fixture uses srcdoc, so only this local harness bypasses the production host guard.
 appearance = '\n'.join(line for line in appearance.splitlines() if 'location.hostname' not in line)
 appearance = appearance.replace(r"/^\/chat\/?$/.test(location.pathname)", "true")
@@ -153,7 +153,7 @@ runner = runner.replace('OPTIONS', raw(bridge, 'optionsJS')).replace('PERFORM', 
 runner = runner.replace('SNAPSHOT', 'JSON.parse(' + raw(bridge, 'snapshotJS') + ')')
 fixture = fixture.replace('</head>', '<style>' + css + '</style><script>' + appearance + '</script></head>')
 fixture = fixture.replace('</body>', '<script>' + runner + '</script></body>')
-with tempfile.TemporaryDirectory(prefix='douliangxia-chat-css-') as directory:
+with tempfile.TemporaryDirectory(prefix='maodouios15-chat-css-') as directory:
     scratch = pathlib.Path(directory)
     for width, height in [(336, 600), (720, 600)]:
         page = scratch / f'fixture-{width}.html'

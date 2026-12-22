@@ -6,34 +6,34 @@ def read(p): return (root / p).read_text()
 checks = []
 def ck(name, cond): checks.append((name, cond))
 
-fit = read("dou-yixia/DYVideoFit.swift")
+fit = read("maodou/DYVideoFit.swift")
 ck("shared reserves", "static func mediaTopReserve(safeTop: CGFloat) -> CGFloat { safeTop + 56 }" in fit
    and "static func mediaBottomReserve(safeBottom: CGFloat) -> CGFloat { max(safeBottom, 18) + 196 }" in fit)
 ck("center offset zero", "static func mediaCenterOffset(" in fit
    and "\n        0\n    }" in fit and "(topReserve - bottomReserve)" not in fit)
 
 # 视频：经典+上游共用 DYClosedPortraitAlignment
-duo = read("dou-yixia/DouyinDuoLayout.swift")
+duo = read("maodou/DouyinDuoLayout.swift")
 ck("video uses shared offset", "DYVideoFit.mediaCenterOffset(" in duo
    and "mediaTopReserve(safeTop: DYDuoMetrics.windowSafeTop)" in duo
    and "mediaBottomReserve(safeBottom: DYDuoMetrics.windowBottomInset)" in duo)
 ck("video old bias gone", "fitVerticalBias" not in duo)
 
 # 图文
-gal = read("dou-yixia/DYGalleryMusic.swift")
+gal = read("maodou/DYGalleryMusic.swift")
 ck("gallery reserves", "var topReserve: CGFloat = 0" in gal and "var bottomReserve: CGFloat = 0" in gal)
 ck("gallery true center no reserve padding", ".padding(.top, fills ? 0 : topReserve)" not in gal
    and ".padding(.bottom, fills ? 0 : bottomReserve)" not in gal
    and gal.count(".frame(maxWidth: .infinity, maxHeight: .infinity)") >= 2)
-feed = read("dou-yixia/DouyinFeedView.swift")
+feed = read("maodou/DouyinFeedView.swift")
 ck("gallery shared reserves", "topReserve: DYVideoFit.mediaTopReserve(safeTop: insets.top)" in feed
    and "bottomReserve: DYVideoFit.mediaBottomReserve(safeBottom: insets.bottom)" in feed
    and "topReserve: cleanScreen ? 0 : DYVideoFit.mediaTopReserve(safeTop: insets.top)" in feed)
 
 # 直播：推荐流直播页 + 直播间整屏 + 预览封面
-warm = read("dou-yixia/DYFeedLiveWarm.swift")
+warm = read("maodou/DYFeedLiveWarm.swift")
 ck("feed live shared offset", "y: g.size.height / 2 + DYVideoFit.mediaCenterOffset(" in warm)
-room = read("dou-yixia/DouyinLiveRoom.swift")
+room = read("maodou/DouyinLiveRoom.swift")
 ck("live room shared offset", room.count("DYVideoFit.mediaCenterOffset(") == 2
    and "shown.layout == .existing ? DYVideoFit.mediaCenterOffset(" in room)
 

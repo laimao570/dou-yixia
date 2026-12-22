@@ -3,11 +3,11 @@
 设置里无画面样式选项；底部进度条已删，进度在右下悬浮菜单外圈彩虹环。"""
 import pathlib, sys
 root = pathlib.Path(__file__).resolve().parent.parent
-fit = (root / "dou-yixia/DYVideoFit.swift").read_text()
-settings = (root / "dou-yixia/DYSettingsScreen.swift").read_text()
-player = (root / "dou-yixia/ShortVideoPlayer.swift").read_text()
-gallery = (root / "dou-yixia/DYGalleryMusic.swift").read_text()
-live = (root / "dou-yixia/DouyinLiveRoom.swift").read_text()
+fit = (root / "maodou/DYVideoFit.swift").read_text()
+settings = (root / "maodou/DYSettingsScreen.swift").read_text()
+player = (root / "maodou/ShortVideoPlayer.swift").read_text()
+gallery = (root / "maodou/DYGalleryMusic.swift").read_text()
+live = (root / "maodou/DouyinLiveRoom.swift").read_text()
 checks = []
 def ck(name, cond): checks.append((name, cond))
 
@@ -50,7 +50,7 @@ ck("landscape window 9:16 centered", content(9/16, w=H, h=W) == (W * 9 / 16, W))
 ck("force fit keeps whole frame", abs(content(9/16, fill=False)[1] - W * 16 / 9) < 0.01)
 # 小画面真居中 + 介绍贴底
 ck("true vertical center offset zero", "static func mediaCenterOffset(" in fit and "\n        0\n    }" in fit)
-feed = (root / "dou-yixia/DouyinFeedView.swift").read_text()
+feed = (root / "maodou/DouyinFeedView.swift").read_text()
 ck("info pinned to bottom", "DYVideoFit.infoBottomPadding(safeBottom: insets.bottom, bottomBar: bottomBar)" in feed
    and "bottomBar > 0 ? bottomBar + 8 : max(safeBottom, 12) + 4" in fit)
 

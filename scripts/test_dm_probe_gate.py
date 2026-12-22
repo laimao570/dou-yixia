@@ -6,8 +6,8 @@ import subprocess
 import tempfile
 
 root = Path(__file__).resolve().parents[1]
-source = (root / "dou-yixia/DYDMProbe.swift").read_text()
-scheme = (root / "dou-yixia.xcodeproj/xcshareddata/xcschemes/dou-liangxia.xcscheme").read_text()
+source = (root / "maodou/DYDMProbe.swift").read_text()
+scheme = (root / "maodou.xcodeproj/xcshareddata/xcschemes/maodou.xcscheme").read_text()
 if "DOUYIXIA_DM_SHAPE" in scheme or "DOUYIXIA_DM_DIRECT_CHAT" in scheme:
     raise SystemExit("shape and direct-chat gates must stay out of the shared scheme")
 if "isShapeBody(body), !DYDMProbe.shapeEnabled" not in source or "acceptShape: DYDMProbe.shapeEnabled" not in source:
@@ -30,7 +30,7 @@ for line in logs:
 live = subprocess.check_output(["node", "--input-type=module", "-e", r'''
 import fs from "node:fs";
 import vm from "node:vm";
-const src = fs.readFileSync("dou-yixia/DYDMProbe.swift", "utf8");
+const src = fs.readFileSync("maodou/DYDMProbe.swift", "utf8");
 const start = src.indexOf("static let collectJS = #\"\"\"");
 const end = src.indexOf("\"\"\"#", start);
 const collectJS = src.slice(src.indexOf("\n", start) + 1, end);

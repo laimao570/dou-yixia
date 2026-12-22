@@ -3,8 +3,8 @@
 from pathlib import Path
 import sys
 root = Path(__file__).resolve().parents[1]
-feed = (root / "dou-yixia" / "DouyinFeedView.swift").read_text()
-app = (root / "dou-yixia" / "DouYixiaApp.swift").read_text()
+feed = (root / "maodou" / "DouyinFeedView.swift").read_text()
+app = (root / "maodou" / "MaodouApp.swift").read_text()
 ok = all([
     "var hidden: Bool { liveRoom || immersive }" in app,
     "DDStatusBarShield" not in app and "statusBar.concept" not in app,

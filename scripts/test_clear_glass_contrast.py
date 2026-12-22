@@ -3,9 +3,9 @@
 浅磨砂/常规数值与分支一字不动。"""
 import pathlib, sys
 root = pathlib.Path(__file__).resolve().parent.parent
-theme = (root / "dou-yixia/Theme.swift").read_text()
-rail = (root / "dou-yixia/DYRailCapsule.swift").read_text()
-dock = (root / "dou-yixia/DYNavigationDock.swift").read_text()
+theme = (root / "maodou/Theme.swift").read_text()
+rail = (root / "maodou/DYRailCapsule.swift").read_text()
+dock = (root / "maodou/DYNavigationDock.swift").read_text()
 fails = []
 def ck(n, c):
     print(("PASS " if c else "FAIL ") + n)

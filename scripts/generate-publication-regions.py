@@ -2,7 +2,7 @@
 
 Pass the directory containing the published province, city and area JSON.
 Source: https://github.com/uiwjs/province-city-china/tree/v9.0.0
-MIT: dou-yixia/ProvinceCityChina-MIT.txt
+MIT: maodou/ProvinceCityChina-MIT.txt
 See docs/publication-region.md for reproducible download/checksum instructions.
 County codes resolve to their prefecture (or province for municipalities).
 """
@@ -35,6 +35,6 @@ def generate(source):
 
 if __name__ == "__main__":
     names = generate(Path(sys.argv[1]))
-    output = Path(__file__).resolve().parents[1] / "dou-yixia" / "DouyinPublicationRegions.json"
+    output = Path(__file__).resolve().parents[1] / "maodou" / "DouyinPublicationRegions.json"
     output.write_text(json.dumps(names, ensure_ascii=False, separators=(",", ":")) + "\n")
     print(f"{len(names)} codes; {output.stat().st_size} bytes")

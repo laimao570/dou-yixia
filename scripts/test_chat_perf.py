@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """聊天页卡顿优化回归：布局常量不变 + 性能隔离点都在。"""
 import pathlib, sys
-root = pathlib.Path(__file__).resolve().parent.parent / 'dou-yixia'
+root = pathlib.Path(__file__).resolve().parent.parent / 'maodou'
 chat = (root / 'DYNativeChatView.swift').read_text()
 composer = (root / 'DYChatComposer.swift').read_text()
 emoji = (root / 'DouyinEmojiStore.swift').read_text()

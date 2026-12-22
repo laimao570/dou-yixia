@@ -4,7 +4,7 @@ import re
 import sys
 
 root = pathlib.Path(__file__).resolve().parent.parent
-src = (root / "dou-yixia" / "DouyinFeedView.swift").read_text(encoding="utf-8")
+src = (root / "maodou" / "DouyinFeedView.swift").read_text(encoding="utf-8")
 
 failures = []
 

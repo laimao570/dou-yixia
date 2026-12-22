@@ -2,9 +2,9 @@
 """第十四轮追加：对方主页收藏页签、三胶囊按钮、右上角特别关注/拉黑静态回归。"""
 import pathlib
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-extras = (ROOT / 'dou-yixia/DouyinExtras.swift').read_text()
-more = (ROOT / 'dou-yixia/DouyinBridge+More.swift').read_text()
-manage = (ROOT / 'dou-yixia/DouyinBridge+Manage.swift').read_text()
+extras = (ROOT / 'maodou/DouyinExtras.swift').read_text()
+more = (ROOT / 'maodou/DouyinBridge+More.swift').read_text()
+manage = (ROOT / 'maodou/DouyinBridge+Manage.swift').read_text()
 
 # 三页签胶囊按钮并列，选中实底
 assert 'case posts = "作品", likes = "喜欢", collects = "收藏"' in extras
