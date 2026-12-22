@@ -2,7 +2,7 @@
 """视频竖滑流畅度 + 环绕簇对比度断言。"""
 import pathlib, sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-SRC = ROOT / "dou-yixia"
+SRC = ROOT / "maodou"
 def read(n): return (SRC / n).read_text()
 checks = []
 def ck(name, ok): checks.append((name, bool(ok)))

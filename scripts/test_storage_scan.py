@@ -39,14 +39,14 @@ import Foundation
 
 class StorageScanTests(unittest.TestCase):
     def test_permission_error_preserves_browsable_usage(self):
-        with tempfile.TemporaryDirectory(prefix="douliangxia-storage-scan-") as directory:
+        with tempfile.TemporaryDirectory(prefix="maodouios15-storage-scan-") as directory:
             root = Path(directory)
             swift = root / "StorageScanTest.swift"
             swift.write_text(HARNESS)
             executable = root / "test-storage-scan"
             subprocess.run(
                 ["swiftc", "-module-cache-path", str(root / "modules"),
-                 str(ROOT / "dou-yixia" / "DYStorageFiles.swift"), str(swift), "-o", str(executable)],
+                 str(ROOT / "maodou" / "DYStorageFiles.swift"), str(swift), "-o", str(executable)],
                 check=True, timeout=120,
             )
             for relative, size in [
@@ -55,8 +55,8 @@ class StorageScanTests(unittest.TestCase):
                 ("data/Library/Caches/ImageCache/image", 16_384),
                 ("data/Documents/ddlog.txt", 8_192),
                 ("data/Library/Application Support/dd-offline-videos/movie/video.mp4", 16_384),
-                ("data/Library/Caches/com.douliangxia.app/dd-url-cache/entry", 24_576),
-                ("data/Library/Caches/com.douliangxia.app/com.apple.metal/file", 4096),
+                ("data/Library/Caches/com.maodouios15.app/dd-url-cache/entry", 24_576),
+                ("data/Library/Caches/com.maodouios15.app/com.apple.metal/file", 4096),
                 ("data/SystemData/private", 131_072),
                 ("data/Library/WebKit/inaccessible/hidden", 65_536),
             ]:

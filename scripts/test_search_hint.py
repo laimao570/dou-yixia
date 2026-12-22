@@ -2,7 +2,7 @@
 """点搜索时按当前视频猜词：只放在搜索框暗字里，空着点搜索就搜它；评论区不再显示相关搜索。"""
 import pathlib, unittest
 
-ROOT = pathlib.Path(__file__).resolve().parents[1] / "dou-yixia"
+ROOT = pathlib.Path(__file__).resolve().parents[1] / "maodou"
 EXTRAS = (ROOT / "DouyinExtras.swift").read_text()
 PRES = (ROOT / "DYSearchPresentation.swift").read_text()
 HOST = (ROOT / "DYRecommendFeedHost.swift").read_text()

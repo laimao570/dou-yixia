@@ -2,7 +2,7 @@
 """滑动卡顿（与玻璃无关）静态断言：分页/播放器/手势面/弹幕/图片/列表的每帧与每轮 body 成本。"""
 import pathlib, sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-SRC = ROOT / "dou-yixia"
+SRC = ROOT / "maodou"
 def read(n): return (SRC / n).read_text()
 checks = []
 def ck(name, ok): checks.append((name, bool(ok)))

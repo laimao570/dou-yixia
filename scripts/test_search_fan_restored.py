@@ -8,23 +8,23 @@ def has(file, needle, label):
     checks.append((label, needle in text))
 
 # 卡片主页（Netflix/Bilibili/YouTube）
-has("dou-yixia/DDHomeLayouts.swift", "homeFanCluster", "主页扇形群存在")
-has("dou-yixia/DDHomeLayouts.swift", "if mainTab == .mine", "首页无搜索胶囊、我的保留扇形")
+has("maodou/DDHomeLayouts.swift", "homeFanCluster", "主页扇形群存在")
+has("maodou/DDHomeLayouts.swift", "if mainTab == .mine", "首页无搜索胶囊、我的保留扇形")
 for t in ["推荐", "朋友", "直播", "搜索"]:
-    has("dou-yixia/DDHomeLayouts.swift", f'homeFanItem(title: "{t}"', f"主页外圈-{t}")
-has("dou-yixia/DDHomeLayouts.swift", 'accessibilityIdentifier("douyin.home.search")', "主页搜索钮标识")
+    has("maodou/DDHomeLayouts.swift", f'homeFanItem(title: "{t}"', f"主页外圈-{t}")
+has("maodou/DDHomeLayouts.swift", 'accessibilityIdentifier("douyin.home.search")', "主页搜索钮标识")
 
 # 经典底栏（视频页）
-has("dou-yixia/DYNavigationDock.swift", "channelFanCluster", "经典底栏扇形群存在")
-has("dou-yixia/DYNavigationDock.swift", "if tab != .messages, showsSearch", "经典底栏显示条件")
+has("maodou/DYNavigationDock.swift", "channelFanCluster", "经典底栏扇形群存在")
+has("maodou/DYNavigationDock.swift", "if tab != .messages, showsSearch", "经典底栏显示条件")
 for t in ["推荐", "朋友", "直播", "搜索"]:
-    has("dou-yixia/DYNavigationDock.swift", f'channelFanItem(title: "{t}"', f"经典外圈-{t}")
-has("dou-yixia/DouyinFeedView.swift", "showsSearch: mainTab != .home", "首页互动簇中心搜索、底栏让位")
+    has("maodou/DYNavigationDock.swift", f'channelFanItem(title: "{t}"', f"经典外圈-{t}")
+has("maodou/DouyinFeedView.swift", "showsSearch: mainTab != .home", "首页互动簇中心搜索、底栏让位")
 
 # 消息页：搜索内圈 + 系统/粉丝/互动/陌生人外圈（与视频菜单统一）
-has("dou-yixia/DouyinMessages.swift", "floatingCategoryFan", "消息扇形群存在")
+has("maodou/DouyinMessages.swift", "floatingCategoryFan", "消息扇形群存在")
 for t in ["系统", "粉丝", "互动", "陌生人"]:
-    has("dou-yixia/DouyinMessages.swift", f'title: "{t}"', f"消息外圈-{t}")
+    has("maodou/DouyinMessages.swift", f'title: "{t}"', f"消息外圈-{t}")
 
 failed = [label for label, ok in checks if not ok]
 for label, ok in checks:

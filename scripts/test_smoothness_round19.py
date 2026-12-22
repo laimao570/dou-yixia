@@ -2,12 +2,12 @@
 """第十九轮追加：上滑切视频/退出应用流畅度静态断言。"""
 import pathlib
 root = pathlib.Path(__file__).resolve().parent.parent
-ranker = (root / "dou-yixia/DDRecommendRanker.swift").read_text()
-host = (root / "dou-yixia/DYRecommendFeedHost.swift").read_text()
-feed = (root / "dou-yixia/DouyinFeedView.swift").read_text()
-pre = (root / "dou-yixia/DYPreloader.swift").read_text()
-player = (root / "dou-yixia/ShortVideoPlayer.swift").read_text()
-cache = (root / "dou-yixia/DYCacheLimit.swift").read_text()
+ranker = (root / "maodou/DDRecommendRanker.swift").read_text()
+host = (root / "maodou/DYRecommendFeedHost.swift").read_text()
+feed = (root / "maodou/DouyinFeedView.swift").read_text()
+pre = (root / "maodou/DYPreloader.swift").read_text()
+player = (root / "maodou/ShortVideoPlayer.swift").read_text()
+cache = (root / "maodou/DYCacheLimit.swift").read_text()
 checks = [
     ("画像衰减限频1小时", "now - updatedAt > 3600" in ranker),
     ("画像剪枝只超上限", "authorWeights.count > 360" in ranker and "topicWeights.count > 360" in ranker),
@@ -20,7 +20,7 @@ checks = [
     ("预热释放延后", "let leaving = players.filter" in pre and ".milliseconds(400)" in pre),
     ("退出关会话后台", "一律挪到后台队列" in player and "reason == .cover" not in player.split("deactivateSessionOffMain()")[0][-800:]),
     ("退出清理延后", ".seconds(1.2)" in cache),
-    ("网页缓存清理限频", "douliangxia_webcache_trim_at_v1" in cache),
+    ("网页缓存清理限频", "maodouios15_webcache_trim_at_v1" in cache),
 ]
 failed = [n for n, ok in checks if not ok]
 for n, ok in checks:

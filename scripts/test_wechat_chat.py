@@ -2,11 +2,11 @@
 """微信式聊天界面口径：绿白气泡/背景图/按住说话/表情/加号面板/玻璃底栏，功能不丢。"""
 import pathlib, sys
 root = pathlib.Path(__file__).resolve().parents[1]
-chat = (root/'dou-yixia/DYNativeChatView.swift').read_text()
-comp = (root/'dou-yixia/DYChatComposer.swift').read_text()
-bg = (root/'dou-yixia/DYChatSettingsExtras.swift').read_text()
+chat = (root/'maodou/DYNativeChatView.swift').read_text()
+comp = (root/'maodou/DYChatComposer.swift').read_text()
+bg = (root/'maodou/DYChatSettingsExtras.swift').read_text()
 yml = (root/'project.yml').read_text()
-compat = (root/'dou-yixia/DDCompatC.swift').read_text()
+compat = (root/'maodou/DDCompatC.swift').read_text()
 checks = [
  ('绿气泡', '0.584, green: 0.925, blue: 0.412' in chat),
  ('白气泡', 'Color.white' in chat and 'DYWeChatBubbleShape' in chat),

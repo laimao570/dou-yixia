@@ -11,10 +11,10 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SRC = ROOT / "dou-yixia/DYTwoFingerSwipe.swift"
-FEED = ROOT / "dou-yixia/DouyinFeedView.swift"
-HOST = ROOT / "dou-yixia/DYTwoFingerSwipeHost.swift"
-GUIDE = ROOT / "dou-yixia/DYGestureGuide.swift"
+SRC = ROOT / "maodou/DYTwoFingerSwipe.swift"
+FEED = ROOT / "maodou/DouyinFeedView.swift"
+HOST = ROOT / "maodou/DYTwoFingerSwipeHost.swift"
+GUIDE = ROOT / "maodou/DYGestureGuide.swift"
 
 MAIN = r'''
 import CoreGraphics
@@ -80,7 +80,7 @@ def strip_app_types(src: str) -> str:
 
 class TwoFingerSwipeTests(unittest.TestCase):
     def test_logic(self):
-        with tempfile.TemporaryDirectory(prefix="douliangxia-two-finger-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="maodouios15-two-finger-") as tmp:
             lib = Path(tmp) / "swipe.swift"
             lib.write_text(strip_app_types(SRC.read_text(encoding="utf-8")))
             main = Path(tmp) / "main.swift"

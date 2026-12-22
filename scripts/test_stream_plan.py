@@ -4,11 +4,11 @@ MP4 头用真机抓到的抖音样本结构（ftyp 28 + moov 706578，moov 在�
 import pathlib, subprocess, tempfile, unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-PLAN = (ROOT / "dou-yixia" / "DYStreamPlan.swift").read_text()
-STREAM = (ROOT / "dou-yixia" / "DYStreamCache.swift").read_text()
-CACHE = (ROOT / "dou-yixia" / "DouyinVideoCache.swift").read_text()
-PLAYER = (ROOT / "dou-yixia" / "ShortVideoPlayer.swift").read_text()
-FEED = (ROOT / "dou-yixia" / "DouyinFeedView.swift").read_text()
+PLAN = (ROOT / "maodou" / "DYStreamPlan.swift").read_text()
+STREAM = (ROOT / "maodou" / "DYStreamCache.swift").read_text()
+CACHE = (ROOT / "maodou" / "DouyinVideoCache.swift").read_text()
+PLAYER = (ROOT / "maodou" / "ShortVideoPlayer.swift").read_text()
+FEED = (ROOT / "maodou" / "DouyinFeedView.swift").read_text()
 
 MAIN = r'''
 import Foundation

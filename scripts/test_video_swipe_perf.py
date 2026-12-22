@@ -3,12 +3,12 @@
 import pathlib, sys
 root = pathlib.Path(__file__).resolve().parent.parent
 def read(p): return (root / p).read_text()
-feed = read("dou-yixia/DouyinFeedView.swift")
-theme = read("dou-yixia/Theme.swift")
-title = read("dou-yixia/DouyinExpandableTitle.swift")
-meta = read("dou-yixia/DYWorkMetadataText.swift")
-dm = read("dou-yixia/DYDanmakuEngine.swift")
-pre = read("dou-yixia/DYPreloader.swift")
+feed = read("maodou/DouyinFeedView.swift")
+theme = read("maodou/Theme.swift")
+title = read("maodou/DouyinExpandableTitle.swift")
+meta = read("maodou/DYWorkMetadataText.swift")
+dm = read("maodou/DYDanmakuEngine.swift")
+pre = read("maodou/DYPreloader.swift")
 checks = [
     ("彩虹环只挂当前页", "if isActive {\n                DYMenuRainbowRingReader()" in feed),
     ("邻页静态轨道圈", "Circle().stroke(.white.opacity(0.14), lineWidth: 3)" in feed),

@@ -2,8 +2,8 @@
 """第二十一轮追加：Netflix 下方预览静音自动播放（洋洋：预览要动起来）。"""
 import pathlib
 root = pathlib.Path(__file__).resolve().parent.parent
-home = (root / "dou-yixia/DDHomeLayouts.swift").read_text()
-feed = (root / "dou-yixia/DouyinFeedView.swift").read_text()
+home = (root / "maodou/DDHomeLayouts.swift").read_text()
+feed = (root / "maodou/DouyinFeedView.swift").read_text()
 checks = [
     ("预览播放器存在", "final class DDNetflixPreviewPlayer" in home
      and "AVQueuePlayer" in home and "AVPlayerLooper" in home),

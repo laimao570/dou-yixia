@@ -6,10 +6,10 @@ checks = []
 def has(file, needle, label):
     checks.append((label, needle in (root / file).read_text(encoding="utf-8")))
 
-has("dou-yixia/DYSearchPresentation.swift", ".frame(height: 34)", "筛选条定高34不贪高")
-has("dou-yixia/DouyinExtras.swift", ".frame(maxWidth: .infinity, maxHeight: .infinity)", "综合结果占满剩余")
-has("dou-yixia/DouyinExtras.swift", "DYSearchTabBar(tabs: tabs", "分类标签栏存在")
-has("dou-yixia/DouyinExtras.swift", "DYSearchChips(words: state.guide", "官方细分词存在")
+has("maodou/DYSearchPresentation.swift", ".frame(height: 34)", "筛选条定高34不贪高")
+has("maodou/DouyinExtras.swift", ".frame(maxWidth: .infinity, maxHeight: .infinity)", "综合结果占满剩余")
+has("maodou/DouyinExtras.swift", "DYSearchTabBar(tabs: tabs", "分类标签栏存在")
+has("maodou/DouyinExtras.swift", "DYSearchChips(words: state.guide", "官方细分词存在")
 
 failed = [l for l, ok in checks if not ok]
 for l, ok in checks: print(("PASS " if ok else "FAIL ") + l)

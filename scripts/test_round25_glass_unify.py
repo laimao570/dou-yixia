@@ -2,8 +2,8 @@
 """第二十五轮追加：全玻璃统一底部胶囊配方（单一组件）。"""
 import pathlib,sys,re
 root=pathlib.Path(__file__).resolve().parent.parent
-theme=(root/"dou-yixia/Theme.swift").read_text()
-allswift="\n".join(p.read_text(errors='ignore') for p in (root/"dou-yixia").glob("*.swift"))
+theme=(root/"maodou/Theme.swift").read_text()
+allswift="\n".join(p.read_text(errors='ignore') for p in (root/"maodou").glob("*.swift"))
 fails=[]
 def ck(n,c):
  print(("PASS " if c else "FAIL ")+n)
@@ -20,8 +20,8 @@ for name in ["ddLiquidGlassCapsule","ddLiquidGlassCircle","ddLiquidGlassCard","d
  ck(f"入口{name}走同一组件", name in theme)
 ck("静态入口零采样保流畅", "sampling: false" in theme.split("ddSystemGlassStatic")[1].split("ddGlassCircle")[0])
 ck("扇形收起停采样", "sampling: expanded" in theme)
-ck("播放钮同口径", "ddSystemGlassStatic(in: .circle)" in (root/"dou-yixia/ShortVideoPlayer.swift").read_text())
-ck("底部胶囊同入口", "ddLiquidGlassCapsule()" in (root/"dou-yixia/DYNavigationDock.swift").read_text())
+ck("播放钮同口径", "ddSystemGlassStatic(in: .circle)" in (root/"maodou/ShortVideoPlayer.swift").read_text())
+ck("底部胶囊同入口", "ddLiquidGlassCapsule()" in (root/"maodou/DYNavigationDock.swift").read_text())
 ck("无旧tint参数调用", not re.search(r"ddLiquidGlass\([^)]*tint:", allswift, re.S))
 print(f"\n{16-len(fails)}/16 passed" if not fails else f"\nFAILED {fails}")
 sys.exit(1 if fails else 0)

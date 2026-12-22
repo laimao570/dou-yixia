@@ -10,8 +10,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PARSE = ROOT / "dou-yixia/DYShareLinkParse.swift"
-WATCHER = ROOT / "dou-yixia/DYShareLink.swift"
+PARSE = ROOT / "maodou/DYShareLinkParse.swift"
+WATCHER = ROOT / "maodou/DYShareLink.swift"
 
 MAIN = r'''
 import Foundation
@@ -33,7 +33,7 @@ print("DYShareLinkTests passed")
 
 class ShareLinkTests(unittest.TestCase):
     def test_parse(self):
-        with tempfile.TemporaryDirectory(prefix="douliangxia-share-link-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="maodouios15-share-link-") as tmp:
             main = Path(tmp) / "main.swift"
             main.write_text(MAIN)
             binary = Path(tmp) / "share-link"

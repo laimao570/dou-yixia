@@ -2,8 +2,8 @@
 """第十七轮追加：进度条拖动 bug + 消息页搜索圆钮拖动修复静态断言。"""
 import pathlib
 root = pathlib.Path(__file__).resolve().parent.parent
-player = (root / "dou-yixia/ShortVideoPlayer.swift").read_text()
-dock = (root / "dou-yixia/DYNavigationDock.swift").read_text()
+player = (root / "maodou/ShortVideoPlayer.swift").read_text()
+dock = (root / "maodou/DYNavigationDock.swift").read_text()
 checks = [
     # 进度条：绝对定位映射，手指在哪进度到哪
     ("进度条绝对定位", "let x = v.location.x - 16 * ui - knobR" in player

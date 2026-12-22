@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """陌生人私信：点进去看过返回后未读要清掉（本机先清 + 上报已读），列表刷新不被旧未读盖回。"""
 import pathlib, sys
-R = pathlib.Path(__file__).resolve().parent.parent / "dou-yixia"
+R = pathlib.Path(__file__).resolve().parent.parent / "maodou"
 m = (R / "DouyinMessages.swift").read_text()
 im = (R / "DYNativeIM.swift").read_text()
 fails = []

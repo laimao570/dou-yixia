@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
-home=(root/'dou-yixia/DDHomeLayouts.swift').read_text()
+home=(root/'maodou/DDHomeLayouts.swift').read_text()
 checks=[]
 def ck(n,c): checks.append((n,bool(c)))
 thumb=home[home.index('private func thumbCell'):home.index('private func previewCard')]

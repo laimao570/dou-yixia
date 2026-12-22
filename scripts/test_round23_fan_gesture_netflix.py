@@ -2,10 +2,10 @@
 """第二十三轮：Netflix 封面去点赞、选中标题才滚、搜索功能群手势重写。"""
 import pathlib, re, sys
 root = pathlib.Path(__file__).resolve().parent.parent
-home = (root/'dou-yixia/DDHomeLayouts.swift').read_text()
-dock = (root/'dou-yixia/DYNavigationDock.swift').read_text()
-feed = (root/'dou-yixia/DouyinFeedView.swift').read_text()
-msg = (root/'dou-yixia/DouyinMessages.swift').read_text()
+home = (root/'maodou/DDHomeLayouts.swift').read_text()
+dock = (root/'maodou/DYNavigationDock.swift').read_text()
+feed = (root/'maodou/DouyinFeedView.swift').read_text()
+msg = (root/'maodou/DouyinMessages.swift').read_text()
 checks = []
 def ck(name, cond): checks.append((name, bool(cond)))
 

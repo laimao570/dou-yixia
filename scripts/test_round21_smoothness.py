@@ -3,9 +3,9 @@
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
-feed = (root / "dou-yixia/DouyinFeedView.swift").read_text()
-msgs = (root / "dou-yixia/DouyinMessages.swift").read_text()
-player = (root / "dou-yixia/ShortVideoPlayer.swift").read_text()
+feed = (root / "maodou/DouyinFeedView.swift").read_text()
+msgs = (root / "maodou/DouyinMessages.swift").read_text()
+player = (root / "maodou/ShortVideoPlayer.swift").read_text()
 
 checks = []
 def check(name, ok):

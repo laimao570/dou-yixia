@@ -2,7 +2,7 @@
 """第二十二轮追加：Netflix 点封面封面跟上/预览真播放/右方介绍不遮挡/数据横排。"""
 import pathlib
 root = pathlib.Path(__file__).resolve().parent.parent
-home = (root / "dou-yixia/DDHomeLayouts.swift").read_text()
+home = (root / "maodou/DDHomeLayouts.swift").read_text()
 checks = [
     ("重定向地址优先直连垫底", "[item.playSaver, item.play, item.playFast, item.playAlt]" in home),
     ("地址失败自动换候选", "advanceCandidate" in home and "item.status == .failed" in home

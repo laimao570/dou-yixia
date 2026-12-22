@@ -4,10 +4,10 @@ import math
 from pathlib import Path
 
 root = Path(__file__).resolve().parent.parent
-msgs = (root / "dou-yixia/DouyinMessages.swift").read_text(encoding="utf-8")
-feed = (root / "dou-yixia/DouyinFeedView.swift").read_text(encoding="utf-8")
-home = (root / "dou-yixia/DDHomeLayouts.swift").read_text(encoding="utf-8")
-dock = (root / "dou-yixia/DYNavigationDock.swift").read_text(encoding="utf-8")
+msgs = (root / "maodou/DouyinMessages.swift").read_text(encoding="utf-8")
+feed = (root / "maodou/DouyinFeedView.swift").read_text(encoding="utf-8")
+home = (root / "maodou/DDHomeLayouts.swift").read_text(encoding="utf-8")
+dock = (root / "maodou/DYNavigationDock.swift").read_text(encoding="utf-8")
 checks = []
 def ck(label, ok): checks.append((label, bool(ok)))
 

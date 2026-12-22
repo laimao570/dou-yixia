@@ -1,5 +1,5 @@
 import pathlib,sys
-t=pathlib.Path('dou-yixia/Theme.swift').read_text()
+t=pathlib.Path('maodou/Theme.swift').read_text()
 edge=t[t.index('struct DDGlassRefractionEdge'):t.index('extension View {',t.index('struct DDGlassRefractionEdge'))]
 checks=[
  ("真玻璃clear采样","Glass.clear" in t and "Glass.clear.interactive" in t),

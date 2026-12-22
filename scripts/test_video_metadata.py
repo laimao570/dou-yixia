@@ -3,7 +3,7 @@
 import json, os, re, subprocess, tempfile, unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / 'dou-yixia/DouyinFeedView.swift'
+SOURCE = ROOT / 'maodou/DouyinFeedView.swift'
 FIXTURE = Path(__file__).parent / 'fixtures/video-metadata.json'
 
 def mapped_samples():
@@ -84,7 +84,7 @@ sample.publishedAt = nil; sample.aiDeclaration = nil
 check(sample.metadataText(now: now) == nil, "unknown metadata has no fake label")
 exit(failures == 0 ? 0 : 1)
 '''
-        with tempfile.TemporaryDirectory(prefix='douliangxia-metadata-', dir=os.environ.get('TMPDIR')) as d:
+        with tempfile.TemporaryDirectory(prefix='maodouios15-metadata-', dir=os.environ.get('TMPDIR')) as d:
             d = Path(d)
             (d/'main.swift').write_text('import Foundation\n'+model+harness)
             (d/'samples.json').write_text(json.dumps(mapped_samples(), ensure_ascii=False))

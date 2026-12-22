@@ -8,12 +8,12 @@ import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-SEEN = (ROOT / "dou-yixia/DYSeenHistory.swift").read_text()
-FEED = (ROOT / "dou-yixia/DouyinFeedView.swift").read_text()
-HOST = (ROOT / "dou-yixia/DYRecommendFeedHost.swift").read_text()
-APP = (ROOT / "dou-yixia/DouYixiaApp.swift").read_text()
-SETTINGS = (ROOT / "dou-yixia/DYSettingsScreen.swift").read_text()
-ACCOUNTS = (ROOT / "dou-yixia/DYAccounts.swift").read_text()
+SEEN = (ROOT / "maodou/DYSeenHistory.swift").read_text()
+FEED = (ROOT / "maodou/DouyinFeedView.swift").read_text()
+HOST = (ROOT / "maodou/DYRecommendFeedHost.swift").read_text()
+APP = (ROOT / "maodou/MaodouApp.swift").read_text()
+SETTINGS = (ROOT / "maodou/DYSettingsScreen.swift").read_text()
+ACCOUNTS = (ROOT / "maodou/DYAccounts.swift").read_text()
 
 # --- 接线 ---
 assert 'DYSeenHistory.shared.mark(new)' in HOST, "划到即记看过"
@@ -27,7 +27,7 @@ assert "清空看过记录" not in SETTINGS, "清空入口去掉"
 key = SEEN.split('UserDefaults.standard.string(forKey: "')[1].split('"')[0]
 assert f'currentKey = "{key}"' in ACCOUNTS, f"账号 key 要与 DYAccountStore 一致: {key}"
 # 关注页不过滤（关注流按时间，过滤会空）
-assert "unseen(" not in (ROOT / "dou-yixia/DouyinExtras.swift").read_text()
+assert "unseen(" not in (ROOT / "maodou/DouyinExtras.swift").read_text()
 
 # --- 运行真实 DYSeenHistory ---
 unseen_fn = FEED[FEED.index("    nonisolated(unsafe) static var isSeen"):FEED.index("        return kept\n    }") + len("        return kept\n    }")]

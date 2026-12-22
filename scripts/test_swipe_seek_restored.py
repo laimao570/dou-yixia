@@ -8,9 +8,9 @@
 """
 import pathlib
 root = pathlib.Path(__file__).resolve().parent.parent
-gesture = (root / "dou-yixia/PlayerGestureView.swift").read_text()
-player = (root / "dou-yixia/ShortVideoPlayer.swift").read_text()
-feed = (root / "dou-yixia/DouyinFeedView.swift").read_text()
+gesture = (root / "maodou/PlayerGestureView.swift").read_text()
+player = (root / "maodou/ShortVideoPlayer.swift").read_text()
+feed = (root / "maodou/DouyinFeedView.swift").read_text()
 checks = [
     ("无边缘仲裁", "PanMode" not in gesture and "edgeNavWidth" not in gesture),
     ("原版优先级频道拖动", "if parent.onHorizontalDrag != nil || parent.onHorizontalDragEnd != nil {" in gesture),
