@@ -33,7 +33,11 @@ struct DYStorageScreen: View {
                             DisclosureGroup {
                                 ForEach(DYStorageFiles.OtherArea.allCases, id: \.self) { area in
                                     if let bytes = usage.otherAreas[area], bytes > 0 {
-                                        LabeledContent(area.rawValue, value: size(bytes))
+                                        HStack {
+                                            Text(area.rawValue)
+                                            Spacer()
+                                            Text(size(bytes)).foregroundColor(.secondary)
+                                        }
                                     }
                                 }
                             } label: {
@@ -69,18 +73,18 @@ struct DYStorageScreen: View {
                 .disabled(scanning || clearing)
             }
         }
-        .scrollContentBackground(.hidden)
-        .scrollEdgeEffectHidden(true, for: .bottom)
+        .ddScrollContentBackgroundHidden()
+        .ddScrollEdgeEffectHidden(true, for: .bottom)
         .background(Color.ddBackground)
         .safeAreaInset(edge: .bottom, spacing: 0) { cleanupBar }
         .navigationTitle("储存空间")
         .navigationBarTitleDisplayMode(.inline)
         .task { await refresh() }
-        .onChange(of: downloads.storageRevision) { _, _ in
+        .ddOnChange(of: downloads.storageRevision) { _, _ in
             Task { await refresh() }
         }
         .refreshable { await refresh() }
-        .onChange(of: cacheLimitMB) { _, _ in
+        .ddOnChange(of: cacheLimitMB) { _, _ in
             Task {
                 await DYCacheLimit.enforce()
                 await refresh()
@@ -128,27 +132,36 @@ struct DYStorageScreen: View {
         .padding(.vertical, 4)
     }
 
+    // iOS 15 兼容：LabeledContent / AnyLayout+HStackLayout/VStackLayout（16+）
+    // 改 HStack + 按字号分流的 HStack/VStack，值靠右次级色。
     private func storageRow(_ title: String, bytes: Int64, total: Int64, color: Color) -> some View {
         let ratio = Double(bytes) / Double(max(total, 1))
-        let labelLayout = typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-            : AnyLayout(HStackLayout(spacing: 6))
-        return LabeledContent {
-            Text(size(bytes))
-                .monospacedDigit()
-        } label: {
+        return HStack {
             HStack(spacing: 10) {
                 Circle()
                     .fill(color)
                     .frame(width: 9, height: 9)
                     .accessibilityHidden(true)
-                labelLayout {
-                    Text(title)
-                    Text(percent(ratio))
-                        .font(.subheadline.monospacedDigit())
-                        .foregroundStyle(DDPalette.textSecondary)
+                if typeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title)
+                        Text(percent(ratio))
+                            .font(.subheadline.monospacedDigit())
+                            .foregroundStyle(DDPalette.textSecondary)
+                    }
+                } else {
+                    HStack(spacing: 6) {
+                        Text(title)
+                        Text(percent(ratio))
+                            .font(.subheadline.monospacedDigit())
+                            .foregroundStyle(DDPalette.textSecondary)
+                    }
                 }
             }
+            Spacer()
+            Text(size(bytes))
+                .monospacedDigit()
+                .foregroundColor(.secondary)
         }
     }
 
@@ -173,7 +186,7 @@ struct DYStorageScreen: View {
                 Text(clearing ? "正在清理…" : "清理缓存")
                     .frame(maxWidth: .infinity, minHeight: 24)
             }
-            .buttonStyle(.glassProminent)
+            .ddGlassProminentButtonStyle()
             .tint(DDPalette.accent)
             .buttonBorderShape(.capsule)
             .controlSize(.large)

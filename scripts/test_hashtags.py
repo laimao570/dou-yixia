@@ -77,7 +77,7 @@ private extension Double {
         let longer = item("longer", "#猫咪推荐 好可爱")
         let sentence = item("sentence", "今天遇到一只猫")
         let metadata = item("metadata", "今日记录", tags: ["猫"])
-        let defaults = UserDefaults(suiteName: "DouYixiaHashtagTests." + UUID().uuidString)!
+        let defaults = UserDefaults(suiteName: "DouLiangxiaHashtagTests." + UUID().uuidString)!
         defer { defaults.removeObject(forKey: DYHashtagFilter.storageKey) }
         filter = DYHashtagFilter(); _ = filter.add("猫")
         defaults.set(filter.rawValue, forKey: DYHashtagFilter.storageKey)
@@ -114,7 +114,7 @@ private extension Double {
     }
 }
 '''
-        with tempfile.TemporaryDirectory(prefix='douyixia-hashtags-') as d:
+        with tempfile.TemporaryDirectory(prefix='douliangxia-hashtags-') as d:
             d = Path(d)
             test = d / 'Verify.swift'
             test.write_text('import Foundation\nimport SwiftUI\nimport Combine\n' + model + stubs + feed + harness)
@@ -180,7 +180,7 @@ __METHOD__
 }
 '''
         harness = harness.replace('__PAGE__', page).replace('__ERROR__', error).replace('__METHOD__', method)
-        with tempfile.TemporaryDirectory(prefix='douyixia-search-response-') as folder:
+        with tempfile.TemporaryDirectory(prefix='douliangxia-search-response-') as folder:
             folder = Path(folder)
             (folder / 'Verify.swift').write_text(harness)
             subprocess.run(['swiftc', '-parse-as-library', '-module-cache-path', str(folder / 'modules'),

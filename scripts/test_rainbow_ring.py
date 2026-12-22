@@ -16,7 +16,7 @@ ck("shared progress", "final class DDMenuProgress: ObservableObject" in player
 ck("only active page publishes", "if isActive && !seeking" in player
    and "if isActive && seeking" in player and "guard isActive else { return }" in player)
 ck("seek follows ring", "publishMenuProgress()" in player
-   and "onChange(of: seeking)" in player and "onChange(of: duration)" in player)
+   and ".ddOnChange(of: seeking) { _, _ in publishMenuProgress() }" in player and ".ddOnChange(of: duration) { _, _ in publishMenuProgress() }" in player)
 ck("ring on avatar", "DYMenuRainbowRingReader().frame(width: 67, height: 67)" in feed)
 ck("ring isolated reader", "private struct DYMenuRainbowRingReader: View" in feed
    and "@ObservedObject private var progress = DDMenuProgress.shared" in feed)

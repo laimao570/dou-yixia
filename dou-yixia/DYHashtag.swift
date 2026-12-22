@@ -57,14 +57,14 @@ enum DYHashtag {
 
     static func searchURL(for name: String) -> URL? {
         var components = URLComponents()
-        components.scheme = "douyixia"
+        components.scheme = DDBrand.id
         components.host = "hashtag"
         components.queryItems = [URLQueryItem(name: "tag", value: name)]
         return components.url
     }
 
     static func searchName(from url: URL) -> String? {
-        guard url.scheme == "douyixia", url.host == "hashtag" else { return nil }
+        guard url.scheme == DDBrand.id, url.host == "hashtag" else { return nil }
         return URLComponents(url: url, resolvingAgainstBaseURL: false)?
             .queryItems?.first(where: { $0.name == "tag" })?.value.flatMap { name(from: $0) }
     }

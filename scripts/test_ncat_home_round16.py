@@ -19,7 +19,7 @@ checks = [
     ("沉浸只在点开后", "private var immersiveVisible: Bool { immersiveOverride }" in feed),
     ("返回并入模式菜单", feed.count("onBackHome: immersiveOverride ? { exitImmersive() } : nil") == 2),
     ("封面点进沉浸", "Button { open(item) }" in home),
-    ("自动轮播4秒", "Task.sleep(for: .seconds(4))" in home and "heroScrollID = (heroIndex + 1)" in home),
+    ("自动轮播4秒", "ddSleep(seconds: Double(4))" in home and "heroScrollID = (heroIndex + 1)" in home),
     ("轮播视差缩放", "phase.value * -14" in home and "scrollTransition(.interactive)" in home),
     ("指示点弹簧", "dampingFraction: 0.72" in home),
     ("封面按压缩放", "DDPressScaleButtonStyle" in home and "configuration.isPressed ? 0.95" in home),

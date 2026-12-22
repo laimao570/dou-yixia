@@ -32,7 +32,7 @@ struct DYRelatedSearchScreen: View {
         DYSearchScreen(bridge: bridge, onAuthor: { author = $0.author }, initialQuery: word,
                        session: session, onClose: onClose)
             .sheet(item: $author) { a in
-                NavigationStack {
+                DDNavStack {
                     DYAuthorScreen(bridge: bridge, author: a, onWeb: { url in
                         author = nil
                         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { web = DYWebTarget(url: url) }

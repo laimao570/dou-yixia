@@ -18,32 +18,44 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('app', type=Path)
     parser.add_argument('output', type=Path)
+    # 双包共用打包：iOS 26 包 dou-yixia / com.douyixia.app；
+    # iOS 15 包 dou-yixia-ios15 / com.douliangxia.app（显示名「抖一下 for iOS15」，
+    # bundle 沿用原 dou 两下）。workflow 里逐包显式传参，写死校验防工程配置漂移。
+    parser.add_argument('--app-name', default='dou-yixia',
+                        help='包内 .app / CFBundleName / 可执行文件名')
+    parser.add_argument('--bundle-id', default='com.douyixia.app')
+    parser.add_argument('--ipa-prefix', default=None,
+                        help='IPA 文件名前缀，默认同 --app-name')
     args = parser.parse_args()
     app = args.app.resolve()
     with (app / 'Info.plist').open('rb') as stream:
         info = plistlib.load(stream)
     if info.get('DTPlatformName') != 'iphoneos':
         parser.error('Only an iPhoneOS device build can be packaged, not a simulator build.')
-    name = f"dou-yixia-{info['CFBundleShortVersionString']}-unsigned.ipa"
+    ipa_prefix = args.ipa_prefix or args.app_name
+    name = f"{ipa_prefix}-{info['CFBundleShortVersionString']}-unsigned.ipa"
     args.output.mkdir(parents=True, exist_ok=True)
     output = args.output.resolve() / name
     if output.exists() or output.with_suffix('.ipa.sha256').exists():
         parser.error(f'Refusing to overwrite an existing delivery: {output.name}')
     with tempfile.TemporaryDirectory(prefix='dou-yixia-ipa-') as temporary:
         root = Path(temporary)
-        staged = root / 'Payload' / 'dou-yixia.app'
+        staged = root / 'Payload' / f'{args.app_name}.app'
         staged.parent.mkdir()
         subprocess.run(['ditto', str(app), str(staged)], check=True)
-        # 包名表述统一 dou-yixia：包内 .app / CFBundleName / 可执行文件同名，
-        # 显示名仍是「dou一下」；bundle id 第二十七轮改为 com.douyixia.app
-        # （新 App 身份，存储键为 douyixia_*）。打包时写死校验，
-        # 防止工程配置漂移出别的 bundle id。
+        # 包内 .app / CFBundleName / 可执行文件同名（--app-name），
+        # 显示名走 CFBundleDisplayName 不动；bundle id 按 --bundle-id
+        # 写死校验，防止工程配置漂移出别的 bundle id。
+        if info.get('CFBundleIdentifier') != args.bundle_id:
+            parser.error(
+                f"Bundle id drift: built {info.get('CFBundleIdentifier')!r}, "
+                f"expected {args.bundle_id!r}")
         old_executable = info.get('CFBundleExecutable')
-        if old_executable and old_executable != 'dou-yixia':
-            (staged / old_executable).rename(staged / 'dou-yixia')
-        info['CFBundleIdentifier'] = 'com.douyixia.app'
-        info['CFBundleName'] = 'dou-yixia'
-        info['CFBundleExecutable'] = 'dou-yixia'
+        if old_executable and old_executable != args.app_name:
+            (staged / old_executable).rename(staged / args.app_name)
+        info['CFBundleIdentifier'] = args.bundle_id
+        info['CFBundleName'] = args.app_name
+        info['CFBundleExecutable'] = args.app_name
         with (staged / 'Info.plist').open('wb') as stream:
             plistlib.dump(info, stream, fmt=plistlib.FMT_BINARY)
         for path in staged.rglob('*'):

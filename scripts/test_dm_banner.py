@@ -7,7 +7,7 @@ import tempfile
 
 root = Path(__file__).resolve().parents[1]
 banner = (root / "dou-yixia/DYDMBanner.swift").read_text()
-scheme = (root / "dou-yixia.xcodeproj/xcshareddata/xcschemes/dou-yixia.xcscheme").read_text()
+scheme = (root / "dou-yixia.xcodeproj/xcshareddata/xcschemes/dou-liangxia.xcscheme").read_text()
 probe = (root / "dou-yixia/DYDMProbe.swift").read_text()
 start = banner.index("// BEGIN DYDMBannerPolicy\n")
 end = banner.index("// END DYDMBannerPolicy\n", start)

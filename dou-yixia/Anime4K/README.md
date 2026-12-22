@@ -5,5 +5,5 @@
 上游 LICENSE 随下载存为 `LICENSE.txt` 并打进 App 包）。
 
 效率 / 画质两条链（官方 Mode A 结构，手机档位缩放）见
-`dou-yixia/DDMPVPlayer.swift` 的 `DDAnime4KMode.shaderFiles`。
+`dou-liangxia/DDMPVPlayer.swift` 的 `DDAnime4KMode.shaderFiles`。
 本地没有这些文件时 mpv 兜底照常播，只是不挂着色器。

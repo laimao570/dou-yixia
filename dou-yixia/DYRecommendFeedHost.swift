@@ -104,7 +104,7 @@ extension DYRecommendFeedHost {
         saveSession()
         guard initialized else { return }
         while feed.loading {
-            do { try await Task.sleep(for: .milliseconds(100)) } catch { return }
+            do { try await ddSleep(milliseconds: Double(100)) } catch { return }
         }
         guard !Task.isCancelled else { return }
         if feed.items.isEmpty { await feed.loadMore(bridge) }
@@ -328,7 +328,7 @@ extension DYRecommendFeedHost {
     private func scheduleOnlineRecovery() {
         guard feed.onlineRecoveryTask == nil else { return }
         feed.onlineRecoveryTask = Task {
-            do { try await Task.sleep(for: .seconds(10)) } catch { return }
+            do { try await ddSleep(seconds: Double(10)) } catch { return }
             await resumeOnlineRecommendations()
             if !Task.isCancelled { feed.onlineRecoveryTask = nil }
         }
@@ -410,7 +410,7 @@ extension DYRecommendFeedHost {
         // 第十九轮追加：缓存聚焦（取消旧下载任务、排新下载、写索引）推迟到滑动落定后，
         // 不和起播/收尾动画抢主线程与带宽；快滑时只执行最后停稳那条的聚焦。
         Task(priority: .utility) {
-            try? await Task.sleep(for: .milliseconds(450))
+            try? await ddSleep(milliseconds: Double(450))
             guard !Task.isCancelled, DDNowPlaying.id == curID else { return }  // 结构体捕获是旧副本，用实时播放登记判停稳
             await DYVideoCache.shared.markWatched(curID)
             await DYVideoCache.shared.focus(current: currentItem, ahead: ahead)
@@ -515,7 +515,7 @@ extension DYRecommendFeedHost {
         var wasActive = true
         var wasMessagesVisible = false
         while !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(2))
+            try? await ddSleep(seconds: Double(2))
             if Task.isCancelled { return }
             let active = UIApplication.shared.applicationState == .active
             let messagesVisible = DYChatWebSession.shared.messagesAreVisible
@@ -681,19 +681,20 @@ struct DYOfflineLibraryScreen: View {
     let presentation: UUID
     @Environment(\.dismiss) private var dismiss
     @State private var fallbackBridge: DouyinBridge?
-    @State private var playback: DYListPlayback?
+    // iOS 15 兼容：@StateObject 不能可选，先持空播放列表，reload 填入离线条目
+    @StateObject private var playback = DYListPlayback(items: [], start: 0)
     @State private var initialized = false
     @State private var reloadRevision = 0
 
     var body: some View {
         Group {
-            if let bridge = interactionBridge ?? fallbackBridge, let playback, !playback.items.isEmpty {
+            if let bridge = interactionBridge ?? fallbackBridge, !playback.items.isEmpty {
                 DYListPlayer(bridge: bridge, title: "离线视频", playback: playback,
                              onAuthor: { _ in }, presentsAuthor: true, offlineLibrary: true)
             } else {
                 Group {
                     if initialized {
-                        ContentUnavailableView("暂无可播放的离线视频", systemImage: "airplane")
+                        DDContentUnavailableView("暂无可播放的离线视频", systemImage: "airplane")
                     } else {
                         ProgressView()
                     }
@@ -717,18 +718,18 @@ struct DYOfflineLibraryScreen: View {
     private func reload() async {
         let saved = await DYVideoCache.shared.offlineItems()
         guard !Task.isCancelled else { return }
-        if let playback {
-            playback.updateOfflineItems(saved)
-        } else if !saved.isEmpty {
-            if interactionBridge == nil { fallbackBridge = DouyinBridge() }
-            let checkpoint = DYOfflineVideoStore.loadCheckpoint()
-            let start = saved.firstIndex { $0.id == checkpoint?.id } ?? 0
-            let state = DYListPlayback(items: saved, start: start)
-            if let checkpoint, checkpoint.id == state.currentID {
-                state.restoreOfflineCheckpoint(checkpoint)
+        let firstLoad = playback.items.isEmpty
+        if !saved.isEmpty, interactionBridge == nil, fallbackBridge == nil {
+            fallbackBridge = DouyinBridge()
+        }
+        playback.updateOfflineItems(saved)
+        if firstLoad, !saved.isEmpty {
+            if let checkpoint = DYOfflineVideoStore.loadCheckpoint(),
+               saved.contains(where: { $0.id == checkpoint.id }) {
+                playback.currentID = checkpoint.id
+                playback.restoreOfflineCheckpoint(checkpoint)
             }
             DDPlayback.shared.beginOfflineLibrary(presentation)
-            playback = state
         }
         initialized = true
     }

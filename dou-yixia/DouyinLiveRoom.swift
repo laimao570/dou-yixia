@@ -36,6 +36,7 @@ extension DYLiveRoom {
     }
 }
 
+
 /// 进房接口（webcast/room/web/enter）只用来换 H.264 播放线路：匿名直连，不经过隐藏网页、不带登录 cookie。
 /// 2026-11-28 实测：经隐藏网页（带登录 + 页面签名）发出去回 200 空包；只带一个匿名 ttwid 直连则稳定返回，约 0.4 秒。
 /// 只拿流地址，不碰账号，所以就算被风控也牵连不到登录。
@@ -120,7 +121,7 @@ enum DYLiveEnterClient {
 }
 
 enum DDLogWriter {
-    static let queue = DispatchQueue(label: "douyixia.log", qos: .utility)
+    static let queue = DispatchQueue(label: "\(DDBrand.id).log", qos: .utility)
     /// 带月-日，跨天也能分清
     nonisolated(unsafe) static let formatter: DateFormatter = { let f = DateFormatter(); f.dateFormat = "MM-dd HH:mm:ss"; return f }()
     nonisolated(unsafe) private static var handle: FileHandle?
@@ -557,7 +558,7 @@ final class DYLiveModel: ObservableObject {
                 guard let audio = c?.mediaPlayer.audio else { break }
                 if audio.volume != 0 { audio.volume = 0 }
                 if audio.isMuted { audio.isMuted = false }
-                try? await Task.sleep(for: .milliseconds(CACurrentMediaTime() - t0 < 3 ? 30 : 200))
+                try? await ddSleep(milliseconds: Double(CACurrentMediaTime() - t0 < 3 ? 30 : 200))
             }
         }
         warmCap?.cancel()
@@ -566,7 +567,7 @@ final class DYLiveModel: ObservableObject {
             warmCap = Task { @MainActor [weak self] in await self?.capturePreview(roomID: roomID, controller: c) }
         } else {
             warmCap = Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .seconds(DYLivePreloadPolicy.fullMaxSeconds))
+                try? await ddSleep(seconds: Double(DYLivePreloadPolicy.fullMaxSeconds))
                 guard !Task.isCancelled else { return }
                 self?.releaseWarm(reason: "cap")
             }
@@ -579,7 +580,7 @@ final class DYLiveModel: ObservableObject {
         let t0 = CACurrentMediaTime()
         while !Task.isCancelled, warm?.controller === c, CACurrentMediaTime() - t0 < DYLivePreloadPolicy.previewProbeSeconds {
             if c.mediaPlayer.hasVideoOut, c.videoSize.width > 0, c.current > 0 { break }
-            try? await Task.sleep(for: .milliseconds(100))
+            try? await ddSleep(milliseconds: Double(100))
         }
         guard !Task.isCancelled, warm?.controller === c else { return }
         guard c.mediaPlayer.hasVideoOut, c.videoSize.width > 0 else {
@@ -602,12 +603,12 @@ final class DYLiveModel: ObservableObject {
         releaseWarm(reason: image == nil ? "preview-miss" : "preview-done")
         guard image != nil else { return }
         Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(DYLivePreloadPolicy.previewFreshSeconds + 1))
+            try? await ddSleep(seconds: Double(DYLivePreloadPolicy.previewFreshSeconds + 1))
             self?.updateWarmNext()
         }
     }
 
-    private static let snapshotQueue = DispatchQueue(label: "douyixia.live.preview", qos: .userInitiated)
+    private static let snapshotQueue = DispatchQueue(label: "\(DDBrand.id).live.preview", qos: .userInitiated)
 
     /// 截当前画面。VLCKit 截不到图时会直接 @throw NSException（见 DYLiveAmbient），交给 DDTryObjC 接住当没截到。
     private static func snapshot(_ c: VLCPlayerController) async -> UIImage? {
@@ -747,7 +748,7 @@ final class DYLiveModel: ObservableObject {
         holdingH264 = room.id
         let id = room.id
         Task { [weak self] in
-            try? await Task.sleep(for: .seconds(DYLiveH264Upgrade<DYLiveRoom>.waitLimit))
+            try? await ddSleep(seconds: Double(DYLiveH264Upgrade<DYLiveRoom>.waitLimit))
             guard let self, self.holdingH264 == id, self.h264.giveUp(id) else { return }
             self.holdingH264 = nil
             Self.log("DDLIVE_H264 room=\(id) wait-timeout")
@@ -1039,7 +1040,7 @@ final class DYLiveModel: ObservableObject {
         let slowNetwork = (probeResults.values.min() ?? 0) > 1.0
         let budget = flv ? (slowNetwork ? 8 : 6) : (slowNetwork ? 12 : 10)
         retryTask = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(budget)) } catch { return }
+            do { try await ddSleep(seconds: Double(budget)) } catch { return }
             guard let self else { return }
             guard DYLivePlaybackGate.acceptEvent(currentGeneration: self.streamGeneration, eventGeneration: generation, ownerRoomID: self.loadedRoom, eventRoomID: self.loadedRoom),
                   !self.ready, self.liveCanProgress else { return }
@@ -1053,7 +1054,7 @@ final class DYLiveModel: ObservableObject {
         stallTask?.cancel()
         stallTask = Task { [weak self] in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1))
+                try? await ddSleep(seconds: Double(1))
                 guard let self, !Task.isCancelled else { return }
                 self.checkStall(generation: generation)
             }
@@ -1153,7 +1154,7 @@ final class DYLiveModel: ObservableObject {
         retryTask?.cancel()
         let generation = streamGeneration
         retryTask = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(6)) } catch { return }
+            do { try await ddSleep(seconds: Double(6)) } catch { return }
             guard let self else { return }
             guard DYLivePlaybackGate.acceptEvent(currentGeneration: self.streamGeneration, eventGeneration: generation, ownerRoomID: self.loadedRoom, eventRoomID: self.loadedRoom),
                   self.liveCanProgress else { return }
@@ -1256,7 +1257,16 @@ final class DYLiveModel: ObservableObject {
         stop()
         playbackError = nil
         error = nil
-        rooms = [room]
+        // 进房保留整条列表做上下滑换台（洋洋 2026-12-22：只带一间房滑不动）。
+        // 点开的这一间不在列表里就插到当前位；列表太短时进房后自动补拉（见 entered onChange）。
+        if let i = rooms.firstIndex(where: { $0.id == room.id }) {
+            rooms[i] = room
+        } else if rooms.isEmpty {
+            rooms = [room]
+        } else {
+            let at = currentID.flatMap { id in rooms.firstIndex(where: { $0.id == id }) } ?? 0
+            rooms.insert(room, at: at)
+        }
         currentID = room.id
         entered = true
         clean = false
@@ -1647,7 +1657,7 @@ struct DYLiveFeed: View {
     @ObservedObject var model: DYLiveModel
     let onWeb: (URL) -> Void
     var active = true
-    /// 顶栏在 `douyixia.feed` 坐标里的框。位置仍由顶栏自己决定，这里只用来把按钮放到它下面。
+    /// 顶栏在 `\(DDBrand.id).feed` 坐标里的框。位置仍由顶栏自己决定，这里只用来把按钮放到它下面。
     var topChrome: CGRect = .zero
     var screenInsets: EdgeInsets = .init()
     /// 保留左上角「发现更多 / 正在直播」。
@@ -1825,9 +1835,9 @@ struct DYLiveFeed: View {
             .frame(width: geo.size.width, height: geo.size.height)
             .clipped()
             .onAppear { syncViewport(minY: viewport.minY, maxY: viewport.maxY) }
-            .onChange(of: viewport) { _, frame in syncViewport(minY: frame.minY, maxY: frame.maxY) }
-            .onChange(of: layout.stable) { _, memory in layoutMemory = memory }
-            .onChange(of: layout.stable.decision.layout) { _, kind in
+            .ddOnChange(of: viewport) { _, frame in syncViewport(minY: frame.minY, maxY: frame.maxY) }
+            .ddOnChange(of: layout.stable) { _, memory in layoutMemory = memory }
+            .ddOnChange(of: layout.stable.decision.layout) { _, kind in
                 if !DYLiveLayoutToggle.manualApplies(active: forceImmersive, anchored: immersiveAnchor, eligible: kind) {
                     forceImmersive = false
                 }
@@ -1835,7 +1845,7 @@ struct DYLiveFeed: View {
         }
         // 进直播间：隐藏时间 / 信号（官方同款，横屏时它们会盖住右上角的在线人数）；预览时照常显示。
         // 直播页嵌在分页容器里，statusBarHidden 挂这里传不到窗口，改由根视图按 DDStatusBarPolicy 藏
-        .onChange(of: active && model.entered, initial: true) { _, hide in DDStatusBarPolicy.shared.liveRoom = hide }
+        .ddOnChange(of: active && model.entered, initial: true) { _, hide in DDStatusBarPolicy.shared.liveRoom = hide }
         .onDisappear { DDStatusBarPolicy.shared.liveRoom = false }
         .onLiveHingeChange { status in
             hingeStatus = status
@@ -1850,7 +1860,7 @@ struct DYLiveFeed: View {
             model.activate()
             if model.isFollowedCatalog, currentRoom?.liveStreams.isEmpty == true { model.playbackError = nil }
         }
-        .onChange(of: active) { _, value in
+        .ddOnChange(of: active) { _, value in
             if value {
                 followStripExpanded = false
                 model.activate()
@@ -1873,7 +1883,7 @@ struct DYLiveFeed: View {
             // 弹幕里的 [表情] 要换成官方表情图（跟评论区同一套，已加载过不会重复拉）
             Task { await DYEmojiStore.shared.load(bridge: bridge) }
         }
-        .onChange(of: model.currentID) { _, id in
+        .ddOnChange(of: model.currentID) { _, id in
             if let id, scrollID != id { scrollID = id }
             inputFocused = false
             presentCurrentRoom()
@@ -1892,7 +1902,7 @@ struct DYLiveFeed: View {
             // 预览预热：官网页面渲染输入框要十几秒，停留 0.7 秒没翻走就先开起来，
             // 但快速上下翻台不会每间都开一次评论网页。
             if !model.entered {
-                do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
+                do { try await ddSleep(milliseconds: Double(700)) } catch { return }
                 guard !Task.isCancelled, id == chatTarget else { return }
             }
             chat.open(id)
@@ -1901,8 +1911,12 @@ struct DYLiveFeed: View {
             // 从网页版登录回来：隐藏页还停在登录墙，重载一次才会渲染输入框
             if chat.composer == .loginRequired { chat.refresh() }
         }
-        .onChange(of: model.entered) { _, entered in
-            if entered { dismissPreviewOverlays() }
+        .ddOnChange(of: model.entered) { _, entered in
+            if entered {
+                dismissPreviewOverlays()
+                inputFocused = false; keyboardOverlap = 0
+                if model.rooms.count < 5, !model.isFollowedVisit { Task { await model.load(bridge) } }
+            }
             else {
                 inputFocused = false
                 // 退出直接回主界面，不停直播预览
@@ -1910,17 +1924,17 @@ struct DYLiveFeed: View {
                 if model.isFollowedCatalog, currentRoom?.liveStreams.isEmpty == true { presentCurrentRoom() }
             }
         }
-        .onChange(of: model.catalogResolveNonce) { _, _ in presentCurrentRoom() }
-        .onChange(of: model.isFollowedVisit) { _, followed in
+        .ddOnChange(of: model.catalogResolveNonce) { _, _ in presentCurrentRoom() }
+        .ddOnChange(of: model.isFollowedVisit) { _, followed in
             if !followed, model.rooms.isEmpty { Task { await model.load(bridge, reset: true) } }
         }
-        .onChange(of: showFollowLive) { _, shown in
+        .ddOnChange(of: showFollowLive) { _, shown in
             if shown { cancelFollowPick() }
         }
-        .onChange(of: classicPreviewChrome) { _, _ in
+        .ddOnChange(of: classicPreviewChrome) { _, _ in
             dismissPreviewOverlays()
         }
-        .onChange(of: bridge.followSession) { _, _ in
+        .ddOnChange(of: bridge.followSession) { _, _ in
             cancelFollowPick()
             model.invalidateFollowLive()
             Task { await model.loadFollowLive(bridge) }
@@ -1951,11 +1965,11 @@ struct DYLiveFeed: View {
                     selectedCategory = "featured"; categoryHint = nil
                 }
             }
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
+            .ddPresentationDetents([.medium, .large])
+            .ddPresentationDragIndicator(.visible)
         }
         .sheet(item: $liveAuthor, onDismiss: { DDPlayback.shared.releaseCover() }) { author in
-            NavigationStack {
+            DDNavStack {
                 DYAuthorScreen(bridge: bridge, author: author, onWeb: { url in
                     liveAuthor = nil
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { onWeb(url) }
@@ -1972,7 +1986,7 @@ struct DYLiveFeed: View {
                 showFollowLive = false
                 onWeb(DouyinWeb.home)
             }
-            .presentationDragIndicator(.visible)
+            .ddPresentationDragIndicator(.visible)
         }
     }
 
@@ -2068,7 +2082,7 @@ struct DYLiveFeed: View {
     /// 遮挡区和折痕改成窗格内的内边距：整段平移会把左侧按钮和第一颗头像推出外屏。
     private func previewChrome(in geo: GeometryProxy, pane: CGRect) -> (top: CGFloat, leading: CGFloat, trailing: CGFloat, stripTrailing: CGFloat, stripTail: CGFloat) {
         let paneAtTop = pane.minY < 24
-        let feedTop = geo.frame(in: .named("douyixia.feed")).minY
+        let feedTop = geo.frame(in: .named("\(DDBrand.id).feed")).minY
         let top = paneAtTop
             ? DYLivePreviewChrome.buttonOriginY(
                 feedMinY: feedTop,
@@ -2173,7 +2187,7 @@ struct DYLiveFeed: View {
                     }
                 }
             }
-            .scrollIndicators(.hidden)
+            .ddScrollIndicators(.hidden)
             .accessibilityIdentifier("live.categoryStrip")
         }
         .foregroundStyle(foreground)
@@ -2319,7 +2333,7 @@ struct DYLiveFeed: View {
             .padding(.leading, 2)
             .padding(.trailing, 2 + scrollTail)
         }
-        .scrollIndicators(.hidden)
+        .ddScrollIndicators(.hidden)
         .themeShadow(.mediaLabel)
         .accessibilityIdentifier("live.follow.strip")
     }
@@ -2414,17 +2428,16 @@ struct DYLiveFeed: View {
                                    previewFillTop: previewFillTop,
                                    previewFillTrailing: previewFillTrailing,
                                    avoidsRail: !classicPreviewChrome)
-                        .containerRelativeFrame([.horizontal, .vertical])
+                        .ddContainerRelativeFrame([.horizontal, .vertical])
                         .contentShape(Rectangle())
                         .accessibilityHidden(!isCurrent)
                         .id(room.id)
                 }
-            }.scrollTargetLayout()
+            }.ddScrollTargetLayout()
         }
-        .scrollTargetBehavior(.paging)
-        .scrollPosition(id: $scrollID)
-        .scrollIndicators(.hidden)
-        .scrollDismissesKeyboard(.interactively)
+        .ddScrollPaging(id: $scrollID, ids: model.rooms.map(\.id))
+        .ddScrollIndicators(.hidden)
+        .ddScrollDismissesKeyboard(.interactively)
         .ignoresSafeArea(.container, edges: .bottom)
         .ignoresSafeArea(.keyboard)
         .background(DYLivePagingKeyboardLock(locked: keyboardLocksPaging))
@@ -2463,12 +2476,12 @@ struct DYLiveFeed: View {
                     return
                 }
                 scrollEndTask = Task {
-                    try? await Task.sleep(for: .milliseconds(600))
+                    try? await ddSleep(milliseconds: Double(600))
                     guard !Task.isCancelled else { return }
                     userScrolling = false; gestureStartID = nil
                 }
             })
-        .onChange(of: scrollID) { _, id in
+        .ddOnChange(of: scrollID) { _, id in
             // 键盘把分页视口顶偏时，把位置钉回当前房间，不接受这次换台。
             if keyboardLocksPaging {
                 if id != model.currentID { pinCurrentPage() }
@@ -2547,8 +2560,8 @@ private struct DYLiveCommentInput: View {
                         .font(.subheadline).foregroundStyle(DDPalette.textPrimary).focused($inputFocused)
                         .submitLabel(.send).onSubmit(sendComment)
                         .accessibilityIdentifier("live.chat.input")
-                        .onChange(of: inputFocused) { _, focused in onFocus(focused); if focused { emojiOpen = false } }
-                        .onChange(of: draft) { _, text in if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { queuedSend = nil } }
+                        .ddOnChange(of: inputFocused) { _, focused in onFocus(focused); if focused { emojiOpen = false } }
+                        .ddOnChange(of: draft) { _, text in if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { queuedSend = nil } }
                     Button {
                         inputFocused = false
                         withAnimation(.easeOut(duration: 0.2)) { emojiOpen.toggle() }
@@ -2583,7 +2596,7 @@ private struct DYLiveCommentInput: View {
                 }
             }
         }
-        .onChange(of: chat.composer) { _, state in
+        .ddOnChange(of: chat.composer) { _, state in
             switch state {
             case .ready:
                 guard let queued = queuedSend else { return }
@@ -2688,9 +2701,9 @@ private struct DYLiveRoomPage: View {
     @Environment(\.horizontalSizeClass) private var hSize
     @AppStorage(DYLiveBackgroundSound.storageKey) private var backgroundSound = false
     /// 横屏飞过式弹幕开关（直播间「更多」里可关）
-    @AppStorage("douyixia_live_fly_danmaku_v1") private var flyDanmakuOn = true
+    @AppStorage(DDBrand.key("live_fly_danmaku_v1")) private var flyDanmakuOn = true
     /// 横屏弹幕大字开关：打开后字号从 16 提到 22（直播间「更多」里切）
-    @AppStorage("douyixia_live_danmaku_bigfont_v1") private var bigDanmakuFont = false
+    @AppStorage(DDBrand.key("live_danmaku_bigfont_v1")) private var bigDanmakuFont = false
     /// 飘屏弹幕：评论不再堆在左下角，而是像视频弹幕一样从顶部区域飘过，前面带昵称（直播间「更多」里切）
     @AppStorage(DYLiveFloatDanmaku.key) private var floatDanmaku = false
     @AppStorage(DYDanmakuStyle.fontSizeKey) private var videoDanmakuFont = DYDanmakuStyle.defaultFontSize
@@ -2758,7 +2771,7 @@ private struct DYLiveRoomPage: View {
         Task {
             if let tip = await onLike() {
                 likeToast = tip
-                try? await Task.sleep(for: .seconds(1.6))
+                try? await ddSleep(seconds: Double(1.6))
                 if likeToast == tip { likeToast = nil }
             }
         }
@@ -2831,13 +2844,23 @@ private struct DYLiveRoomPage: View {
                 // 只认「点」，不吃拖动，上下滑换台、横滑清屏照旧。清屏状态下也允许点赞（官方清屏后双击也出爱心）。
                 if isCurrent && model.entered {
                     GeometryReader { g in
-                        Color.clear.contentShape(Rectangle())
-                            .onTapGesture(count: 2, coordinateSpace: .local) { point in
-                                wakeChrome()
-                                likeTapped(at: point, in: g.size)
-                            }
-                            // 单击只负责把隐藏的控件叫回来，不拦截双击点赞。
-                            .simultaneousGesture(TapGesture(count: 1).onEnded { _ in wakeChrome() })
+                        // 带坐标的 onTapGesture 是 iOS 16+；iOS 15 双击点赞照常，爱心落点降级为画面中心
+                        if #available(iOS 16, *) {
+                            Color.clear.contentShape(Rectangle())
+                                .onTapGesture(count: 2, coordinateSpace: .local) { point in
+                                    wakeChrome()
+                                    likeTapped(at: point, in: g.size)
+                                }
+                                // 单击只负责把隐藏的控件叫回来，不拦截双击点赞。
+                                .simultaneousGesture(TapGesture(count: 1).onEnded { _ in wakeChrome() })
+                        } else {
+                            Color.clear.contentShape(Rectangle())
+                                .onTapGesture(count: 2) {
+                                    wakeChrome()
+                                    likeTapped(at: CGPoint(x: g.size.width / 2, y: g.size.height / 2), in: g.size)
+                                }
+                                .simultaneousGesture(TapGesture(count: 1).onEnded { _ in wakeChrome() })
+                        }
                     }
                     .accessibilityIdentifier("live.room.doubleTapLike")
                 }
@@ -2899,7 +2922,7 @@ private struct DYLiveRoomPage: View {
                         foldActive: DYDuoMetrics.foldIsActive(geo))
                     VStack {
                         // 顶部一排贴到右边缘：缩放 / 退出按钮在最右；右侧预留的那一列只让给底部一排
-                        header(showsClose: !closeOnBottom)
+                        header(showsClose: !closeOnBottom, availableWidth: interaction.width - 36)
                         Spacer(minLength: 12)
                         HStack(alignment: .bottom, spacing: 12) {
                             VStack(alignment: .leading, spacing: 12) {
@@ -2908,6 +2931,7 @@ private struct DYLiveRoomPage: View {
                                 if !isLandscape, floatDanmaku ? ticker != nil : (!messages.isEmpty || ticker != nil) {
                                     DYLiveChatOverlay(messages: floatDanmaku ? [] : messages, ticker: ticker, rows: floatDanmaku ? 1 : 8)
                                 }
+                                if let product = room.product { DYProductPill(product: product, foreground: foreground) }
                                 // 底部一排（官方同款）：输入框（表情在框里）· 礼物 · 转发 · 更多。底对齐：表情面板展开时别的按钮不跟着飘上去
                                 HStack(alignment: .bottom, spacing: 8) {
                                     input
@@ -2921,8 +2945,8 @@ private struct DYLiveRoomPage: View {
                                     .buttonStyle(.plain)
                                     .accessibilityLabel("送礼物（打开官网直播间）")
                                     .accessibilityIdentifier("live.room.gift")
-                                    ShareLink(item: room.webURL, subject: Text(room.owner),
-                                              message: Text(room.title.isEmpty ? "\(room.owner) 正在直播" : "\(room.owner) 正在直播：\(room.title)")) {
+                                    DDShareLink(item: room.webURL, subject: room.owner,
+                                                message: room.title.isEmpty ? "\(room.owner) 正在直播" : "\(room.owner) 正在直播：\(room.title)") {
                                         Image(systemName: "arrowshape.turn.up.right.fill").font(.system(size: 17, weight: .semibold))
                                             .foregroundStyle(DDPalette.textPrimary)
                                             .frame(width: 40, height: 40).ddMediaGlassCircle()
@@ -2934,7 +2958,7 @@ private struct DYLiveRoomPage: View {
                                     Menu {
                                     Button("清屏", systemImage: "rectangle") { model.clean = true }
                                     Button((orientation.landscape || geo.size.width > geo.size.height) ? "退出横屏" : "横屏观看",
-                                           systemImage: (orientation.landscape || geo.size.width > geo.size.height) ? "rectangle.portrait" : "rectangle.landscape.rotate") {
+                                           systemImage: (orientation.landscape || geo.size.width > geo.size.height) ? "rectangle.portrait" : "arrow.up.left.and.arrow.down.right") {
                                         orientation.switchFrom(orientation.landscape || geo.size.width > geo.size.height)
                                     }
                                     .accessibilityIdentifier("live.room.landscape.menu")
@@ -3046,15 +3070,15 @@ private struct DYLiveRoomPage: View {
             .foregroundStyle(foreground)
             .task(id: chromeIdleToken) {
                 guard isCurrent, model.entered, isLandscape, !model.clean, keyboardOverlap <= 0 else { return }
-                try? await Task.sleep(for: .seconds(5))
+                try? await ddSleep(seconds: Double(5))
                 guard !Task.isCancelled else { return }
                 await MainActor.run {
                     guard isCurrent, model.entered, isLandscape, !model.clean, keyboardOverlap <= 0 else { return }
                     withAnimation(.easeInOut(duration: 0.25)) { chromeHidden = true }
                 }
             }
-            .onChange(of: isLandscape) { _, _ in wakeChrome() }
-            .onChange(of: model.entered) { _, _ in wakeChrome() }
+            .ddOnChange(of: isLandscape) { _, _ in wakeChrome() }
+            .ddOnChange(of: model.entered) { _, _ in wakeChrome() }
             .overlay(alignment: .topLeading) {
                 // 横屏按钮跟画面走：右边缘内缩（横屏时再让开刘海侧安全区），垂直居中。
                 // 不再顶进主播栏那一排，也不跟底部输入框/关闭按钮抢宽度。
@@ -3130,11 +3154,21 @@ private struct DYLiveRoomPage: View {
             placeholder: { theme.media.chromeFill.color(for: scheme) }
             .frame(width: 36, height: 36).clipShape(Circle())
     }
-    private func header(showsClose: Bool) -> some View {
+    // iOS 15 兼容：ViewThatFits（16+）改按可用宽度估算三档——
+    // 头像条一行 / 只留在线人数一行 / 观众条换第二行。估算偏保守时
+    // 提前换行，偏宽松时主播名在 HStack 里截断，观众条不会消失。
+    @ViewBuilder
+    private func header(showsClose: Bool, availableWidth: CGFloat) -> some View {
         let hasViewers = stats.online != nil || stats.topViewers?.isEmpty == false
-        return ViewThatFits(in: .horizontal) {
+        let nameWidth = room.owner.reduce(CGFloat(0)) { $0 + ($1.isASCII ? 9 : 16) }
+        let followWidth: CGFloat = (room.ownerAuthor != nil && !ownerFollowed) ? 56 : 0
+        let ownerWidth = 60 + nameWidth + followWidth
+        let closeWidth: CGFloat = showsClose ? 94 : 0
+        if !hasViewers || ownerWidth + 158 + closeWidth <= availableWidth {
             headerRow(showsClose: showsClose, viewers: hasViewers ? .avatars : .none)
-            if hasViewers { headerRow(showsClose: showsClose, viewers: .countOnly) }
+        } else if ownerWidth + 84 + closeWidth <= availableWidth {
+            headerRow(showsClose: showsClose, viewers: .countOnly)
+        } else {
             // 竖屏窄屏：主播名较长时一行放不下，在线人数 / 观众头像换到第二行，不再整个消失
             VStack(alignment: .leading, spacing: 6) {
                 headerRow(showsClose: showsClose, viewers: .none)
@@ -3174,7 +3208,7 @@ private struct DYLiveRoomPage: View {
                             // 官方：进房后名字下面写「本场点赞」；还没收到时先用列表里的在看人数
                             Text(stats.likeTotal.map { "\(DYLiveRoomStats.short($0))本场点赞" } ?? "\(room.viewers) 在看")
                                 .font(.caption2).monospacedDigit().lineLimit(1).fixedSize()
-                                .contentTransition(.numericText())
+                                .ddContentTransition(.numericText())
                                 .accessibilityIdentifier("live.room.likes")
                         }
                     }
@@ -3219,7 +3253,7 @@ private struct DYLiveRoomPage: View {
         DYLiveModel.log("DDLIVE_FOLLOW room=\(room.id) ok=\(failure == nil)")
         followMsg = failure
         guard failure != nil else { return }
-        try? await Task.sleep(for: .seconds(3))
+        try? await ddSleep(seconds: Double(3))
         if followMsg == failure { followMsg = nil }
     }
     private func viewerStrip(avatars: Bool) -> some View {
@@ -3238,7 +3272,7 @@ private struct DYLiveRoomPage: View {
             if let n = stats.online {
                 Text(DYLiveRoomStats.short(n))
                     .font(.footnote.weight(.semibold)).monospacedDigit()
-                    .contentTransition(.numericText())
+                    .ddContentTransition(.numericText())
                     .foregroundStyle(DDPalette.textPrimary)
                     .padding(.horizontal, 10).frame(height: 30)
                     .ddSystemGlassStatic(in: .capsule)
@@ -3599,7 +3633,7 @@ private struct DYLiveCategories: View {
     let selection: DYLiveZone?
     let onSelect: (DYLiveZone?) -> Void
     var body: some View {
-        NavigationStack {
+        DDNavStack {
             ScrollView {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 130))], spacing: 14) {
                     ForEach([nil] + DYLiveZone.all.map(Optional.some), id: \.self) { zone in
@@ -3823,7 +3857,7 @@ private struct DYFollowLiveSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        DDNavStack {
             Group {
                 switch model.phase {
                 case .idle, .loading:
@@ -3872,12 +3906,12 @@ private struct DYFollowLiveSheet: View {
             DYFollowFoldReader { foldActive = $0 }
         }
         .background(Color.ddBackground.ignoresSafeArea())
-        .presentationDetents([.height(sheetDetent)])
-        .presentationBackground(Color.ddBackground)
-        .presentationDragIndicator(.visible)
+        .ddPresentationDetents([.height(sheetDetent)])
+        .ddPresentationBackground(Color.ddBackground)
+        .ddPresentationDragIndicator(.visible)
 
         .task { model.reload(bridge) }
-        .onChange(of: bridge.followSession) { _, _ in
+        .ddOnChange(of: bridge.followSession) { _, _ in
             model.rooms = []
             model.reload(bridge)
         }
@@ -3936,7 +3970,7 @@ private struct DYFollowLiveSheet: View {
             }
             .padding(.vertical, DYFollowLiveSheetLayout.listVerticalPadding)
         }
-        .scrollBounceBehavior(.basedOnSize)
+        .ddScrollBounceBehavior(.basedOnSize)
         .accessibilityIdentifier("live.follow.list")
     }
 
@@ -3974,7 +4008,7 @@ private struct DYFollowFoldReader: View {
             let active = DYDuoMetrics.foldIsActive(geo)
             Color.clear
                 .onAppear { onChange(active) }
-                .onChange(of: active) { _, value in onChange(value) }
+                .ddOnChange(of: active) { _, value in onChange(value) }
         }
         .allowsHitTesting(false)
     }

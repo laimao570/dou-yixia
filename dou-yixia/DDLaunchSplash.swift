@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// 冷启动开屏：与项目图标、名称对齐——蓝底（AppIcon 同色 #1A6EE0）+
-/// 项目 AppIcon 原图（LaunchIcon 资源，由 AppIcon 同图缩放）入场，
-/// 汇聚后真的只抖一下，文字「dou一下 / 刷抖音也有很多种方式」随后浮现，
+/// 项目 AppIcon 原图（LaunchIcon 资源，由dou一下双包自己的 AppIcon 同图缩放）入场，
+/// 汇聚后真的只抖一下，文字「dou一下双包 / 刷抖音也有很多种方式」随后浮现，
 /// 整体淡出露出已在加载的首页。
 /// 只在冷启动出现一次（根视图 @State），回前台不重播；点按可跳过；
 /// 首页在开屏底下照常创建加载，开屏不拖慢首屏数据。
@@ -10,6 +10,7 @@ struct DDLaunchSplash: View {
     let onFinish: () -> Void
 
     /// 调试探针 / 本地视频入口不播开屏，免得挡住截图与自动化。
+    /// 探针环境变量在本仓仍是 DOUYIXIA_ 前缀（与 DouYixiaApp 入口一致）。
     static var shouldShow: Bool {
         let env = ProcessInfo.processInfo.environment
         if env.keys.contains(where: { $0.hasPrefix("DOUYIXIA_") }) { return false }
@@ -37,7 +38,7 @@ struct DDLaunchSplash: View {
             VStack(alignment: .center, spacing: 30) {
                 logo
                 VStack(alignment: .center, spacing: 12) {
-                    Text("dou一下")
+                    Text(DDBrand.displayName)
                         .font(.system(size: 42, weight: .heavy))
                         .tracking(2)
                         // tracking 会在末字后也留一份间距，补回一半，
@@ -70,7 +71,7 @@ struct DDLaunchSplash: View {
         .onTapGesture { finish() }
         .statusBarHidden(true)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("dou一下，刷抖音也有很多种方式")
+        .accessibilityLabel("\(DDBrand.displayName)，刷抖音也有很多种方式")
         .accessibilityAddTraits(.isButton)
         .accessibilityHint("点按跳过开屏")
         .task { await play() }
@@ -92,17 +93,17 @@ struct DDLaunchSplash: View {
         withAnimation(.spring(response: 0.5, dampingFraction: 0.78)) {
             appeared = true
         }
-        try? await Task.sleep(for: .milliseconds(reduceMotion ? 650 : 540))
+        try? await ddSleep(milliseconds: Double(reduceMotion ? 650 : 540))
         guard !finished else { return }
         if !reduceMotion {
             // 真的就抖一下：一组衰减横移后停稳，不循环。
             for x: CGFloat in [-7, 6, -4, 2, 0] {
                 withAnimation(.linear(duration: 0.045)) { shakeX = x }
-                try? await Task.sleep(for: .milliseconds(45))
+                try? await ddSleep(milliseconds: Double(45))
                 guard !finished else { return }
             }
         }
-        try? await Task.sleep(for: .milliseconds(reduceMotion ? 250 : 620))
+        try? await ddSleep(milliseconds: Double(reduceMotion ? 250 : 620))
         finish()
     }
 
@@ -111,7 +112,7 @@ struct DDLaunchSplash: View {
         finished = true
         withAnimation(.easeIn(duration: 0.32)) { exiting = true }
         Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(340))
+            try? await ddSleep(milliseconds: Double(340))
             onFinish()
         }
     }

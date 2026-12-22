@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""第二十轮：主页全局去重 + 退出重进黑闪 + 通知页只留 dou一下 更新。"""
+"""第二十轮：主页全局去重 + 退出重进黑闪 + 通知页只留 dou 两下 更新。"""
 import pathlib
 root = pathlib.Path(__file__).resolve().parent.parent
 home = (root / "dou-yixia/DDHomeLayouts.swift").read_text()
@@ -69,7 +69,7 @@ checks = [
     ("远程通知源断开", "notices.json" not in notices and "URLSession" not in notices),
     ("通知只留内置更新", "_ = remote" in notices and "DDUpdateNotices.all.sorted" in notices),
     ("旧通知缓存清理", "removeObject(forKey: Self.cacheKey)" in notices),
-    ("设置副标题更新内容", "dou一下 更新内容" in settings),
+    ("设置副标题更新内容", "dou 两下 更新内容" in settings),
 ]
 failed = [n for n, ok in checks if not ok]
 for n, ok in checks:

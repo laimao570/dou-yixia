@@ -235,14 +235,14 @@ struct DYImageGallery: View {
             }
         }
         // simultaneous：不抢 TabView 左右翻图的滑动；双击点赞优先，单击暂停/继续音乐
-        .simultaneousGesture(SpatialTapGesture(count: 2).exclusively(before: TapGesture(count: 1)).onEnded { value in
-            switch value {
-            case .first(let tap):
-                // 与视频同口径：双击顶部带（约 110pt 内）刷新拉新一批，其余双击点赞
-                if let onDoubleTapTop, tap.location.y <= 110 { onDoubleTapTop() } else { onDoubleTap?() }
-            case .second: audio.togglePause()
-            }
-        })
+        // iOS 17+ 带双击落点：顶部带（约 110pt 内）双击刷新、其余双击点赞（与视频同口径）；
+        // iOS 15/16 降级 TapGesture 无落点（point 为 nil），双击统一点赞，顶部刷新不触发。
+        .modifier(DDDoubleSingleTapModifier(
+            onDoubleTap: { point in
+                if let onDoubleTapTop, let point, point.y <= 110 { onDoubleTapTop() } else { onDoubleTap?() }
+            },
+            onSingleTap: { audio.togglePause() }
+        ))
         .accessibilityIdentifier("douyin.gallery")
         .onAppear {
             let uncovered = DDPlayback.shared.isUncovered(level: coverLevel)
@@ -261,17 +261,17 @@ struct DYImageGallery: View {
             DDPlayback.shared.unregister(playbackID)
             audio.teardown()
         }
-        .onChange(of: isActive) { _, active in
+        .ddOnChange(of: isActive) { _, active in
             syncAudio(url: musicURL, active: active, muted: muted)
             if active { prefetch() }
         }
-        .onChange(of: muted) { _, m in
+        .ddOnChange(of: muted) { _, m in
             syncAudio(url: musicURL, active: isActive, muted: m)
         }
-        .onChange(of: musicURL) { _, url in
+        .ddOnChange(of: musicURL) { _, url in
             syncAudio(url: url, active: isActive, muted: muted)
         }
-        .onChange(of: images) { _, list in
+        .ddOnChange(of: images) { _, list in
             if !list.isEmpty { prefetch() }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in

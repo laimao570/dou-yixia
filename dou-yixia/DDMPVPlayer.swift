@@ -2,6 +2,9 @@ import SwiftUI
 import UIKit
 // mpv 兜底内核（试点）：MPVKit LGPL 版（mpvkit/MPVKit 1.1.1，mpv 0.42 / FFmpeg n9.1）。
 // 只接 ShortVideoPlayer 的 startVLC 兜底位；信息流 AVPlayer 主力与直播间 VLC 都不动。
+// dou一下双包 iOS 15 兼容：MPVKit Package 声明 iOS 15+，本文件只用 iOS 15 可用 API
+//（CAMetalLayer / UIViewRepresentable / Task），不引入新系统专属符号；
+// 切片实际 MinimumOS 仍待编译后核对（见 1.0.2 汇报未确认项）。
 // 封装为自写（双内核 + Anime4K 三档参考轻哩，未复制其代码）。
 import Libmpv
 
@@ -29,6 +32,12 @@ enum DDAnime4KMode: String, CaseIterable {
     }
     static var current: DDAnime4KMode {
         DDAnime4KMode(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .off
+    }
+    /// 实际生效档：低内存机型（DDCompatPerf.isLowMemory，物理内存 <3GB）画质档
+    /// 自动降为效率档，避免 VL 大网络把老机型拖卡/发热；设置里选的值不变，
+    /// 设置页 Anime4K 行与关于页第三方声明均有注明。效率/关闭档不降。
+    var effective: DDAnime4KMode {
+        (self == .quality && DDCompatPerf.isLowMemory) ? .efficient : self
     }
     var shaderFiles: [String] {
         switch self {
@@ -65,6 +74,7 @@ final class DDMPVMetalLayer: CAMetalLayer {
         get { super.drawableSize }
         set { if newValue.width > 1, newValue.height > 1 { super.drawableSize = newValue } }
     }
+    @available(iOS 16.0, *)
     override var wantsExtendedDynamicRangeContent: Bool {
         get { super.wantsExtendedDynamicRangeContent }
         set {
@@ -128,7 +138,7 @@ final class MPVPlayerController: ObservableObject {
 
     let metalLayer = DDMPVMetalLayer()
     private var handle: OpaquePointer?
-    private let eventQueue = DispatchQueue(label: "douyixia.mpv.events", qos: .userInitiated)
+    private let eventQueue = DispatchQueue(label: "\(DDBrand.id).mpv.events", qos: .userInitiated)
     private var pendingURL: URL?
     private var pendingAutoplay = false
     private var pendingHeaders: [String: String] = [:]
@@ -230,7 +240,7 @@ final class MPVPlayerController: ObservableObject {
         if let ua = headers["User-Agent"] { mpv_set_option_string(mpv, "user-agent", ua) }
         if let referer = headers["Referer"] { mpv_set_option_string(mpv, "referrer", referer) }
         // Anime4K：仅 mpv 兜底时挂链；文件没 fetch 到就跳过（不影响播放）。
-        let anime4k = DDAnime4KMode.current
+        let anime4k = DDAnime4KMode.current.effective
         if anime4k != .off {
             if let shaders = anime4k.glslShadersOption {
                 mpv_set_option_string(mpv, "glsl-shaders", shaders)
@@ -255,7 +265,7 @@ final class MPVPlayerController: ObservableObject {
         setPaused(!autoplay)
         isPlaying = autoplay
         command(["loadfile", url.absoluteString, "replace"])
-        DYLiveModel.log("DDMPV start autoplay=\(autoplay) anime4k=\(anime4k.rawValue)")
+        DYLiveModel.log("DDMPV start autoplay=\(autoplay) anime4k=\(anime4k.rawValue) selected=\(DDAnime4KMode.current.rawValue)")
     }
 
     func pause() { setPaused(true) }

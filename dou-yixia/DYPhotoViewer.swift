@@ -31,7 +31,7 @@ extension View {
         fullScreenCover(item: item) { t in
             DYPhotoViewer(target: t) { item.wrappedValue = nil }
                 .ignoresSafeArea()
-                .presentationBackground(.clear)
+                .ddPresentationBackground(.clear)
         }
         .transaction { if item.wrappedValue != nil { $0.disablesAnimations = true } }
     }

@@ -164,7 +164,7 @@ final class DDPlayback {
         }
     }
 
-    private static let sessionQueue = DispatchQueue(label: "douyixia.session-deactivate", qos: .utility)
+    private static let sessionQueue = DispatchQueue(label: "\(DDBrand.id).session-deactivate", qos: .utility)
     private var sessionEpoch = 0
 
     /// 后台队列关会话。排队期间如果又有播放器起播（epoch 变了）就不关，避免掐掉刚起的声音。
@@ -346,7 +346,7 @@ struct DYHoldBoost: ViewModifier {
                     .updating($holding) { value, state, _ in
                         if case .second(true, _) = value { state = true }
                     })
-            .onChange(of: holding) { _, now in now ? control.begin() : control.end() }
+            .ddOnChange(of: holding) { _, now in now ? control.begin() : control.end() }
     }
 }
 
@@ -367,6 +367,9 @@ struct DYHoldBoostArea: ViewModifier {
 }
 
 struct PlayerPage: View {
+    #if DEBUG
+    @ObservedObject private var gestureDiagnostics = DYGestureDiagnostics.shared
+    #endif
     @Environment(\.dyRestrictsPlaybackToPane) private var restrictsPlaybackToPane
     /// 半折叠下半屏是触控板：弹幕改到触控板上飘，画面上不画（DYTouchpad.swift）
     @Environment(\.dyTouchpadEngaged) private var touchpadEngaged
@@ -693,7 +696,7 @@ struct PlayerPage: View {
                     .frame(width: geometry.size.width, height: geometry.size.height)
                     .scaleEffect(placement.scale)
                     .offset(x: placement.offset.width, y: placement.offset.height)
-                    .animation(commentReduceMotion ? nil : .snappy, value: showsVideoAboveComments)
+                    .animation(commentReduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.85), value: showsVideoAboveComments)
                     .allowsHitTesting(false)
                 }
             } else {
@@ -725,7 +728,7 @@ struct PlayerPage: View {
                                                            raisesFit: !showsVideoAboveComments))
                     .scaleEffect(lift.scale)
                     .offset(x: lift.offset.width, y: lift.offset.height)
-                    .animation(commentReduceMotion ? nil : .snappy, value: showsVideoAboveComments)
+                    .animation(commentReduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.85), value: showsVideoAboveComments)
                 }
             }
             // 弹幕只跟随弹幕开关（danmaku 数组在开关关闭时本来就是空），不跟清屏 / 沉浸走：
@@ -744,7 +747,7 @@ struct PlayerPage: View {
             Text(fillWidth ? "fill" : "fit").font(.caption2).opacity(0.01)
                 .accessibilityIdentifier("douyin.video.fitMode")
                 .allowsHitTesting(false)
-            Text("\(DYGestureDiagnostics.shared.boostStarts)").font(.caption2).opacity(0.01)
+            Text("\(gestureDiagnostics.boostStarts)").font(.caption2).opacity(0.01)
                 .accessibilityIdentifier("douyin.video.boostStarts")
                 .allowsHitTesting(false)
             if isActive {
@@ -813,16 +816,16 @@ struct PlayerPage: View {
             }
         }
         .clipped()
-        .onChange(of: duration) { _, _ in publishMenuProgress() }
-        .onChange(of: seeking) { _, _ in publishMenuProgress() }
-        .onChange(of: isActive) { _, active in if active { publishMenuProgress() } }
+        .ddOnChange(of: duration) { _, _ in publishMenuProgress() }
+        .ddOnChange(of: seeking) { _, _ in publishMenuProgress() }
+        .ddOnChange(of: isActive) { _, active in if active { publishMenuProgress() } }
         .task(id: offlinePosition) {
             offlineBadgeVisible = offlinePosition != nil
             guard offlineBadgeVisible else { return }
-            do { try await Task.sleep(for: .seconds(4)) } catch { return }
+            do { try await ddSleep(seconds: Double(4)) } catch { return }
             offlineBadgeVisible = false
         }
-        .sensoryFeedback(.impact(weight: .light), trigger: rateBoost) { old, new in !old && new }
+        .ddSensoryFeedback(.impact(weight: .light), trigger: rateBoost) { old, new in !old && new }
         .onAppear {
             let life = pageLife
             life.alive = true
@@ -936,38 +939,38 @@ struct PlayerPage: View {
                   stalledItem === p.currentItem else { return }
             watchdog(p)
         }
-        .onChange(of: offlineContext?.localOnly) { _, localOnly in
+        .ddOnChange(of: offlineContext?.localOnly) { _, localOnly in
             guard localOnly == true, !playingLocalFile, player != nil || vlc != nil else { return }
             teardown()
             avRetried = false
             firstFrame = false
             setup()
         }
-        .onChange(of: cleanScreen) { _, _ in
+        .ddOnChange(of: cleanScreen) { _, _ in
             guard let p = player, vlc == nil else { return }
             bindSeamlessAudio(to: p, initialPos: p.currentTime().seconds, active: isActive, playing: isPlaying)
         }
-        .onChange(of: autoPiP) { _, _ in
+        .ddOnChange(of: autoPiP) { _, _ in
             guard let p = player, vlc == nil else { return }
             bindSeamlessAudio(to: p, initialPos: p.currentTime().seconds, active: isActive, playing: isPlaying)
         }
-        .onChange(of: rateBoost) { _, on in boost?.boosting = on }
+        .ddOnChange(of: rateBoost) { _, on in boost?.boosting = on }
         // ⚠️ 不能在 current 的 setter 里直接推：setter 常在播放器时间回调里调，那个闭包捕获的是旧的 PlayerPage 副本，
         // 里面的 isActive 是挂回调时的值（预热时 = false）→ 极简模式进度环永远不动。
         // onReceive 每次都用当前这一版视图跑，且不会让 PlayerPage 整页重算。
         .onReceive(clock.$current) { _ in if touchpadEngaged { syncTouchpad() } } // 未接触控板时别每 0.25s clear 一次
-        .onChange(of: touchpadEngaged) { _, _ in syncTouchpad() }
-        .onChange(of: isPlaying) { _, _ in syncTouchpad(); syncScreenAwake() }
-        .onChange(of: userPaused) { _, paused in
+        .ddOnChange(of: touchpadEngaged) { _, _ in syncTouchpad() }
+        .ddOnChange(of: isPlaying) { _, _ in syncTouchpad(); syncScreenAwake() }
+        .ddOnChange(of: userPaused) { _, paused in
             DYPlaybackVisibility.shared.report(playbackID, active: isActive, userPaused: paused)
             syncScreenAwake()
         }
-        .onChange(of: isActive, initial: true) { _, active in
+        .ddOnChange(of: isActive, initial: true) { _, active in
             DYPlaybackVisibility.shared.report(playbackID, active: active, userPaused: userPaused)
             syncScreenAwake()
         }
-        .onChange(of: isActive) { _, active in if !active, rateBoost { handleLongPress(false) } }
-        .onChange(of: muted) { _, m in
+        .ddOnChange(of: isActive) { _, active in if !active, rateBoost { handleLongPress(false) } }
+        .ddOnChange(of: muted) { _, m in
             guard isActive else { return }
             seamAudio.setMuted(m || !DDAudioFloor.may(id))
             vlc?.mediaPlayer.audio?.isMuted = m || !DDAudioFloor.may(id)
@@ -979,7 +982,7 @@ struct PlayerPage: View {
             applyAudioFloor(phase: note.userInfo?["phase"] as? String, to: note.userInfo?["to"] as? String)
         }
         // 设置里改播放速度 = 明确要这个速度：撤掉本条的长按锁定，当前视频立刻生效
-        .onChange(of: playbackRate) { _, newRate in
+        .ddOnChange(of: playbackRate) { _, newRate in
             // 只有当前这一页自己响应：预加载的相邻页不动，滑过去时由 isActive 路径按新速度起播
             guard isActive else { return }
             rateOverride = nil
@@ -987,16 +990,16 @@ struct PlayerPage: View {
             applyRate(rateBoost ? 2 : newRate)
         }
         // 倍速按钮：只改当前这条
-        .onChange(of: rateOverride) { _, _ in
+        .ddOnChange(of: rateOverride) { _, _ in
             guard isActive else { return }
             if !rateBoost { lockedBoost = false }
             applyRate(rateBoost ? 2 : liveRate)
         }
         // 锁定/解锁（含锁屏控件改速度）：交给独立音频引擎即时生效
-        .onChange(of: lockedBoost) { _, _ in
+        .ddOnChange(of: lockedBoost) { _, _ in
             if vlc == nil, isPlaying, !rateBoost { seamAudio.setRate(Float(effectiveRate)) }
         }
-        .onChange(of: isActive) { _, active in
+        .ddOnChange(of: isActive) { _, active in
             playbackIsActive = active
             // 滑走降缓冲、滑回恢复：相邻页别跟当前条抢带宽/解码
             player?.currentItem?.preferredForwardBufferDuration = active
@@ -1350,10 +1353,10 @@ struct PlayerPage: View {
             onPinchEnded: { scale in
                 // 用识别器的最终 scale 提交全局铺满偏好，松手后缩放回到 1。
                 DYVideoFit.applyPinchEnd(magnitude: scale, endedNormally: true, notify: onFillWidthChange)
-                withAnimation(.snappy(duration: 0.22)) { videoScale = DYVideoFit.releasedScale }
+                withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) { videoScale = DYVideoFit.releasedScale }
             },
             onPinchCancelled: {
-                withAnimation(.snappy(duration: 0.22)) { videoScale = DYVideoFit.releasedScale }
+                withAnimation(.spring(response: 0.22, dampingFraction: 0.85)) { videoScale = DYVideoFit.releasedScale }
             }
         )
     }
@@ -2354,7 +2357,7 @@ struct PlayerPage: View {
         guard offlineContext != nil, playbackIsActive, isPlaying, v.current < 0.1 else { return }
         vlcDeadline?.cancel()
         vlcDeadline = Task { [weak v] in
-            do { try await Task.sleep(for: .seconds(6)) } catch { return }
+            do { try await ddSleep(seconds: Double(6)) } catch { return }
             if let v, v.current < 0.1 { failVLC(v) }
         }
     }
@@ -2418,7 +2421,7 @@ struct PlayerPage: View {
         m.play(url: source, autoplay: isPlaying, headers: DYMedia.headers)
         if knownDuration > 0 { m.setKnownDuration(knownDuration) }
         watchMPV(m)
-        DYLiveModel.log("DDMPV takeover \(id.suffix(6)) anime4k=\(DDAnime4KMode.current.rawValue)")
+        DYLiveModel.log("DDMPV takeover \(id.suffix(6)) anime4k=\(DDAnime4KMode.current.effective.rawValue) selected=\(DDAnime4KMode.current.rawValue)")
     }
 
     /// mpv 起播看门狗：6 秒没走字就回退 VLC（试点期安全网；VLC 再失败走原有离线失败路径）。
@@ -2426,7 +2429,7 @@ struct PlayerPage: View {
         guard playbackIsActive, isPlaying, m.current < 0.1 else { return }
         vlcDeadline?.cancel()
         vlcDeadline = Task { [weak m] in
-            do { try await Task.sleep(for: .seconds(6)) } catch { return }
+            do { try await ddSleep(seconds: Double(6)) } catch { return }
             if let m, m.current < 0.1 { failMPV(m) }
         }
     }
@@ -2635,7 +2638,7 @@ struct PlayerPage: View {
         }
         if DDRemoteOwner.instance != playbackID { bindRemote(); return }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = [
-            MPMediaItemPropertyTitle: title.isEmpty ? "dou一下" : title,
+            MPMediaItemPropertyTitle: title.isEmpty ? DDBrand.displayName : title,
             MPMediaItemPropertyPlaybackDuration: duration,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: t,
             MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? Double(playRate) : 0,

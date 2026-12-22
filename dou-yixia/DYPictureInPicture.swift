@@ -70,7 +70,7 @@ final class DYPictureInPicture: NSObject, ObservableObject, @MainActor AVPicture
         // disabled), fall back to the normal pause policy instead of audio-only
         // playback. No delayed task may survive a return to the foreground.
         fallbackTask = Task { [weak self] in
-            do { try await Task.sleep(for: .milliseconds(1500)) } catch { return }
+            do { try await ddSleep(milliseconds: Double(1500)) } catch { return }
             guard let self, UIApplication.shared.applicationState == .background,
                   !self.active, !self.starting else { return }
             self.onUnavailable?()
@@ -158,7 +158,7 @@ final class DYPictureInPicture: NSObject, ObservableObject, @MainActor AVPicture
                                     restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void) {
         guard self.controller === controller else { completionHandler(false); return }
         restoring = true
-        // The same video page remains mounted in the same NavigationStack.
+        // The same video page remains mounted in the same DDNavStack.
         completionHandler(true)
     }
 }

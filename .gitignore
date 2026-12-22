@@ -5,9 +5,6 @@ DerivedData/
 xcuserdata/
 .DS_Store
 Vendor/VLCKit/VLCKit-all.xcframework/
-Vendor/MPVKit/frameworks/
-dou-yixia/Anime4K/*.glsl
-dou-yixia/Anime4K/LICENSE.txt
 Vendor/VLCKit/*.zip
 release.local.sh
 att*/
@@ -33,3 +30,7 @@ Local.xcconfig
 .env.*
 !.env.example
 *.dl_secret
+
+Vendor/MPVKit/frameworks/
+dou-yixia/Anime4K/*.glsl
+dou-yixia/Anime4K/LICENSE.txt

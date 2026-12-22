@@ -17,8 +17,10 @@ def check(name, ok):
         print("FAIL", name)
 
 
+# iOS15：@Entry 是 iOS17 宏，手写 EnvironmentKey + EnvironmentValues 计算属性，默认值仍 nil
 check("环境键 dyOpenCommentAuthor 已声明",
-      re.search(r"@Entry var dyOpenCommentAuthor: \(\(DYAweme\.Author\) -> Void\)\? = nil", src) is not None)
+      re.search(r"private struct DyOpenCommentAuthorKey: EnvironmentKey \{\s*static let defaultValue: \(\(DYAweme\.Author\) -> Void\)\? = nil", src) is not None
+      and re.search(r"var dyOpenCommentAuthor: \(\(DYAweme\.Author\) -> Void\)\? \{\s*get \{ self\[DyOpenCommentAuthorKey\.self\] \}\s*set \{ self\[DyOpenCommentAuthorKey\.self\] = newValue \}", src) is not None)
 
 injections = re.findall(r"\.environment\(\\\.dyOpenCommentAuthor, \{ a in showComments = false; authorTarget = a \}\)", src)
 check("两个 feed 页都注入了作者主页回调（共 2 处）", len(injections) == 2)

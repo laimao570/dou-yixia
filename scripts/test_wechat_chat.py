@@ -6,6 +6,7 @@ chat = (root/'dou-yixia/DYNativeChatView.swift').read_text()
 comp = (root/'dou-yixia/DYChatComposer.swift').read_text()
 bg = (root/'dou-yixia/DYChatSettingsExtras.swift').read_text()
 yml = (root/'project.yml').read_text()
+compat = (root/'dou-yixia/DDCompatC.swift').read_text()
 checks = [
  ('绿气泡', '0.584, green: 0.925, blue: 0.412' in chat),
  ('白气泡', 'Color.white' in chat and 'DYWeChatBubbleShape' in chat),
@@ -19,7 +20,8 @@ checks = [
  ('识别填入不自动发', 'model.insert(text)' in comp),
  ('表情面板保留', 'DYChatEmojiPanel' in comp and 'composer.emoji' in comp),
  ('加号面板', 'plusPanel' in comp and 'composer.plus' in comp),
- ('相册发图保留', 'PhotosPicker' in comp and 'sendImage' in comp),
+ # iOS15：PhotosPicker(16+) 改 DDPhotoPicker（PHPickerViewController 桥接），选图仍走 loadPhoto→sendImage
+ ('相册发图保留', 'DDPhotoPicker(onPick: { raw in Task { await loadPhoto(raw) } })' in comp and 'sendImage' in comp and 'struct DDPhotoPicker<Label: View>: View' in compat and 'PHPickerViewController(configuration: config)' in compat),
  ('发送保留', 'model.perform(.send)' in comp and 'composer.send' in comp),
  ('玻璃底栏', comp.count('ddLiquidGlassCircle') >= 1 and 'ddLiquidGlassCapsule' in comp),
  ('语音权限声明', 'NSSpeechRecognitionUsageDescription' in yml),

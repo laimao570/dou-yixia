@@ -328,7 +328,7 @@ final class DYDMBannerCenter: ObservableObject {
     private func scheduleDismiss(_ token: Int) {
         dismissTask?.cancel()
         dismissTask = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(4))
+            try? await ddSleep(seconds: Double(4))
             guard !Task.isCancelled else { return }
             guard presentation.dismiss(scheduledToken: token) else { return }
             visible = false
@@ -374,16 +374,16 @@ struct DYDMBannerModifier: ViewModifier {
         }
         .animation(DYDMBannerPolicy.animates(reduceMotion: reduceMotion) ? .easeOut(duration: 0.25) : nil, value: center.visible)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: offlineDownloads.banner?.id)
-        .onChange(of: messagesVisible) { _, open in
+        .ddOnChange(of: messagesVisible) { _, open in
             if open { center.dismiss() }
         }
-        .onChange(of: scenePhase) { _, phase in
+        .ddOnChange(of: scenePhase) { _, phase in
             if phase != .active {
                 center.cancelDirect()
                 center.dismiss()
             }
         }
-        .onChange(of: cache.scopeGeneration) { _, _ in
+        .ddOnChange(of: cache.scopeGeneration) { _, _ in
             center.cancelDirect()
             center.dismiss()
         }
@@ -402,8 +402,8 @@ private struct DYDMBannerRefreshMotion: ViewModifier {
         content
             .scaleEffect(reduceMotion ? 1 : scale, anchor: .center)
             .offset(x: reduceMotion ? 0 : offset)
-            .onChange(of: pulse) { _, new in play(new) }
-            .onChange(of: reduceMotion) { _, _ in rest() }
+            .ddOnChange(of: pulse) { _, new in play(new) }
+            .ddOnChange(of: reduceMotion) { _, _ in rest() }
     }
 
     private func rest() {
@@ -417,11 +417,11 @@ private struct DYDMBannerRefreshMotion: ViewModifier {
         guard DYDMBannerPolicy.shakeActive(pulse: pulse, reduceMotion: reduceMotion) else { return }
         let current = generation
         Task { @MainActor in
-            let steps: [(CGFloat, CGFloat, Duration)] = [
-                (-DYDMBannerPolicy.shakeDistance, DYDMBannerPolicy.shakeScale, .milliseconds(70)),
-                (DYDMBannerPolicy.shakeDistance, 1.012, .milliseconds(80)),
-                (-2.5, 1.004, .milliseconds(80)),
-                (0, 1, .milliseconds(90))
+            let steps: [(CGFloat, CGFloat, TimeInterval)] = [
+                (-DYDMBannerPolicy.shakeDistance, DYDMBannerPolicy.shakeScale, 0.07),
+                (DYDMBannerPolicy.shakeDistance, 1.012, 0.08),
+                (-2.5, 1.004, 0.08),
+                (0, 1, 0.09)
             ]
             for step in steps {
                 guard current == generation else { return }
@@ -429,7 +429,7 @@ private struct DYDMBannerRefreshMotion: ViewModifier {
                     offset = step.0
                     scale = step.1
                 }
-                try? await Task.sleep(for: step.2)
+                try? await ddSleep(seconds: step.2)
             }
             guard current == generation else { return }
             offset = 0
@@ -477,7 +477,7 @@ enum DYDMDirectOpen {
                     if await settle(result, on: current) {
                         opened = true
                     } else if case .notReady = result, allowed() {
-                        try? await Task.sleep(for: .milliseconds(1500))
+                        try? await ddSleep(milliseconds: Double(1500))
                         if allowed(), let again = DYMessageCache.shared.chatModel.web, ObjectIdentifier(again) == marker {
                             let retry = await DYChatOpener.open(row, web: again)
                             opened = await settle(retry, on: again)
@@ -485,7 +485,7 @@ enum DYDMDirectOpen {
                     }
                     break
                 }
-                try? await Task.sleep(for: .milliseconds(50))
+                try? await ddSleep(milliseconds: Double(50))
             }
             if !opened {
                 if DYMessageCache.shared.selectedChat?.id == intent.listID { DYMessageCache.shared.selectedChat = nil }

@@ -24,7 +24,7 @@ for gone in ("10 秒内重复弹幕去重", "用网页评论框发送", "点回�
 check('"按关键词屏蔽视频"' in s and 'title: "离开应用时自动画中画"' in s, "关键词屏蔽、自动画中画留在设置主页")
 check('@AppStorage("douyin_wide_landscape_v1") var landscapeWhenWide = false' in feed, "横屏只放横屏可开，默认关")
 check('@AppStorage("douyin_portrait_mix_v1") var portraitMix = false' in feed, "70% 竖屏可开，默认关")
-check(feed.count(".onChange(of: feed.portraitMix) { _, _ in remixUpcoming() }") == 2, "切换即重排")
+check(feed.count(".ddOnChange(of: feed.portraitMix) { _, _ in remixUpcoming() }") == 2, "切换即重排")
 for back in ('title: "横屏时只放横屏内容"', 'title: "竖屏时固定 70% 竖屏视频"', 'title: "应用内私信通知"'):
     check(back in s, f"加回：{back}")
 sys.exit(1 if fails else 0)

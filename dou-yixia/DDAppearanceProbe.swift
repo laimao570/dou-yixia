@@ -40,7 +40,7 @@ struct DDAppearanceWebProbe: View {
                         try? diagnostic.write(to: path, atomically: true, encoding: .utf8)
                     }
                 }
-                do { try await Task.sleep(for: .milliseconds(250)) }
+                do { try await ddSleep(milliseconds: Double(250)) }
                 catch { return }
             }
         }

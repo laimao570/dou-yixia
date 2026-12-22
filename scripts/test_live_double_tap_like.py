@@ -22,7 +22,7 @@ m = re.search(r'if isCurrent && model\.entered \{\s*GeometryReader.*?onTapGestur
 if not m: errs.append('缺进房后的双击手势层')
 else:
     pos_tap = m.start()
-    pos_chrome = room.index('header(showsClose: !closeOnBottom)')
+    pos_chrome = room.index('header(showsClose: !closeOnBottom, availableWidth:')
     if pos_tap > pos_chrome: errs.append('双击层必须在控件层下面，否则会盖住按钮')
 if 'DragGesture' in room[room.index('private func likeTapped'):room.index('private func likeTapped') + 900]: errs.append('点赞处理里不能有拖动手势')
 print('\n'.join(errs) or 'ok'); sys.exit(1 if errs else 0)

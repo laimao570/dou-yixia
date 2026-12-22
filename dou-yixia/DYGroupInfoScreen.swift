@@ -118,7 +118,7 @@ struct DYGroupInfoScreen: View {
     }
 
     var body: some View {
-        NavigationStack {
+        DDNavStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     if let loadError {
@@ -175,7 +175,7 @@ struct DYGroupInfoScreen: View {
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
         .background(DDPalette.card,
-                    in: .rect(cornerRadius: 12))
+                    in: RoundedRectangle(cornerRadius: 12))
     }
 
     private var headerCard: some View {
@@ -190,7 +190,7 @@ struct DYGroupInfoScreen: View {
                 }
             }
             .frame(width: 72, height: 72)
-            .clipShape(.rect(cornerRadius: 18))
+            .clipShape(RoundedRectangle(cornerRadius: 18))
             .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(groupName)
@@ -203,7 +203,7 @@ struct DYGroupInfoScreen: View {
         }
         .padding(16)
         .background(DDPalette.card,
-                    in: .rect(cornerRadius: 16))
+                    in: RoundedRectangle(cornerRadius: 16))
     }
 
     private var memberCountText: String {
@@ -220,7 +220,7 @@ struct DYGroupInfoScreen: View {
                 .padding(.leading, 4)
             content()
                 .background(DDPalette.card,
-                            in: .rect(cornerRadius: 16))
+                            in: RoundedRectangle(cornerRadius: 16))
         }
     }
 
@@ -284,7 +284,7 @@ struct DYGroupInfoScreen: View {
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
             }
-            .contentShape(.rect)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(!member.canOpenProfile)
@@ -324,7 +324,7 @@ struct DYGroupInfoScreen: View {
             } else {
                 Toggle(title, isOn: settingBinding(pin: pin))
                     .labelsHidden()
-                    .tint(Color(uiColor: .systemGreen)).ddNormalSwitch()
+                    .tint(Color(uiColor: .systemGreen))
                     .disabled(!settingsEditable || updating != nil)
                     .accessibilityIdentifier(pin ? "douyin.messages.groupInfo.pin"
                                                  : "douyin.messages.groupInfo.mute")
@@ -341,7 +341,7 @@ struct DYGroupInfoScreen: View {
                 .foregroundStyle(.red)
                 .frame(maxWidth: .infinity, minHeight: 52)
                 .background(DDPalette.card,
-                            in: .rect(cornerRadius: 16))
+                            in: RoundedRectangle(cornerRadius: 16))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("douyin.messages.groupInfo.quit")

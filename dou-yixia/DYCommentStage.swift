@@ -127,24 +127,24 @@ struct DYCommentStage<Feed: View, Author: View>: View {
                     .accessibilityIdentifier("douyin.touchpad.rail")
             }
         }
-        .onChange(of: layout.resident, initial: true) { _, resident in
+        .ddOnChange(of: layout.resident, initial: true) { _, resident in
             onLayout(resident, layout.resident && layout.sideBySide)
         }
-        .onChange(of: layout.resident && layout.sideBySide, initial: true) { _, bookFold in
+        .ddOnChange(of: layout.resident && layout.sideBySide, initial: true) { _, bookFold in
             onLayout(layout.resident, bookFold)
         }
         // 折成半折叠直接是触控板，点了才出评论；评论 4 秒没碰再回触控板。换视频不复位
-        .onChange(of: padLayout, initial: true) { _, on in
+        .ddOnChange(of: padLayout, initial: true) { _, on in
             DYLiveModel.log("DDTOUCHPAD layout=\(on ? "半折叠上下分" : "其他")")
             padTimer?.cancel()
             padShown = on
         }
         // 从直播间划回视频：保持触控板
-        .onChange(of: liveHere) { _, live in
+        .ddOnChange(of: liveHere) { _, live in
             if live, padLayout { padTimer?.cancel(); padShown = true }
         }
         // 点了右侧菜单的评论键（它是 toggle）：不管开关往哪边变，都回到评论
-        .onChange(of: showComments) { _, _ in
+        .ddOnChange(of: showComments) { _, _ in
             if padShown, padLayout { withAnimation(.easeInOut(duration: 0.25)) { padShown = false }; lastTouch = Date(); armPad() }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
@@ -153,9 +153,9 @@ struct DYCommentStage<Feed: View, Author: View>: View {
             lastTouch = Date()
         }
         .background((layout.resident ? Color.black : theme.media.strongScrim.color(for: scheme)).ignoresSafeArea())
-        .animation(showSearch ? nil : .snappy, value: layout.resident)
-        .animation(!showSearch && layout.sideBySide ? .snappy : nil, value: showComments)
-        .animation(showSearch ? nil : .snappy, value: authorPane?.id)
+        .animation(showSearch ? nil : .spring(response: 0.35, dampingFraction: 0.85), value: layout.resident)
+        .animation(!showSearch && layout.sideBySide ? .spring(response: 0.35, dampingFraction: 0.85) : nil, value: showComments)
+        .animation(showSearch ? nil : .spring(response: 0.35, dampingFraction: 0.85), value: authorPane?.id)
         .modifier(DYInlineCommentOverlay(placement: placement, bridge: bridge, aweme: aweme,
                                          sheetVideoFrame: DYInlineCommentPlacement.sheetVideoFrame(
                                             geo, aweme: aweme,
@@ -180,7 +180,7 @@ extension DYCommentStage {
         padTimer = Task { @MainActor in
             var lastReason = ""
             while !Task.isCancelled {
-                try? await Task.sleep(for: .milliseconds(500))
+                try? await ddSleep(milliseconds: Double(500))
                 if Task.isCancelled { return }
                 let idle = Date().timeIntervalSince(max(armed, lastTouch))
                 let reason = keyboardUp ? "键盘弹着" : DYTouchpadHold.shared.composing ? "正在回复" : idle < Self.padDelay ? "" : "ok"
@@ -211,11 +211,24 @@ extension DYCommentStage where Author == EmptyView {
     }
 }
 
+private struct DyCommentsOpenKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+private struct DyRestrictsPlaybackToPaneKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+
 extension EnvironmentValues {
     /// 评论打开（默认 / 简洁 / 极简）：视频页上的按钮和信息收起
-    @Entry var dyCommentsOpen = false
+    var dyCommentsOpen: Bool {
+        get { self[DyCommentsOpenKey.self] }
+        set { self[DyCommentsOpenKey.self] = newValue }
+    }
     /// 侧栏评论打开时限制画面和环境光的安全区扩展，保持播放器视图身份。
-    @Entry var dyRestrictsPlaybackToPane = false
+    var dyRestrictsPlaybackToPane: Bool {
+        get { self[DyRestrictsPlaybackToPaneKey.self] }
+        set { self[DyRestrictsPlaybackToPaneKey.self] = newValue }
+    }
 }
 
 /// 侧栏评论时把视频区裁到自己的框内（环境光底铺满整屏会盖住右侧评论栏，dd405e6 拿掉后评论纯黑）。

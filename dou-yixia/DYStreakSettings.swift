@@ -16,7 +16,7 @@ struct DYStreakSettingsScreen: View {
                              subtitle: "对准的会话每天一条，启动和回前台补做") {
                     Toggle("每日自动续火花", isOn: Binding(get: { keeper.enabled },
                                                        set: { keeper.setEnabled($0) }))
-                        .labelsHidden().tint(Color(uiColor: .systemGreen)).ddNormalSwitch()
+                        .labelsHidden().tint(Color(uiColor: .systemGreen))
                         .accessibilityIdentifier("settings.streak.enabled")
                 }
                 HStack(spacing: DDSettingsMetrics.rowIconSpacing) {

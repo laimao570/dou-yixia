@@ -19,7 +19,7 @@ import Foundation
     static func main() async throws {
         let root = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
         let home = root.appendingPathComponent("data", isDirectory: true)
-        let bundle = root.appendingPathComponent("dou-yixia.app", isDirectory: true)
+        let bundle = root.appendingPathComponent("dou-liangxia.app", isDirectory: true)
         let scanner = DYStorageFiles()
         let usage = try await scanner.scan(home: home, bundle: bundle)
         precondition(usage.app >= 32_768, "App bundle must stay visible")
@@ -39,7 +39,7 @@ import Foundation
 
 class StorageScanTests(unittest.TestCase):
     def test_permission_error_preserves_browsable_usage(self):
-        with tempfile.TemporaryDirectory(prefix="douyixia-storage-scan-") as directory:
+        with tempfile.TemporaryDirectory(prefix="douliangxia-storage-scan-") as directory:
             root = Path(directory)
             swift = root / "StorageScanTest.swift"
             swift.write_text(HARNESS)
@@ -50,13 +50,13 @@ class StorageScanTests(unittest.TestCase):
                 check=True, timeout=120,
             )
             for relative, size in [
-                ("dou-yixia.app/binary", 32_768),
+                ("dou-liangxia.app/binary", 32_768),
                 ("data/Library/Caches/dd-videos/movie", 65_536),
                 ("data/Library/Caches/ImageCache/image", 16_384),
                 ("data/Documents/ddlog.txt", 8_192),
                 ("data/Library/Application Support/dd-offline-videos/movie/video.mp4", 16_384),
-                ("data/Library/Caches/com.douyixia.app/dd-url-cache/entry", 24_576),
-                ("data/Library/Caches/com.douyixia.app/com.apple.metal/file", 4096),
+                ("data/Library/Caches/com.douliangxia.app/dd-url-cache/entry", 24_576),
+                ("data/Library/Caches/com.douliangxia.app/com.apple.metal/file", 4096),
                 ("data/SystemData/private", 131_072),
                 ("data/Library/WebKit/inaccessible/hidden", 65_536),
             ]:

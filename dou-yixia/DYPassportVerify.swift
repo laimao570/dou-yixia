@@ -78,7 +78,7 @@ enum DYPassportVerify {
         guard let dec = ProcessInfo.processInfo.environment["DOUYIXIA_VERIFY_DEMO"], !dec.isEmpty else { return }
         Task { @MainActor in
             let delay = Double(ProcessInfo.processInfo.environment["DOUYIXIA_VERIFY_DEMO_DELAY"] ?? "") ?? 4
-            try? await Task.sleep(for: .seconds(delay))
+            try? await ddSleep(seconds: Double(delay))
             let r = await run(decision: dec)
             let text: String
             switch r { case .passed: text = "passed"; case .cancelled: text = "cancelled"; case .failed(let w): text = "failed:" + w }
@@ -110,7 +110,7 @@ enum DYPassportVerify {
         private var progress: String?
         private var pollTask: Task<Void, Never>?
         private var timeoutTask: Task<Void, Never>?
-        private let deadline = ContinuousClock.now + .seconds(180)
+        private let deadline = Date().addingTimeInterval(180)
 
         init(decision: String) {
             self.decision = decision
@@ -210,16 +210,16 @@ enum DYPassportVerify {
                 : "正在加载抖音验证组件；取消不会重发评论，草稿会保留。"
             DYPassportVerify.log("DDVERIFY phase=\(stage)")
             timeoutTask?.cancel()
-            let phaseDeadline = verifying ? deadline : min(deadline, .now + .seconds(20))
+            let phaseDeadline = verifying ? deadline : min(deadline, Date().addingTimeInterval(20))
             timeoutTask = Task { [weak self] in
-                do { try await Task.sleep(until: phaseDeadline, clock: .continuous) } catch { return }
+                do { try await ddSleep(seconds: max(0, phaseDeadline.timeIntervalSinceNow)) } catch { return }
                 self?.finish(.failed(verifying ? "未收到抖音的验证结果" : "抖音验证组件加载超时"))
             }
         }
 
         private func runVerify() async {
             while !Task.isCancelled {
-                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+                do { try await ddSleep(milliseconds: Double(500)) } catch { return }
                 guard cont != nil else { return }
                 guard ready, provisionalNavigation == nil, !web.isLoading else { continue }
                 let generation = navigationGeneration
@@ -348,14 +348,14 @@ enum DYCaptchaPage {
             web.load(URLRequest(url: url))
             if let probe {
                 probeTask = Task { @MainActor [weak self] in
-                    try? await Task.sleep(for: .seconds(3))
+                    try? await ddSleep(seconds: Double(3))
                     for i in 1...40 {
                         guard let self, self.cont != nil, !Task.isCancelled else { return }
                         if await probe() {
                             DYPassportVerify.log("DDCAPTCHA phase=auto-pass try=\(i)")
                             self.finish(true); return
                         }
-                        try? await Task.sleep(for: .seconds(3))
+                        try? await ddSleep(seconds: Double(3))
                     }
                 }
             }

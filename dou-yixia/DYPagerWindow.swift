@@ -38,7 +38,7 @@ struct DYPagerStack<Page: View>: View {
         LazyVStack(spacing: 0) {
             ForEach(items) { item in
                 page(item)
-                    .containerRelativeFrame(pageAxes)
+                    .ddContainerRelativeFrame(pageAxes)
                     .id(item.id)
             }
         }

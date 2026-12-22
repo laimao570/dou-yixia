@@ -64,7 +64,7 @@ final class DYDanmakuEngineView: UIView {
     private var images: [String: CGImage] = [:]
     private var sizes: [String: CGSize] = [:]
     /// 弹幕文字图在后台线程提前画好（以前出场那一帧在主线程现画：文字 + 阴影光栅化占主线程约两成）
-    private static let renderQueue = DispatchQueue(label: "douyixia.danmaku.render", qos: .utility)  // 预画不跟视频解码抢 CPU
+    private static let renderQueue = DispatchQueue(label: "\(DDBrand.id).danmaku.render", qos: .utility)  // 预画不跟视频解码抢 CPU
     private var rendering = Set<String>()
     private var renderGen = 0
     private var prerenderedTo = 0
@@ -109,7 +109,7 @@ final class DYDanmakuEngineView: UIView {
                 fontSize fs: CGFloat, opacity op: CGFloat) {
         let jumped = c.epoch != clock.epoch
         clock = c
-        lanes = l
+        lanes = DDCompatPerf.danmakuLanes(l)   // iOS 15 降级：低端最多 4 轨
         deduplicate = dd
         // 字号 / 透明度变了：已缓存的弹幕图片作废，之后出场的按新设置重新绘制
         if fs != fontSize || op != textOpacity {
@@ -118,7 +118,8 @@ final class DYDanmakuEngineView: UIView {
             images.removeAll(); sizes.removeAll(); imageOrder.removeAll(); keyCache.removeAll()
             renderGen &+= 1; rendering.removeAll(); prerenderedTo = 0
         }
-        maxPerSecond = density.maxPerSecond * 2   // 稀疏2/标准4/密集8 条每秒：再高屏上图层数失控、合成掉帧
+        // 稀疏2/标准4/密集8 条每秒：再高屏上图层数失控、合成掉帧；iOS 15 低端减半
+        maxPerSecond = DDCompatPerf.danmakuMaxPerSecond(density.maxPerSecond * 2)
         CATransaction.begin(); CATransaction.setDisableActions(true)
         clip.frame = CGRect(x: 0, y: regionTop, width: bounds.width, height: regionHeight)
         CATransaction.commit()
@@ -174,8 +175,9 @@ final class DYDanmakuEngineView: UIView {
     /// 把接下来要出场的几十条先在后台画好，出场时主线程只取图
     private func prerender() {
         guard !DDPerfExperiment.off("NEW") else { return }
-        guard cursor < queue.count, prerenderedTo < cursor + 12 else { return }
-        let from = max(cursor, prerenderedTo), end = min(queue.count, cursor + 24)
+        let prerenderCount = DDCompatPerf.danmakuPrerenderCount   // 标准 24 条，iOS 15 低端 12 条
+        guard cursor < queue.count, prerenderedTo < cursor + prerenderCount / 2 else { return }
+        let from = max(cursor, prerenderedTo), end = min(queue.count, cursor + prerenderCount)
         guard from < end else { return }
         prerenderedTo = end
         let todo = queue[from..<end].filter { images[$0.id] == nil && !rendering.contains($0.id) }
@@ -322,7 +324,8 @@ final class DYDanmakuEngineView: UIView {
         guard lanes > 0 else { cursor = queue.count; return }
         guard t >= nextSpawnAttempt else { return }
         spawnedAt.removeAll { t - $0 > 1 }
-        let maxOnScreen = max(12, lanes * 6)   // 屏上图层封顶：标准 4 轨最多 24 条，密集 6 轨 36 条
+        // 屏上图层封顶：标准 4 轨最多 24 条，密集 6 轨 36 条；iOS 15 低端每轨 4 条
+        let maxOnScreen = DDCompatPerf.danmakuMaxOnScreen(lanes: lanes, standard: max(12, lanes * 6))
         while cursor < queue.count, queue[cursor].offset <= t {
             let d = queue[cursor]
             if done.contains(d.id) { cursor += 1; continue }

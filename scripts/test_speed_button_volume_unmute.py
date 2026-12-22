@@ -14,8 +14,8 @@ assert 'accessibilityIdentifier("douyin.speedButton")' in player, "界面上要�
 assert "lockedBoost || rateOverride != nil {" in player, "倍速按钮只在长按下滑锁定后（或已点过切速）显示"
 assert "let now = effectiveRate" in player and "Label(rateText(effectiveRate)" in player, "锁定后按钮显示 2×，从 2× 往下一档切"
 assert re.search(r"if !active \{ lockedBoost = false; rateOverride = nil", player), "滑走要恢复默认倍速"
-assert re.search(r"\.onChange\(of: playbackRate\) \{ _, newRate in.*?rateOverride = nil", player, re.S), "设置里改倍速要清掉本条覆盖"
-assert re.search(r"\.onChange\(of: rateOverride\).*?applyRate\(", player, re.S), "按钮切速要立刻生效"
+assert re.search(r"\.ddOnChange\(of: playbackRate\) \{ _, newRate in.*?rateOverride = nil", player, re.S), "设置里改倍速要清掉本条覆盖"
+assert re.search(r"\.ddOnChange\(of: rateOverride\).*?applyRate\(", player, re.S), "按钮切速要立刻生效"
 
 assert "observe(\\.outputVolume" in mute, "要监听系统音量变化"
 body = mute.split("watchVolumeKeys() {", 1)[1]

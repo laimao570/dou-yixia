@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class PublicationRegionTests(unittest.TestCase):
     def test_production_region_mapping_and_client(self):
-        with tempfile.TemporaryDirectory(prefix='douyixia-region-') as tmp:
+        with tempfile.TemporaryDirectory(prefix='douliangxia-region-') as tmp:
             tmp = Path(tmp)
             exe = tmp / 'RegionTests'
             shutil.copy2(ROOT/'dou-yixia/DouyinPublicationRegions.json', tmp/'DouyinPublicationRegions.json')
@@ -44,7 +44,7 @@ precondition(old.publishedAt == 1700000000)
 print("PASS old sessions preserve metadata and decode missing regions")
 '''
         missing.pop('publicationCityCode'); missing.pop('publicationCountry')
-        with tempfile.TemporaryDirectory(prefix='douyixia-region-model-') as tmp:
+        with tempfile.TemporaryDirectory(prefix='douliangxia-region-model-') as tmp:
             tmp = Path(tmp); (tmp/'main.swift').write_text(harness)
             (tmp/'item.json').write_text(json.dumps(missing))
             subprocess.run(['swiftc',str(tmp/'main.swift'),'-o',str(tmp/'test')],check=True,timeout=120)

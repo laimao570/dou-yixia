@@ -13,7 +13,7 @@ def ck(label, ok): checks.append((label, bool(ok)))
 
 # 陌生人/分类页：右上角工具栏返回只在分栏保留，单栏收起导航栏内容上拉
 ck("单栏无右上重复返回", "if sidebarVisible, navigation.category != nil, !navigation.isChat" in msgs)
-ck("单栏导航栏收起上拉", "toolbarVisibility(!sidebarVisible ? .hidden : .visible, for: .navigationBar)" in msgs)
+ck("单栏导航栏收起上拉", "toolbarVisibility(navigation.hasDetail && !sidebarVisible ? .hidden : .visible, for: .navigationBar)" in msgs)
 ck("左上返回玻璃圆钮", msgs.count(".ddLiquidGlassCircle()") >= 2 and 'accessibilityIdentifier("douyin.messages.back")' in msgs)
 
 # 视频：经典页无竖排胶囊/系统竖栏互动，改中心作者头像半包围菜单
@@ -60,10 +60,10 @@ ck("右半圆空白不命中", hit((74, 0), angles, 74, 42, 42) is None)
 # 流畅度：状态在组件内、静态玻璃、松手立即触发、长按等待缩短、滑选节流
 ck("菜单状态不惊动整页", "@State private var expanded" in cluster
    and "fanExpanded" not in classic and "railExpanded" not in feed)
-ck("外圈静态玻璃零采样", ".ddMenuGlassCircle(light: !expanded)" in cluster and "ddLiquidGlassFan" not in cluster)
+ck("外圈静态玻璃零采样", ".ddMenuGlassCircle()" in cluster and "ddLiquidGlassFan" not in cluster)
 ck("松手立即触发无300ms延迟", "Task.sleep" not in cluster and "select(hit, burst: true)" in cluster)
-ck("长按等待0.15", "holdDuration: 0.15" in cluster and "holdDuration: TimeInterval = 0.22" in dock_src)
-ck("滑选回调1pt节流", "lastSentScrubOffset" in dock_src and ">= 1 else { return }" in dock_src)
+ck("长按等待0.22", "holdDuration: 0.22" in cluster and "holdDuration: TimeInterval = 0.35" in dock_src)
+ck("滑选回调2pt节流", "lastSentScrubOffset" in dock_src and ">= 2 else { return }" in dock_src)
 ck("外圈无图标文字阴影", ".shadow(color: .black.opacity(0.45)" not in cluster)
 ck("长按松手自动收回", "长按松手一律自动收回" in cluster and "保持展开" not in cluster)
 ck("拖动牵引动效", "pullTowardFinger" in cluster and "pullOffset" in dock_src)

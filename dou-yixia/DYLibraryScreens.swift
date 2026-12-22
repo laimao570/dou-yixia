@@ -113,7 +113,7 @@ struct DYCollectsFoldersScreen: View {
 
     var body: some View {
         if embedded { content } else {
-            NavigationStack {
+            DDNavStack {
                 content.toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
                     ToolbarItem(placement: .primaryAction) {
@@ -162,7 +162,7 @@ struct DYCollectsFoldersScreen: View {
                 DYFolderEditor(edit: e) { name, secret in
                     Task { await save(e.folder, name: name, secret: secret) }
                 }
-                .presentationDetents([.height(260)])
+                .ddPresentationDetents([.height(260)])
             }
             .alert("删除收藏夹「\(deleting?.name ?? "")」？", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })) {
                 Button("删除", role: .destructive) { if let f = deleting { Task { await remove(f) } } }
@@ -225,7 +225,7 @@ private struct DYFolderEditor: View {
     @State private var name = ""
     @State private var secret = false
     var body: some View {
-        NavigationStack {
+        DDNavStack {
             Form {
                 TextField("收藏夹名称", text: $name).accessibilityIdentifier("douyin.folders.name")
                 Toggle("设为私密（仅自己可见）", isOn: $secret)
@@ -264,7 +264,7 @@ struct DYCollectsFolderPicker: View {
     }
 
     var body: some View {
-        NavigationStack {
+        DDNavStack {
             List {
                 if let error { Text(error).font(.caption).foregroundStyle(.orange) }
                 ForEach(pager.items) { f in
@@ -301,7 +301,7 @@ struct DYCollectsFolderPicker: View {
                         } else { error = "没建成收藏夹" }
                     }
                 }
-                .presentationDetents([.height(260)])
+                .ddPresentationDetents([.height(260)])
             }
         }
     }
@@ -349,7 +349,7 @@ struct DYCollectedMixesScreen: View {
 
     var body: some View {
         if embedded { content } else {
-            NavigationStack {
+            DDNavStack {
                 content.toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } }
                     ToolbarItem(placement: .primaryAction) {
@@ -457,7 +457,7 @@ struct DYCollectedMusicScreen: View {
 
     var body: some View {
         if embedded { content } else {
-            NavigationStack {
+            DDNavStack {
                 content.toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } }
             }
         }
@@ -527,7 +527,7 @@ struct DYPagedVideoScreen: View {
     }
 
     var body: some View {
-        NavigationStack {
+        DDNavStack {
             DYGrid(items: model.items, hasMore: model.hasMore, loading: model.loading, error: model.error,
                    onLoadMore: { Task { await model.loadMore() } },
                    onOpen: { i in open = DYListTarget(title: title, items: model.items, start: i, model: model) },
@@ -562,7 +562,7 @@ struct DYDiggUsersScreen: View {
     }
 
     var body: some View {
-        NavigationStack {
+        DDNavStack {
             List {
                 ForEach(pager.items) { u in
                     Button {
@@ -610,9 +610,9 @@ final class DYCollectPrompt: ObservableObject {
         DYLiveModel.log("DDCOLLECT prompt id=…\(id.suffix(4)) owner=\(owner)")
         hideTask?.cancel()
         hideTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(4))
+            try? await ddSleep(seconds: Double(4))
             guard !Task.isCancelled else { return }
-            withAnimation(.snappy) { self?.awemeID = nil }
+            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { self?.awemeID = nil }
         }
     }
 
@@ -654,16 +654,16 @@ struct DYCollectPromptHost: ViewModifier {
                     .accessibilityIdentifier("douyin.collect.prompt")
                 }
             }
-            .animation(.snappy, value: prompt.awemeID)
-            .animation(.snappy, value: done)
+            .animation(.spring(response: 0.35, dampingFraction: 0.85), value: prompt.awemeID)
+            .animation(.spring(response: 0.35, dampingFraction: 0.85), value: done)
             .sheet(item: Binding(get: { prompt.owner == owner ? prompt.picking.map { DYMoveRequest(ids: [$0]) } : nil },
                                  set: { prompt.picking = $0?.ids.first })) { r in
                 if let bridge = DouyinBridge.primary {
                     DYCollectsFolderPicker(bridge: bridge, ids: r.ids) { msg in
                         done = msg
-                        Task { try? await Task.sleep(for: .seconds(2)); done = nil }
+                        Task { try? await ddSleep(seconds: Double(2)); done = nil }
                     }
-                    .presentationDetents([.medium, .large])
+                    .ddPresentationDetents([.medium, .large])
                 }
             }
     }

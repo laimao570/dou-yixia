@@ -33,7 +33,7 @@ print("DYShareLinkTests passed")
 
 class ShareLinkTests(unittest.TestCase):
     def test_parse(self):
-        with tempfile.TemporaryDirectory(prefix="douyixia-share-link-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="douliangxia-share-link-") as tmp:
             main = Path(tmp) / "main.swift"
             main.write_text(MAIN)
             binary = Path(tmp) / "share-link"

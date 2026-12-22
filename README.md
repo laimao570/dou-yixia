@@ -13,11 +13,11 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/iOS%20%2F%20iPadOS-26%2B-blue" alt="iOS / iPadOS 26+">
+  <img src="https://img.shields.io/badge/iOS%20%2F%20iPadOS-15%2B%20%2F%2026%2B-blue" alt="iOS / iPadOS 15+ / 26+">
   <img src="https://img.shields.io/github/v/release/laimao570/dou-yixia" alt="最新版本">
 </p>
 
-iPhone / iPad 原生第三方抖音客户端 · iOS 26+ · 开源免费 · 非官方
+iPhone / iPad 原生第三方抖音客户端 · 一套代码双包：dou一下（iOS 26+）/ dou 一下 for iOS15（iOS 15+）· 开源免费 · 非官方
 
 维护者：[**laimao570**](https://github.com/laimao570)
 
@@ -27,14 +27,18 @@ iPhone / iPad 原生第三方抖音客户端 · iOS 26+ · 开源免费 · 非�
 
 ## 🆕 最新版本更新
 
-### `v1.4.3`
+### `v1.4.4`
+
+一套代码双包同号发布：iOS 26 设备下 `dou-yixia-1.4.4-unsigned.ipa`（dou一下），
+iOS 15–25 设备下 `dou-yixia-ios15-1.4.4-unsigned.ipa`（dou 一下 for iOS15，
+沿用原 dou 两下 bundle 与存储键，覆盖安装不丢数据）。
 
 ### 修复
 
 - 直播间卡顿：进房停主页后台抓帧、下一间预加载降档、一卡先降档、断流自动重连
 - 直播间发消息拉起键盘卡顿：键盘只挪底部输入栏，不再整页重排
 - 设置页右侧按钮被遮挡：开关/菜单/滑杆右缘完整显示，标题先截断
-- 海报换美女池后当天仍读旧缓存，现换缓存键立即生效
+- 直播间无法上下滑动：进房保留整条列表换台
 
 ### 优化
 
@@ -43,8 +47,11 @@ iPhone / iPad 原生第三方抖音客户端 · iOS 26+ · 开源免费 · 非�
 
 ### 新增
 
+- 一套代码双包：dou一下（iOS 26+）/ dou 一下 for iOS15（iOS 15+），功能一致
 - 设置新增「商城探针」（默认关）：只记接口域名与字段名的脱敏日志，可导出排查商城接口
 - 海报与下方频道区之间加液态玻璃过渡带：清透折射、不遮挡频道文字
+- 直播间小黄车：接口带商品时直播间内显示商品胶囊
+- 大海报随机横屏视频：全池随机、点一下换一个、画面完整不裁剪，壁纸海报移除
 
 ---
 
@@ -189,11 +196,12 @@ open dou-yixia.xcodeproj
 
 ## 四、迭代版本历史
 
-只保留最新版本，完整说明见 [CHANGES-KAI.md](CHANGES-KAI.md) 与 [`docs/releases/v1.4.3.md`](docs/releases/v1.4.3.md)。
+只保留最新版本，完整说明见 [CHANGES-KAI.md](CHANGES-KAI.md) 与 [docs/releases/](docs/releases/)。
 
 <table width="100%">
 <colgroup><col width="14%"><col width="86%"></colgroup>
 <tr><th align="left" nowrap>版本</th><th align="left" nowrap>内容</th></tr>
+<tr><td valign="top" nowrap>v1.4.4</td><td valign="top" nowrap><b>新增</b>：一套代码双包（dou一下 iOS 26+ / dou 一下 for iOS15）、直播间小黄车；大海报随机横屏视频（全池随机、点一下换一个、画面完整不裁剪），壁纸海报移除；其余同 v1.4.3</td></tr>
 <tr><td valign="top" nowrap>v1.4.3</td><td valign="top" nowrap><b>修复</b>：直播间卡顿、直播键盘卡顿、设置右侧按钮遮挡、海报缓存；<b>优化</b>：直播真实帧限流抓取、设置滑动提速；<b>新增</b>：商城探针（默认关）、海报液态玻璃过渡带</td></tr>
 </table>
 

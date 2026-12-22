@@ -1,7 +1,6 @@
 // 页面使用自适应语义颜色；媒体画布和直接叠在视频上的文字保留独立对比色。
 import SwiftUI
 import UIKit
-import Observation
 
 // MARK: - 流畅度隔离组件（借鉴/移植自轻哩 LiLite，liuliuya2333/LiLite，
 // PolyForm Noncommercial 许可，洋洋已接受署名；致谢见 README 与设置→关于）
@@ -111,6 +110,12 @@ enum DDPalette {
 ///   常规磨砂三种全局形态，另有仿 Muse 混合（悬浮钮透明、影响观感处常规）；
 ///   浅全浅、深全深跟随系统。
 enum DDLiquidGlass {
+    /// Liquid Glass（Glass / glassEffect）只有 iOS 26+ 有；
+    /// iOS 15–25 走 material 磨砂兜底（见 DDLiquidGlassModifierImpl）。
+    static var liquidAvailable: Bool {
+        if #available(iOS 26.0, *) { return true }
+        return false
+    }
     /// 当前是否允许真玻璃采样。读两个系统状态，纯计算无副作用。
     static var enabled: Bool {
         let thermal = ProcessInfo.processInfo.thermalState
@@ -122,10 +127,10 @@ enum DDLiquidGlass {
 /// 视频竖滑期间的降级闸：拖动+收尾动画期间玻璃停采样（只留雾面底衬+折射边）、
 /// 弹幕暂停出新条、挂载窗口不平移。滑动时背景每帧都在动，真玻璃逐帧重采样
 /// 是下滑拖帧大户；停稳 0.25s 后自动恢复采样，观感只在滑动中略实一点。
-@MainActor @Observable
-final class DDScrollGate {
+@MainActor
+final class DDScrollGate: ObservableObject {
     static let shared = DDScrollGate()
-    private(set) var paging = false
+    @Published private(set) var paging = false
     private var endToken = 0
     func begin() {
         endToken &+= 1
@@ -212,10 +217,10 @@ enum DDGlassRole { case floating, readability }
 /// 玻璃形态中央缓存：以前每颗玻璃面各挂一个 @AppStorage（全 App 150+ 处），
 /// 任一 UserDefaults 写入都可能惊动全部玻璃面重算。改成单例只监听本键变化，
 /// 玻璃面只读这一个可观察值，切换形态时一起换、平时零惊动。
-@MainActor @Observable
-final class DDGlassStyleStore {
+@MainActor
+final class DDGlassStyleStore: ObservableObject {
     static let shared = DDGlassStyleStore()
-    private(set) var style: DDGlassStyle
+    @Published private(set) var style: DDGlassStyle
     private init() {
         style = DDGlassStyle(rawValue: UserDefaults.standard.string(forKey: DDGlassStyle.key) ?? "") ?? .frosted
         NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification,
@@ -255,22 +260,75 @@ struct DDLiquidGlassModifier<S: Shape>: ViewModifier {
     /// 轻量面：收起态扇形外圈（opacity 0 看不见）跳过折射边/加深描边，
     /// 三页各 4 颗常驻层级不再每颗挂 3 层描边参与合成；展开切回完整配方。
     var light: Bool = false
+    // iOS 15 兼容：改 ObservableObject 后，订阅是整对象粒度。
+    // 只有 hero 面经 DDHeroLiquidGlassModifier 订阅滑动闸，闸开关不惊动
+    // 全 App 玻璃面整树重算；形态 store 由 Impl 订阅（切换形态时全换）。
+    @ViewBuilder
     func body(content: Content) -> some View {
-        let style = DDGlassStyleStore.shared.style
+        if hero {
+            content.modifier(DDHeroLiquidGlassModifier(base: self))
+        } else {
+            content.modifier(DDLiquidGlassModifierImpl(base: self, paging: false))
+        }
+    }
+}
+
+/// hero 面（底部胶囊）单独订阅滑动闸，滑动时停真采样。
+private struct DDHeroLiquidGlassModifier<S: Shape>: ViewModifier {
+    let base: DDLiquidGlassModifier<S>
+    @ObservedObject private var scrollGate = DDScrollGate.shared
+    func body(content: Content) -> some View {
+        content.modifier(DDLiquidGlassModifierImpl(base: base, paging: scrollGate.paging))
+    }
+}
+
+private struct DDLiquidGlassModifierImpl<S: Shape>: ViewModifier {
+    let shape: S
+    let interactive: Bool
+    let sampling: Bool
+    let tintOverlay: Color?
+    let role: DDGlassRole
+    let hero: Bool
+    let onMedia: Bool
+    let light: Bool
+    let paging: Bool
+    @ObservedObject private var glassStyleStore = DDGlassStyleStore.shared
+
+    init(base: DDLiquidGlassModifier<S>, paging: Bool) {
+        shape = base.shape
+        interactive = base.interactive
+        sampling = base.sampling
+        tintOverlay = base.tintOverlay
+        role = base.role
+        hero = base.hero
+        onMedia = base.onMedia
+        light = base.light
+        self.paging = paging
+    }
+
+    func body(content: Content) -> some View {
+        let style = glassStyleStore.style
         // 仿 Muse 混合：悬浮钮走透明液态，带字面走常规磨砂
         let effective: DDGlassStyle = style == .muse
             ? (role == .floating ? .clear : .regular) : style
-        // 只有 hero 面订阅滑动闸，闸开关不再惊动全 App 玻璃面整树重算
-        let paging = hero ? DDScrollGate.shared.paging : false
+        // 真液态玻璃只在 iOS 26+ 且 hero 面采样；iOS 15–25 永远走
+        // 下面的 material 磨砂兜底，底衬分档与折射边与新系统共用。
         let on = hero && sampling && DDLiquidGlass.enabled && !paging
-        let glass: Glass = if !on {
-            .identity
-        } else if effective == .regular {
-            Glass.regular.interactive(interactive)
-        } else {
-            Glass.clear.interactive(interactive)
-        }
-        return content
+            && DDLiquidGlass.liquidAvailable
+        // iOS 15 磨砂浓度映射（四档）：透明 = ultraThin 最透，
+        // 浅磨砂 = thin，常规 = thin + 更实的常规底衬，混合已由
+        // effective 分成透明侧/常规侧。低内存机型除 hero 外不叠
+        // material（背景模糊逐面采样贵），只留底衬 + 折射边 + 描边。
+        let legacyMaterial: Material? = {
+            guard !DDLiquidGlass.liquidAvailable, !light else { return nil }
+            if DDCompatPerf.isLowMemory, !hero { return nil }
+            switch effective {
+            case .clear: return .ultraThin
+            case .frosted, .regular: return .thin
+            case .muse: return .thin // effective 已拆分，理论不到这里
+            }
+        }()
+        let base = content
             .environment(\.dyOnSystemGlass, true)
             .foregroundStyle(onMedia ? Color.white : DDPalette.textPrimary)
             .background {
@@ -305,7 +363,32 @@ struct DDLiquidGlassModifier<S: Shape>: ViewModifier {
                 }
                 if let tintOverlay { shape.fill(tintOverlay.opacity(0.22)) }
             }
-            .glassEffect(glass, in: shape)
+        // 玻璃本体分流：iOS 26+ 保留 Liquid Glass（.glassEffect 只
+        // 出现在这里且被 #available 包裹）；iOS 15–25 用 material
+        // 磨砂垫在底衬之后（后加的 background 在更底层）+ 一圈描边。
+        return Group {
+            if #available(iOS 26.0, *) {
+                if on {
+                    base.glassEffect(effective == .regular
+                                         ? Glass.regular.interactive(interactive)
+                                         : Glass.clear.interactive(interactive),
+                                     in: shape)
+                } else {
+                    base.glassEffect(.identity, in: shape)
+                }
+            } else if let legacyMaterial {
+                base
+                    .background(legacyMaterial, in: shape)
+                    .overlay {
+                        if !light {
+                            shape.stroke(DDPalette.glassStroke.opacity(0.6), lineWidth: 0.5)
+                                .allowsHitTesting(false)
+                        }
+                    }
+            } else {
+                base
+            }
+        }
             // 悬浮阴影只投边缘描边且只给 hero 面：阴影是离屏渲染，
             // 一屏几十颗静态面各投一份是常驻拖帧源，静态面靠折射边立体感足够。
             .overlay {
@@ -350,7 +433,7 @@ extension View {
         modifier(DDLiquidGlassModifier(shape: Capsule(), interactive: interactive, hero: true))
     }
     func ddLiquidGlassCard(cornerRadius: CGFloat = 26, interactive: Bool = false) -> some View {
-        ddLiquidGlass(in: .rect(cornerRadius: cornerRadius), interactive: interactive)
+        ddLiquidGlass(in: RoundedRectangle(cornerRadius: cornerRadius), interactive: interactive)
     }
     /// 扇形外圈：同配方静态底衬，展开也不真采样（轻哩口径：玻璃只留
     /// 控件层且数量受控）。真采样全 App 只剩底部胶囊一颗，展开扇形
@@ -416,10 +499,32 @@ struct DDTheme {
     let accent = DDColor(DDPalette.accent)
 }
 
+private struct AppThemeKey: EnvironmentKey {
+    static let defaultValue: DDTheme = DDTheme()
+}
+private struct DdScaleKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 1
+}
+private struct DyOnSystemGlassKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+private struct DyCommentTrailingClearedKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+private struct DyHingeClosedKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+
 extension EnvironmentValues {
-    @Entry var appTheme = DDTheme()
+    var appTheme: DDTheme {
+        get { self[AppThemeKey.self] }
+        set { self[AppThemeKey.self] = newValue }
+    }
     /// 界面放大系数：目前固定 1（不做全局缩放）；PR 里播放器部分用到，先给个默认值
-    @Entry var ddScale: CGFloat = 1
+    var ddScale: CGFloat {
+        get { self[DdScaleKey.self] }
+        set { self[DdScaleKey.self] = newValue }
+    }
 }
 
 enum DDElevation { case mediaLabel, floatingPanel }
@@ -470,7 +575,10 @@ enum DDPlayerChrome {
 extension EnvironmentValues {
     /// 内容正坐在清透白玻璃上：图标/数字改走 textPrimary/textSecondary 高对比，
     /// 不再用压视频的白字（白字压白玻璃看不清，洋洋强调不许影响看字）。
-    @Entry var dyOnSystemGlass = false
+    var dyOnSystemGlass: Bool {
+        get { self[DyOnSystemGlassKey.self] }
+        set { self[DyOnSystemGlassKey.self] = newValue }
+    }
 }
 
 extension View {
@@ -506,6 +614,23 @@ extension View {
     func ddGlassButton() -> some View { modifier(DDGlassButtonModifier()) }
 }
 
+/// 系统玻璃 prominent 按钮样式分流：iOS 26+ 用 .glassProminent，
+/// 旧系统退回 .borderedProminent（tint/形状等外层修饰照常生效）。
+struct DDGlassProminentButtonModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.buttonStyle(.glassProminent)
+        } else {
+            content.buttonStyle(.borderedProminent)
+        }
+    }
+}
+extension View {
+    func ddGlassProminentButtonStyle() -> some View {
+        modifier(DDGlassProminentButtonModifier())
+    }
+}
+
 // 媒体控件不再强制深色：全 App 跟随系统，浅全浅、深全深（第十七轮追加）。
 extension View {
     func ddMediaGlassCircle(_ tint: Color? = nil) -> some View {
@@ -532,7 +657,13 @@ enum WuWeiDesign {
 
 extension EnvironmentValues {
     /// 评论面板右侧已经让开系统竖栏（外层按遮挡区缩窄了宽度），面板内不必再给关闭键额外留 88pt。
-    @Entry var dyCommentTrailingCleared: Bool = false
+    var dyCommentTrailingCleared: Bool {
+        get { self[DyCommentTrailingClearedKey.self] }
+        set { self[DyCommentTrailingClearedKey.self] = newValue }
+    }
     /// 系统铰链为 closed（合屏）。由根视图 DYHingeStateRoot 统一下发。
-    @Entry var dyHingeClosed: Bool = false
+    var dyHingeClosed: Bool {
+        get { self[DyHingeClosedKey.self] }
+        set { self[DyHingeClosedKey.self] = newValue }
+    }
 }

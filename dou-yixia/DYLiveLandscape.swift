@@ -41,12 +41,7 @@ final class DYLiveOrientation: ObservableObject {
         guard let scene = Self.keyScene else { return }
         // 交还系统时先看「更多」里的方向锁，没锁再按机型给默认集合：iPad 保留倒置竖屏，和 Info.plist 一致
         let target = mask ?? DYOrientationLock.current.mask ?? DYOrientationLock.systemDefault
-        // 顺序不能反：先让系统重新询问 supportedInterfaceOrientations，
-        // 再请求几何更新。先请求的话会被判成「本页面不允许这个方向」而原地不动。
-        scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
-        scene.requestGeometryUpdate(.iOS(interfaceOrientations: target)) { error in
-            DYLiveModel.log("DDLIVE_ROTATE fail \(error.localizedDescription)")
-        }
+        Self.requestRotation(scene: scene, target: target, logPrefix: "DDLIVE_ROTATE")
         DYLiveModel.log("DDLIVE_ROTATE mask=\(mask.map { String($0.rawValue) } ?? "system")")
     }
 
@@ -54,6 +49,53 @@ final class DYLiveOrientation: ObservableObject {
     static var keyScene: UIWindowScene? {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         return scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+    }
+
+    /// 真正请求旋转：iOS 16+ 走官方几何更新；iOS 15 没有这套 API，
+    /// 用旧办法——KVC 写设备朝向 + attemptRotationToDeviceOrientation 让系统按
+    /// AppDelegate 的 supportedInterfaceOrientations（即 lock）重新判定。
+    static func requestRotation(scene: UIWindowScene, target: UIInterfaceOrientationMask, logPrefix: String) {
+        if #available(iOS 16.0, *) {
+            // 顺序不能反：先让系统重新询问 supportedInterfaceOrientations，
+            // 再请求几何更新。先请求的话会被判成「本页面不允许这个方向」而原地不动。
+            scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
+            scene.requestGeometryUpdate(.iOS(interfaceOrientations: target)) { error in
+                DYLiveModel.log("\(logPrefix) fail \(error.localizedDescription)")
+            }
+        } else if let desired = legacyOrientation(for: target, scene: scene) {
+            UIDevice.current.setValue(desired.rawValue, forKey: "orientation")
+            UIViewController.attemptRotationToDeviceOrientation()
+        } else {
+            // 交还系统（目标是宽集合）：不强写朝向，只让系统按设备实际朝向重判
+            UIViewController.attemptRotationToDeviceOrientation()
+        }
+    }
+
+    /// iOS 15 兜底：把方向集合收敛成一个具体界面朝向；
+    /// 宽集合（跟系统）返回 nil，表示不强转。
+    private static func legacyOrientation(for target: UIInterfaceOrientationMask,
+                                          scene: UIWindowScene) -> UIInterfaceOrientation? {
+        switch target {
+        case .portrait:
+            return .portrait
+        case .portraitUpsideDown:
+            return .portraitUpsideDown
+        case .landscapeLeft:
+            return .landscapeLeft
+        case .landscapeRight:
+            return .landscapeRight
+        case .landscape:
+            // 已在横屏就保持当前侧；否则跟设备朝向（设备与界面左右相反），
+            // 设备平放/竖持时默认 landscapeRight
+            if scene.interfaceOrientation.isLandscape { return scene.interfaceOrientation }
+            let device = UIDevice.current
+            if !device.isGeneratingDeviceOrientationNotifications {
+                device.beginGeneratingDeviceOrientationNotifications()
+            }
+            return device.orientation == .landscapeRight ? .landscapeLeft : .landscapeRight
+        default:
+            return nil
+        }
     }
 }
 
@@ -99,12 +141,9 @@ enum DYOrientationLock: String, CaseIterable, Identifiable {
     /// 让系统重新询问支持的方向，再按设定请求旋转。直播间锁着方向时由直播间说了算，这里不动。
     @MainActor static func apply() {
         guard DYLiveOrientation.lock == nil, let scene = DYLiveOrientation.keyScene else { return }
-        scene.keyWindow?.rootViewController?.setNeedsUpdateOfSupportedInterfaceOrientations()
         // 解锁时转回手机实际朝向（锁横屏时竖着拿，解锁就该回竖屏，不能停在横屏等下一次转动）
         let target = current.mask ?? physicalMask ?? systemDefault
-        scene.requestGeometryUpdate(.iOS(interfaceOrientations: target)) { error in
-            DYLiveModel.log("DDORIENT fail \(error.localizedDescription)")
-        }
+        DYLiveOrientation.requestRotation(scene: scene, target: target, logPrefix: "DDORIENT")
     }
 
     /// 手机此刻的物理朝向；平放 / 未知时返回 nil
@@ -157,8 +196,8 @@ struct DYLiveLandscapeButton: View {
         Button {
             withAnimation(.easeInOut(duration: 0.2)) { orientation.switchFrom(isLandscape) }
         } label: {
-            Image(systemName: isLandscape ? "rectangle.portrait.arrowtriangle.2.inward"
-                                          : "rectangle.landscape.rotate")
+            Image(systemName: isLandscape ? "arrow.down.right.and.arrow.up.left"
+                                          : "arrow.up.left.and.arrow.down.right")
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(DDPalette.textPrimary)
                 .frame(width: 34, height: 34)

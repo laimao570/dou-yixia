@@ -32,9 +32,6 @@ def is_large(aspect, screen=SA):
     return max(aspect / screen, screen / aspect) <= 1.35
 def content(aspect, fill=True, w=W, h=H):
     if fill and is_large(aspect, w / h): return (w, h)
-    if fill:  # 小画幅统一固定画框：竖屏 3:4 / 横屏 4:3
-        box = 3/4 if w <= h else 4/3
-        return (h * box, h) if w / h > box else (w, w / box)
     sa = w / h
     return (w, w / aspect) if aspect > sa else (h * aspect, h)
 
@@ -42,13 +39,13 @@ def content(aspect, fill=True, w=W, h=H):
 ck("9:19.5 fills", content(9/19.5) == (W, H))
 ck("9:16 large fills unified", content(9/16) == (W, H))
 ck("crop cap under 27pct", 1 - 1/1.35 < 0.27)
-ck("3:4 small unified box", content(3/4) == (W, W * 4 / 3))
-ck("1:1 small unified box", content(1.0) == (W, W * 4 / 3))
-ck("16:9 small unified box", content(16/9) == (W, W * 4 / 3))
+ck("3:4 small centered", content(3/4) == (W, W * 4 / 3))
+ck("1:1 small centered", content(1.0) == (W, W))
+ck("16:9 small centered", content(16/9) == (W, W * 9 / 16))
 # 横屏窗口对称：19.5:9 与 16:9 大画面铺满，9:16 小画面满高居中
 ck("landscape window 19.5:9 fills", content(19.5/9, w=H, h=W) == (H, W))
 ck("landscape window 16:9 fills", content(16/9, w=H, h=W) == (H, W))
-ck("landscape window 9:16 unified box", content(9/16, w=H, h=W) == (W * 4 / 3, W))
+ck("landscape window 9:16 centered", content(9/16, w=H, h=W) == (W * 9 / 16, W))
 # 强制完整画面（评论小窗/捏合收拢）：大画面也完整显示
 ck("force fit keeps whole frame", abs(content(9/16, fill=False)[1] - W * 16 / 9) < 0.01)
 # 小画面真居中 + 介绍贴底

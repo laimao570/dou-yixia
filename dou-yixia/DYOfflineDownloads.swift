@@ -55,7 +55,7 @@ final class DYOfflineDownloads: ObservableObject {
     private var retentionTimer: Task<Void, Never>?
     private var lastLibraryRevision = 0
     private var automaticTask = false
-    private var lastAutomaticAttempt: (target: Int, startedAt: ContinuousClock.Instant)?
+    private var lastAutomaticAttempt: (target: Int, startedAt: Date)?
     private var manuallyCleared = false
     private var monitor: NWPathMonitor?
 
@@ -67,7 +67,7 @@ final class DYOfflineDownloads: ObservableObject {
             if let rawDelay = environment["DOUYIXIA_TEST_RECONNECT_AFTER"],
                let seconds = Double(rawDelay), seconds.isFinite, seconds > 0, seconds <= 300 {
                 Task { @MainActor [weak self] in
-                    do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
+                    do { try await ddSleep(seconds: Double(seconds)) } catch { return }
                     self?.isOffline = false
                 }
             }
@@ -100,7 +100,7 @@ final class DYOfflineDownloads: ObservableObject {
                 if !onWiFi, self.automaticTask { self.cancel() }
             }
         }
-        next.start(queue: DispatchQueue(label: "douyixia.offline-connectivity"))
+        next.start(queue: DispatchQueue(label: "\(DDBrand.id).offline-connectivity"))
         monitor = next
     }
 
@@ -135,7 +135,7 @@ final class DYOfflineDownloads: ObservableObject {
         retentionTimer = nil
         guard let date else { return }
         retentionTimer = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(max(0, date.timeIntervalSinceNow))) } catch { return }
+            do { try await ddSleep(seconds: Double(max(0, date.timeIntervalSinceNow))) } catch { return }
             guard let self else { return }
             self.retentionTimer = nil
             await self.refreshRetention()
@@ -153,8 +153,8 @@ final class DYOfflineDownloads: ObservableObject {
         let target = Self.downloadCounts.contains(preference) ? preference : Self.defaultDownloadTarget
         guard savedCount < target else { return }
         if let attempt = lastAutomaticAttempt, attempt.target == target,
-           attempt.startedAt.duration(to: .now) < .seconds(30 * 60) { return }
-        lastAutomaticAttempt = (target, .now)
+           Date().timeIntervalSince(attempt.startedAt) < 30 * 60 { return }
+        lastAutomaticAttempt = (target, Date())
         start(count: target, automatic: true, candidateSource: candidateSource)
     }
 
@@ -290,7 +290,7 @@ final class DYOfflineDownloads: ObservableObject {
         dismissBanner()
         banner = result
         hideBanner = Task { [weak self] in
-            do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            do { try await ddSleep(seconds: Double(5)) } catch { return }
             self?.banner = nil
         }
     }

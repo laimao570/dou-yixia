@@ -17,7 +17,10 @@ ck("clock layer wrapper", "struct DYDanmakuClockLayer" in ext and "@ObservedObje
 
 eng = read("dou-yixia/DYDanmakuEngine.swift")
 ck("rate cap x2", "density.maxPerSecond * 2" in eng)
-ck("on-screen cap", "maxOnScreen = max(12, lanes * 6)" in eng)
+# 标准封顶 max(12, lanes*6) 不变，低端机经 DDCompatPerf 再限密度（非低端原样返回 standard）
+compat = read("dou-yixia/DDCompatC.swift")
+ck("on-screen cap", "let maxOnScreen = DDCompatPerf.danmakuMaxOnScreen(lanes: lanes, standard: max(12, lanes * 6))" in eng
+   and "isLowEnd ? min(standard, max(8, lanes * 4)) : standard" in compat)
 ck("spawn retry throttled 20hz", "nextSpawnAttempt = t + 0.05" in eng)
 ck("no sync draw on main", "if let ready = images[d.id]" in eng and "func image(for" not in eng)
 ck("normalized key cache", "keyCache" in eng)

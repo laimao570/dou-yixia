@@ -1,7 +1,8 @@
 // 启动时检查有没有新版本。
 // 读发行版页 releases/latest 的跳转，最终 URL 就是 .../releases/tag/vX.Y.Z，从中取版本号（不走 API，免限流）。
-// GitHub 仓库 laimao570/dou-yixia（公开）。
-// 版本号先读本仓库的软件源 JSON（docs/source/douyixia.json），读不到再看 GitHub 的 releases/latest 跳转；
+// GitHub 仓库 laimao570/dou-yixia（公开，双包同仓）。
+// 版本号先读本仓库的软件源 JSON（iOS 26 包 douyixia.json / iOS 15 包 douyixia-ios15.json，见 DDBrand），
+// 读不到再看 GitHub 的 releases/latest 跳转；
 // 更新方式：「去下载更新」打开本仓库 Releases 页，下载未签名 IPA 后自行签名安装。
 import Foundation
 import UIKit
@@ -13,12 +14,12 @@ struct DDUpdate: Equatable {
 }
 
 enum DDUpdateChecker {
-    static let repo = "laimao570/dou-yixia"
+    static let repo = DDBrand.repo
     /// 用户点过「关闭 / 去更新」的版本，记下来就不再提示这个版本
-    static let dismissedKey = "douyixia_dismissed_update_v1"
+    static let dismissedKey = DDBrand.key("dismissed_update_v1")
     /// 本仓库分发：软件源 JSON 与更新页（Releases）
-    static let sourceURL = URL(string: "https://raw.githubusercontent.com/laimao570/dou-yixia/main/docs/source/douyixia.json")!
-    static let updatePage = URL(string: "https://github.com/laimao570/dou-yixia/releases/latest")!
+    static let sourceURL = DDBrand.updateSourceURL
+    static let updatePage = DDBrand.updatePage
     /// 「关于」跳转的开源仓库（GitHub，公开）
     static var repoURL: URL { URL(string: "https://github.com/\(repo)")! }
 
@@ -45,7 +46,7 @@ enum DDUpdateChecker {
         let session = URLSession(configuration: cfg)
         // 1. 本仓库软件源：apps[0].version 就是最新版
         var src = URLRequest(url: sourceURL, timeoutInterval: 12)
-        src.setValue("dou-yixia-iOS", forHTTPHeaderField: "User-Agent")
+        src.setValue(DDBrand.userAgent, forHTTPHeaderField: "User-Agent")
         src.cachePolicy = .reloadIgnoringLocalCacheData
         if let (data, resp) = try? await session.data(for: src),
            (resp as? HTTPURLResponse)?.statusCode == 200,
@@ -56,7 +57,7 @@ enum DDUpdateChecker {
         for page in ["https://github.com/\(repo)/releases/latest"] {
             guard let url = URL(string: page) else { continue }
             var req = URLRequest(url: url, timeoutInterval: 12)
-            req.setValue("dou-yixia-iOS", forHTTPHeaderField: "User-Agent")
+            req.setValue(DDBrand.userAgent, forHTTPHeaderField: "User-Agent")
             guard let (_, resp) = try? await session.data(for: req),
                   let http = resp as? HTTPURLResponse, http.statusCode == 200,
                   let final = http.url,

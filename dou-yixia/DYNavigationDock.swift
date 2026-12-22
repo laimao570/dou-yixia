@@ -58,6 +58,8 @@ struct DYHomeReselectionGuard: UIViewControllerRepresentable {
             previousDelegate = nil
         }
 
+        // UITab / selectedTab / shouldSelectTab 是 iOS 18+ 委托；iOS 15-17 系统只会调下面旧的 shouldSelect
+        @available(iOS 18.0, *)
         func tabBarController(_ controller: UITabBarController, shouldSelectTab tab: UITab) -> Bool {
             if tab === controller.selectedTab && tab.title == DYMainTab.home.rawValue { return rejectHomeReselection() }
             return previousDelegate?.tabBarController?(controller, shouldSelectTab: tab) ?? true
@@ -104,18 +106,18 @@ struct DYSystemTabBar: ViewModifier {
                 .toolbarVerticalBehavior(.disabled)
                 .toolbarBackgroundVisibility(.hidden, for: .bottomBar)
                 .safeAreaPadding(.bottom, hidden || owner == nil ? 0 : DYClassicBottomBarHeight)
-                .onChange(of: hidden, initial: true) { _, h in
+                .ddOnChange(of: hidden, initial: true) { _, h in
                     if let owner { DYClassicBarState.shared.set(owner, hidden: h) }
                 }
         } else { content }
     }
 }
 
-@MainActor @Observable
-final class DYClassicBarState {
+@MainActor
+final class DYClassicBarState: ObservableObject {
     static let shared = DYClassicBarState()
-    private(set) var hidden: Set<DYMainTab> = []
-    var immersive = false
+    @Published private(set) var hidden: Set<DYMainTab> = []
+    @Published var immersive = false
     func set(_ tab: DYMainTab, hidden h: Bool) {
         if h { hidden.insert(tab) } else { hidden.remove(tab) }
     }
@@ -130,15 +132,15 @@ let DYClassicBottomBarHeight: CGFloat = 100
 /// 自动下滑隐藏，下滑手势也可隐藏；切页/点选后隐藏。搜索圆钮不参与隐藏、一直保留；
 /// 聊天页原本整栏隐藏不变（边缘手势条随整栏一起不挂，不会把胶囊唤到输入框上）。
 /// 卡片主页与抖音经典底栏共用同一份状态（两种排列不会同时出现）。
-@MainActor @Observable
-final class DYBottomBarReveal {
+@MainActor
+final class DYBottomBarReveal: ObservableObject {
     static let shared = DYBottomBarReveal()
-    private(set) var shown = false
+    @Published private(set) var shown = false
     /// 出现后无操作自动隐藏的等待时长
-    static let autoHideDelay: Duration = .seconds(3.5)
-    @ObservationIgnored private var hideTask: Task<Void, Never>?
+    static let autoHideDelay: TimeInterval = 3.5
+    private var hideTask: Task<Void, Never>?
     /// 布局菜单等浮层打开时守住胶囊：菜单没退场，功能区不许先退场
-    @ObservationIgnored private var holdCount = 0
+    private var holdCount = 0
 
     func hold() {
         holdCount += 1
@@ -174,7 +176,7 @@ final class DYBottomBarReveal {
     private func scheduleHide() {
         hideTask?.cancel()
         hideTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.autoHideDelay)
+            try? await ddSleep(seconds: Self.autoHideDelay)
             guard !Task.isCancelled, let self, self.holdCount == 0 else { return }
             self.hide()
         }
@@ -322,11 +324,11 @@ struct DYBottomRevealSwipe: ViewModifier {
     }
 }
 
-@MainActor @Observable
-final class DYPlaybackVisibility {
+@MainActor
+final class DYPlaybackVisibility: ObservableObject {
     static let shared = DYPlaybackVisibility()
-    private(set) var paused = false
-    @ObservationIgnored private var owner: UUID?
+    @Published private(set) var paused = false
+    private var owner: UUID?
     func report(_ id: UUID, active: Bool, userPaused: Bool) {
         if active {
             owner = id
@@ -338,10 +340,10 @@ final class DYPlaybackVisibility {
     }
 }
 
-@MainActor @Observable
-final class DYImmersiveState {
+@MainActor
+final class DYImmersiveState: ObservableObject {
     static let shared = DYImmersiveState()
-    var on = false
+    @Published var on = false
 }
 
 struct DYImmersiveExitButton: View {
@@ -369,8 +371,9 @@ struct DYImmersiveExitButton: View {
 
 struct DYHiddenWhilePlaying: ViewModifier {
     let enabled: Bool
+    @ObservedObject private var playbackVisibility = DYPlaybackVisibility.shared
     func body(content: Content) -> some View {
-        let hidden = enabled && !DYPlaybackVisibility.shared.paused
+        let hidden = enabled && !playbackVisibility.paused
         content
             .opacity(hidden ? 0 : 1)
             .animation(.easeOut(duration: 0.2), value: hidden)
@@ -551,7 +554,7 @@ struct DYDraggableSearchButton: ViewModifier {
             .offset(appliedOffset)
             .zIndex(dragging || scrubbingVisual ? 50 : 5)
             .animation(.spring(response: 0.3, dampingFraction: 0.8), value: dragging)
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
+            .ddOnGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame in
                 // 拖动/滑选途中不处理几何回调：原位拖前已量好，途中查窗口/写状态
                 // 会逐帧失效整簇，是拖动卡顿来源之一
                 guard !dragging, !scrubbingVisual else { return }
@@ -732,15 +735,15 @@ private final class DYSearchGestureView: UIView, UIGestureRecognizerDelegate {
             case .undecided:
                 // 短按先动过 10pt = 移位（不等长按计时），超出阈值的
                 // 位移才传出去，起步不跳、跟手丝滑
-                guard dist > 6 else { return }
+                guard dist > 10 else { return }
                 holdWork?.cancel()
                 mode = .dragMove
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 onDragBegan()
-                onDragChanged(CGSize(width: dx - dx / dist * 6,
-                                     height: dy - dy / dist * 6))
+                onDragChanged(CGSize(width: dx - dx / dist * 10,
+                                     height: dy - dy / dist * 10))
             case .dragMove:
-                let excess = max(0, dist - 6)
+                let excess = max(0, dist - 10)
                 onDragChanged(dist > 0
                     ? CGSize(width: dx / dist * excess, height: dy / dist * excess)
                     : .zero)
@@ -748,7 +751,7 @@ private final class DYSearchGestureView: UIView, UIGestureRecognizerDelegate {
                 // 滑选回调节流：位移不足 2pt 不惊动 SwiftUI，命中判定不受影响
                 // （松手用 scrubOffset 原值），手指高频事件不再逐个重绘菜单。
                 guard hypot(scrubOffset.width - lastSentScrubOffset.width,
-                            scrubOffset.height - lastSentScrubOffset.height) >= 1 else { return }
+                            scrubOffset.height - lastSentScrubOffset.height) >= 2 else { return }
                 lastSentScrubOffset = scrubOffset
                 onFanScrubChanged?(scrubOffset)
             }
@@ -865,7 +868,7 @@ struct DYFanItemModifier: ViewModifier {
             .animation((expanded ? expandAnimation : collapseAnimation)
                 .delay(Double(expanded ? index : max(0, total - 1 - index)) * stagger), value: expanded)
             .animation(.spring(response: 0.18, dampingFraction: 0.78), value: highlighted)
-            .onChange(of: burstToken) { _, _ in
+            .ddOnChange(of: burstToken) { _, _ in
                 burstScale = 1
                 burstOpacity = 0.9
                 withAnimation(.easeOut(duration: 0.30)) {
@@ -881,7 +884,7 @@ struct DYFanPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.90 : 1)
-            .animation(.snappy(duration: 0.12), value: configuration.isPressed) // 按压反馈即时，不等弹簧
+            .animation(.spring(response: 0.12, dampingFraction: 0.85), value: configuration.isPressed) // 按压反馈即时，不等弹簧
     }
 }
 
@@ -905,15 +908,17 @@ struct DYClassicBottomBar<More: View>: View {
     @ViewBuilder let more: () -> More
     @Environment(\.appTheme) private var theme
     @Environment(\.colorScheme) private var scheme
+    @ObservedObject private var bottomBarReveal = DYBottomBarReveal.shared
+    @ObservedObject private var glassStyleStore = DDGlassStyleStore.shared
     /// 第十四轮追加：胶囊默认隐藏，底部边缘上滑唤出（搜索圆钮一直保留）
-    private var barShown: Bool { DYBottomBarReveal.shared.shown }
+    private var barShown: Bool { bottomBarReveal.shown }
     // 第二十二轮：胶囊清透底衬跟随系统（浅近白/深深蓝），字图标同跟系统高对比，
     // 不再压视频就白字（浅色玻璃上白字看不清）
     private var ink: Color { DDPalette.textPrimary }
     /// 未选中标签：透明档次级色压花画面看不清，升主色（选中态仍靠
     /// glassSelected 内胶囊区分）；浅磨砂/常规/混合（胶囊走常规侧）不动。
     private var subInk: Color {
-        DDGlassStyleStore.shared.style == .clear ? DDPalette.textPrimary : DDPalette.textSecondary
+        glassStyleStore.style == .clear ? DDPalette.textPrimary : DDPalette.textSecondary
     }
     /// 第二十二轮追加：经典底栏搜索扇形（推荐/朋友/直播/搜索）展开/高亮/释放特效
     @State private var channelFanExpanded = false
@@ -1018,7 +1023,7 @@ struct DYClassicBottomBar<More: View>: View {
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             let generation = channelFanGeneration
             Task { @MainActor in
-                try? await Task.sleep(for: .milliseconds(300))
+                try? await ddSleep(milliseconds: Double(300))
                 guard generation == channelFanGeneration, channelFanExpanded else { return }
                 collapseChannelFan()
                 onChannelFanSelect(index)
@@ -1165,13 +1170,12 @@ struct DYBottomBarItem: View, Equatable {
                 Text(title).font(.caption2.weight(selected ? .semibold : .regular))
             }
             .foregroundStyle(selected ? ink : subInk)
-            // 点按区撑满胶囊全高（原只有中间约 42pt，点胶囊上下沿无反应）；
-            // 选中内胶囊仍上下内缩，观感不变
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 7)
             .background {
-                if selected { Capsule().fill(DDPalette.glassSelected).padding(.horizontal, 2).padding(.vertical, 7) }
+                if selected { Capsule().fill(DDPalette.glassSelected).padding(.horizontal, 2) }
             }
-            .contentShape(.rect)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .modifier(DYBottomBarItemReveal(index: index, shown: shown))
@@ -1447,12 +1451,13 @@ struct DYClassicBottomBarHost<More: View>: View {
     var onSettings: () -> Void = {}
     let onImmersive: () -> Void
     @ViewBuilder let more: () -> More
+    @ObservedObject private var bottomBarReveal = DYBottomBarReveal.shared
     var body: some View {
         GeometryReader { g in
             ZStack(alignment: .bottom) {
                 // 第十四轮追加：底部边缘上滑唤出功能栏（清屏沉浸只有退出钮，不挂手势条）
                 if !immersive {
-                    DYBottomEdgeRevealArea(shown: DYBottomBarReveal.shared.shown)
+                    DYBottomEdgeRevealArea(shown: bottomBarReveal.shown)
                 }
                 DYClassicBottomBar(tab: tab, channel: channel, unread: unread, immersive: immersive, onSelect: onSelect,
                                    showsSearch: showsSearch, onSearch: onSearch, onChannelFanSelect: onChannelFanSelect, onSettings: onSettings,

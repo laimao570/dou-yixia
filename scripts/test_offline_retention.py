@@ -78,7 +78,7 @@ struct DYAweme: Codable {
 
 class OfflineRetentionTests(unittest.TestCase):
     def test_expiration_and_legacy_metadata(self):
-        with tempfile.TemporaryDirectory(prefix="douyixia-offline-retention-") as directory:
+        with tempfile.TemporaryDirectory(prefix="douliangxia-offline-retention-") as directory:
             root = Path(directory)
             store = root / "DYOfflineVideoStore.swift"
             source = (ROOT / "dou-yixia" / store.name).read_text()

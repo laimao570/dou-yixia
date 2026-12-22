@@ -45,9 +45,9 @@ struct DYFeedPager<Page: View>: View {
                 .frame(width: geo.size.width, height: h * CGFloat(max(items.count, 1)), alignment: .top)
                 .background(DYPagingSpeedBridge(ids: ids, currentID: $currentID, jumpToken: 1))
             }
-            .scrollTargetBehavior(.paging)
-            .scrollIndicators(.hidden)
-            .scrollBounceBehavior(.always)
+            .ddScrollPagingBehavior(id: $currentID, ids: ids)
+            .ddScrollIndicators(.hidden)
+            .ddScrollBounceBehavior(.always)
             .ignoresSafeArea()
         }
         .background(Color.black.ignoresSafeArea())
@@ -57,7 +57,7 @@ struct DYFeedPager<Page: View>: View {
             if let id = currentID { DDAudioFloor.commit(id, via: "appear") }
             mounted = window(around: currentID)
         }
-        .onChange(of: currentID) { _, id in
+        .ddOnChange(of: currentID) { _, id in
             if let id { DDAudioFloor.commit(id, via: "current") }
             if let id, !mounted.contains(id) { mounted.append(id) }
             // 连滑时 mounted 只增不减，5 个槽会全变成真 PlayerPage 一起重算/解码。
@@ -68,7 +68,7 @@ struct DYFeedPager<Page: View>: View {
             }
             scheduleShift()
         }
-        .onChange(of: ids) { _, _ in
+        .ddOnChange(of: ids) { _, _ in
             if let id = currentID, !mounted.contains(id) { mounted.append(id) }
             scheduleShift()
         }

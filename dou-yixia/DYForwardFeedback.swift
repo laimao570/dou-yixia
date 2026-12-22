@@ -45,20 +45,20 @@ struct DYForwardFeedbackPresentation: ViewModifier {
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                 }
             }
-            .animation(reduceMotion ? .easeOut(duration: 0.12) : .snappy(duration: 0.25), value: receipt?.id)
-            .sensoryFeedback(.success, trigger: receipt?.id) { _, next in next != nil }
+            .animation(reduceMotion ? .easeOut(duration: 0.12) : .spring(response: 0.25, dampingFraction: 0.85), value: receipt?.id)
+            .ddSensoryFeedback(.success, trigger: receipt?.id) { _, next in next != nil }
             .task(id: pending?.id) {
                 guard let pending else { return }
-                do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
+                do { try await ddSleep(milliseconds: Double(450)) } catch { return }
                 guard isCurrent else { return }
                 receipt = pending
             }
             .task(id: receipt?.id) {
                 guard receipt != nil, !voiceOverEnabled else { return }
-                do { try await Task.sleep(for: .seconds(10)) } catch { return }
+                do { try await ddSleep(seconds: Double(10)) } catch { return }
                 receipt = nil
             }
-            .onChange(of: isCurrent) { _, active in
+            .ddOnChange(of: isCurrent) { _, active in
                 if !active { pending = nil; receipt = nil }
             }
             .fullScreenCover(item: $chat) { receipt in
@@ -94,7 +94,7 @@ struct DYForwardSuccessBanner: View {
                     .font(.headline)
                     .fixedSize(horizontal: true, vertical: false)
                     .frame(minHeight: 44)
-                    .contentShape(.rect)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .foregroundStyle(DDPalette.accent)

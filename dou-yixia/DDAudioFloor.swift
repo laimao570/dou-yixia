@@ -104,7 +104,7 @@ enum DDAudioFloor {
                     DYLiveModel.log("DDFLOOR ep=\(ep) out id=\(id.suffix(6)) engine=\(engine) +\(sinceSwitch)ms grant→out=\(Int((CACurrentMediaTime() - g0) * 1000))ms")
                     return
                 }
-                try? await Task.sleep(for: .milliseconds(20))
+                try? await ddSleep(milliseconds: Double(20))
             }
             DYLiveModel.log("DDFLOOR ep=\(ep) out-timeout id=\(id.suffix(6)) engine=\(engine) 3s 内没看到输出")
         }

@@ -1,4 +1,4 @@
-// dou一下三姿态：外屏 / 半折叠 / 内屏平放。
+// dou一下双包三姿态：外屏 / 半折叠 / 内屏平放。
 // iOS 27.1 用 ArrangementView.overlay（书本：视频 leading、评论 trailing；桌面：视频在上、评论在下）。
 // 更低版本回退容器宽度 wide>=700，不读方向、不读 UIScreen。
 import SwiftUI
@@ -200,7 +200,7 @@ private struct DYIslandSideAvoidBox<Content: View>: View {
             // 量未平移的布局框，平移不会反过来影响测量
             .background {
                 Color.clear
-                    .onGeometryChange(for: Probe.self) { proxy in
+                    .ddOnGeometryChange(for: Probe.self) { proxy in
                         var regions: [CGRect] = []
                         if #available(iOS 27.1, *) {
                             for r in proxy.reservedRegions(kind: .occlusion) where r.isActive {
@@ -248,7 +248,7 @@ private struct DYRailReservedNudgeBox<Content: View>: View {
             // Measure the unshifted wrapper so our own translation cannot cause feedback.
             .background {
                 Color.clear
-                    .onGeometryChange(for: CGSize.self) { proxy in
+                    .ddOnGeometryChange(for: CGSize.self) { proxy in
                         DYReservedNudge.offset(in: proxy, railEdge: railEdge, layoutDirection: layoutDirection, verticalSpace: verticalSpace)
                     } action: { new in
                         if hypot(new.width - nudge.width, new.height - nudge.height) > 0.5 { nudge = new }
@@ -322,8 +322,30 @@ struct DYSheetDragActions {
     let finish: (Bool) -> Void
 }
 
+private struct DySheetDragKey: EnvironmentKey {
+    static let defaultValue: DYSheetDragActions? = nil
+}
+private struct DyCommentVideoFrameKey: EnvironmentKey {
+    static let defaultValue: CGRect? = nil
+}
+private struct DyInlineCommentVisibleKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+private struct DyUsesClassicVideoLayoutKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+private struct DyStacksLandscapeCommentsKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+private struct DyDuoLandscapeWindowKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+
 extension EnvironmentValues {
-    @Entry var dySheetDrag: DYSheetDragActions? = nil
+    var dySheetDrag: DYSheetDragActions? {
+        get { self[DySheetDragKey.self] }
+        set { self[DySheetDragKey.self] = newValue }
+    }
 }
 
 /// Shared dismissal arbitration. A vertical scroll that began below the top
@@ -421,11 +443,26 @@ extension DYInlineCommentPlacement {
 }
 
 extension EnvironmentValues {
-    @Entry var dyCommentVideoFrame: CGRect? = nil
-    @Entry var dyInlineCommentVisible = false
-    @Entry var dyUsesClassicVideoLayout = false
-    @Entry var dyStacksLandscapeComments = false
-    @Entry var dyDuoLandscapeWindow = false
+    var dyCommentVideoFrame: CGRect? {
+        get { self[DyCommentVideoFrameKey.self] }
+        set { self[DyCommentVideoFrameKey.self] = newValue }
+    }
+    var dyInlineCommentVisible: Bool {
+        get { self[DyInlineCommentVisibleKey.self] }
+        set { self[DyInlineCommentVisibleKey.self] = newValue }
+    }
+    var dyUsesClassicVideoLayout: Bool {
+        get { self[DyUsesClassicVideoLayoutKey.self] }
+        set { self[DyUsesClassicVideoLayoutKey.self] = newValue }
+    }
+    var dyStacksLandscapeComments: Bool {
+        get { self[DyStacksLandscapeCommentsKey.self] }
+        set { self[DyStacksLandscapeCommentsKey.self] = newValue }
+    }
+    var dyDuoLandscapeWindow: Bool {
+        get { self[DyDuoLandscapeWindowKey.self] }
+        set { self[DyDuoLandscapeWindowKey.self] = newValue }
+    }
 }
 
 struct DYInlineCommentOverlay: ViewModifier {
@@ -462,7 +499,7 @@ struct DYInlineCommentOverlay: ViewModifier {
                         .accessibilityAddTraits(.isModal)
                     }
                 }
-                .animation(reduceMotion ? nil : .snappy, value: placement != nil)
+                .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.85), value: placement != nil)
             }
     }
 }
@@ -511,7 +548,7 @@ private struct DYBottomSheetPresenter<Panel: View>: ViewModifier {
     func body(content: Content) -> some View {
         content.fullScreenCover(isPresented: $isPresented) {
             DYEdgeBottomPanel(kind: kind, panel: panel)
-                .presentationBackground(.clear)
+                .ddPresentationBackground(.clear)
                 .dyCommentStatusVisibility(hidden: hidesStatusBar)
         }
     }
@@ -567,19 +604,27 @@ private struct DYEdgePanelSurface<Panel: View>: View {
     let onClose: () -> Void
     @ViewBuilder var panel: () -> Panel
 
-    var body: some View {
-        let shape = UnevenRoundedRectangle(
-            topLeadingRadius: DDTheme.sheetCornerRadius,
-            bottomLeadingRadius: 0,
-            bottomTrailingRadius: 0,
-            topTrailingRadius: DDTheme.sheetCornerRadius)
+    // UnevenRoundedRectangle 是 iOS 16+；新系统只圆上两角，iOS 15 用 RoundedRectangle 近似（下两角也圆）
+    @ViewBuilder var body: some View {
+        if #available(iOS 16, *) {
+            surface(shape: UnevenRoundedRectangle(
+                topLeadingRadius: DDTheme.sheetCornerRadius,
+                bottomLeadingRadius: 0,
+                bottomTrailingRadius: 0,
+                topTrailingRadius: DDTheme.sheetCornerRadius))
+        } else {
+            surface(shape: RoundedRectangle(cornerRadius: DDTheme.sheetCornerRadius, style: .continuous))
+        }
+    }
+
+    private func surface<S: Shape>(shape: S) -> some View {
         VStack(spacing: 0) {
             panel()
                 .environment(\.dySheetDrag, DYSheetDragActions(update: { offset in
                     dragOffset = min(height, max(0, offset))
                 }, finish: { shouldClose in
                     if shouldClose { onClose() }
-                    else { withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) { dragOffset = 0 } }
+                    else { withAnimation(reduceMotion ? nil : .spring(response: 0.22, dampingFraction: 0.85)) { dragOffset = 0 } }
                 }))
         }
         .frame(width: width, height: height, alignment: .top)
@@ -709,7 +754,7 @@ struct DYCommentPlayerLayout<Video: View>: View {
     /// 旧系统回退：同一套评论几何，没有系统导航栏；简介照旧原地展开
     private var sharedBody: some View {
         playerLayout
-            .onChange(of: showComments) { _, shown in if shown { openedCommentsManually = true } }
+            .ddOnChange(of: showComments) { _, shown in if shown { openedCommentsManually = true } }
     }
 
     private var horizontalCommentStatus: Bool {
@@ -726,7 +771,7 @@ struct DYCommentPlayerLayout<Video: View>: View {
     }
 
     private var classicBody: some View {
-        NavigationStack { playerLayout }
+        DDNavStack { playerLayout }
             .modifier(DYCommentBarPolicy(hidesStatus: hidesCommentStatus,
                                          usesHorizontalStatus: horizontalCommentStatus))
             .environment(\.dyExpandedCaptionID, captionItem == nil ? nil : commentItem?.id)
@@ -735,7 +780,7 @@ struct DYCommentPlayerLayout<Video: View>: View {
                 captionItem = item
                 showComments = true
             })
-            .onChange(of: showComments) { _, shown in
+            .ddOnChange(of: showComments) { _, shown in
                 if shown { openedCommentsManually = true }
                 else { captionItem = nil }
             }
@@ -789,11 +834,11 @@ struct DYCommentPlayerLayout<Video: View>: View {
                 }
             }
             .modifier(DYStandaloneBarPolicy(classic: usesClassicLayout))
-            .onChange(of: layout.resident && layout.sideBySide, initial: true) { _, bookFold in
+            .ddOnChange(of: layout.resident && layout.sideBySide, initial: true) { _, bookFold in
                 bookFoldComments = bookFold
             }
-            .animation(!searchPresented && layout.sideBySide ? .snappy : nil, value: showComments)
-            .animation(searchPresented ? nil : .snappy, value: layout.resident)
+            .animation(!searchPresented && layout.sideBySide ? .spring(response: 0.35, dampingFraction: 0.85) : nil, value: showComments)
+            .animation(searchPresented ? nil : .spring(response: 0.35, dampingFraction: 0.85), value: layout.resident)
             .modifier(DYInlineCommentOverlay(placement: placement, bridge: bridge, aweme: commentItem,
                                              focus: focus,
                                              sheetVideoFrame: DYInlineCommentPlacement.sheetVideoFrame(
@@ -839,7 +884,7 @@ private struct DYStandaloneBarPolicy: ViewModifier {
                 .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
                 .toolbarColorScheme(.dark, for: .navigationBar, .bottomBar)
         } else {
-            content.toolbar(.hidden, for: .navigationBar)
+            content.ddToolbarVisibility(.hidden, for: .navigationBar)
         }
     }
 }
@@ -899,7 +944,7 @@ struct DYHingeStateRoot: ViewModifier {
                              DYDuoMetrics.isDuoHardware && (closed || (fullyOpen && compactWindow)))
                 .environment(\.dyDuoLandscapeWindow,
                              DYDuoMetrics.isDuoHardware && fullyOpen && !compactWindow)
-                .onGeometryChange(for: Bool.self) { geo in
+                .ddOnGeometryChange(for: Bool.self) { geo in
                     // Use the app window, including half-width Split View panes.
                     let insets = geo.safeAreaInsets
                     let width = geo.size.width + insets.leading + insets.trailing
@@ -922,12 +967,12 @@ struct DYHingeStateRoot: ViewModifier {
 
 
 /// 窗口安全区缓存：body 只读缓存；真正去窗口取值放到下一轮主线程，有变化才写回（触发重画）。
-@MainActor @Observable
-final class DYWindowInsets {
+@MainActor
+final class DYWindowInsets: ObservableObject {
     static let shared = DYWindowInsets()
-    private(set) var insets = UIEdgeInsets.zero
-    @ObservationIgnored private var pending = false
-    @ObservationIgnored private var observers: [NSObjectProtocol] = []
+    @Published private(set) var insets = UIEdgeInsets.zero
+    private var pending = false
+    private var observers: [NSObjectProtocol] = []
 
     private init() {
         let nc = NotificationCenter.default

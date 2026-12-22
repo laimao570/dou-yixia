@@ -10,7 +10,7 @@ struct DYUploadScreen: View {
     @StateObject private var page = DYUploadPage()
 
     var body: some View {
-        NavigationStack {
+        DDNavStack {
             ZStack {
                 DYUploadWebHost(page: page)
                     .ignoresSafeArea(edges: .bottom)

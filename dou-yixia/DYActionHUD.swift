@@ -21,11 +21,11 @@ import UIKit
         DYLiveModel.log("DDHUD \(text)")
         hideTask?.cancel()
         hideTask = Task {
-            try? await Task.sleep(for: .seconds(duration))
+            try? await ddSleep(seconds: Double(duration))
             guard !Task.isCancelled else { return }
             withAnimation(.easeIn(duration: 0.18)) { model.visible = false }
             // 收完再把窗口藏起来：最上层的全屏窗口决定状态栏显不显示，一直挂着会把沉浸 / 概念模式藏掉的时间信号顶出来
-            try? await Task.sleep(for: .milliseconds(250))
+            try? await ddSleep(milliseconds: Double(250))
             guard !Task.isCancelled else { return }
             window?.isHidden = true
         }
@@ -63,11 +63,11 @@ import UIKit
     }
 }
 
-@MainActor @Observable final class DYActionHUDModel {
-    var text = ""
-    var icon = "checkmark.circle.fill"
-    var visible = false
-    var tick = 0
+@MainActor final class DYActionHUDModel: ObservableObject {
+    @Published var text = ""
+    @Published var icon = "checkmark.circle.fill"
+    @Published var visible = false
+    @Published var tick = 0
 }
 
 /// 提示窗口在最上层时由它回答状态栏：跟着主界面的策略走（沉浸 / 直播间 / 概念播放时藏），不自作主张显示
@@ -82,7 +82,7 @@ private final class DYPassthroughWindow: UIWindow {
 }
 
 struct DYActionHUDView: View {
-    let model: DYActionHUDModel
+    @ObservedObject var model: DYActionHUDModel
     @Environment(\.appTheme) private var theme
     @Environment(\.colorScheme) private var scheme
     var body: some View {

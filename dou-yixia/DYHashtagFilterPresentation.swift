@@ -18,8 +18,27 @@ struct DYHashtagFilterPresentation: ViewModifier {
     }
 }
 
+private struct DyManageHashtagsKey: EnvironmentKey {
+    static let defaultValue: (([String]) -> Void)? = nil
+}
+private struct DyHashtagFilterPresentedKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+private struct DySearchHashtagKey: EnvironmentKey {
+    static let defaultValue: ((String) -> Void)? = nil
+}
+
 extension EnvironmentValues {
-    @Entry var dyManageHashtags: (([String]) -> Void)? = nil
-    @Entry var dyHashtagFilterPresented = false
-    @Entry var dySearchHashtag: ((String) -> Void)? = nil
+    var dyManageHashtags: (([String]) -> Void)? {
+        get { self[DyManageHashtagsKey.self] }
+        set { self[DyManageHashtagsKey.self] = newValue }
+    }
+    var dyHashtagFilterPresented: Bool {
+        get { self[DyHashtagFilterPresentedKey.self] }
+        set { self[DyHashtagFilterPresentedKey.self] = newValue }
+    }
+    var dySearchHashtag: ((String) -> Void)? {
+        get { self[DySearchHashtagKey.self] }
+        set { self[DySearchHashtagKey.self] = newValue }
+    }
 }

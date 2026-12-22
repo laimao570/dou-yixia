@@ -8,8 +8,10 @@ checks = []
 def ck(name, ok): checks.append((name, bool(ok)))
 
 theme = read("Theme.swift")
-ck("滑动降级闸存在", "final class DDScrollGate" in theme and "@Observable" in theme)
-ck("滑动中玻璃停采样", "hero ? DDScrollGate.shared.paging : false" in theme and "!paging" in theme)
+# iOS15：@Observable(17+) 改 ObservableObject+@Published；只有 hero 面经
+# DDHeroLiquidGlassModifier 订阅滑动闸，非 hero 传 paging:false 不被惊动
+ck("滑动降级闸存在", "final class DDScrollGate: ObservableObject" in theme and "@Published private(set) var paging = false" in theme)
+ck("滑动中玻璃停采样", "DDHeroLiquidGlassModifier" in theme and "@ObservedObject private var scrollGate = DDScrollGate.shared" in theme and "paging: scrollGate.paging" in theme and "DDLiquidGlassModifierImpl(base: self, paging: false)" in theme and "!paging" in theme)
 ck("停稳延迟恢复", "asyncAfter(deadline: .now() + 0.25)" in theme)
 
 paging = read("DYPagingSpeed.swift")

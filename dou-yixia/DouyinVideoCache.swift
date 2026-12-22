@@ -1,6 +1,5 @@
 import AVFoundation
 import Foundation
-import Synchronization
 
 /// 浏览会话保存在 Application Support，不随视频缓存清理或系统回收而丢失。
 struct DYFeedSession: Codable {
@@ -19,7 +18,7 @@ struct DYFeedSession: Codable {
               session.items.contains(where: { $0.id == session.currentID }) else { return nil }
         return session
     }
-    private static let saveQueue = DispatchQueue(label: "douyixia.feed.session", qos: .utility)
+    private static let saveQueue = DispatchQueue(label: "\(DDBrand.id).feed.session", qos: .utility)
     private static let pendingLock = NSLock()
     nonisolated(unsafe) private static var pending: DYFeedSession?
 
@@ -110,7 +109,7 @@ actor DYVideoCache {
     }
 
     /// 调试日志用（不要求精确）
-    private static let downloadCount = Mutex(0)
+    private static let downloadCount = DDMutex(0)
     nonisolated static var activeDownloads: Int { downloadCount.withLock { $0 } }
 
     private var entries: [Entry]
@@ -149,7 +148,7 @@ actor DYVideoCache {
 
     private func waitWhilePlaybackWaiting() async {
         for _ in 0..<40 where playbackWaiting && !Task.isCancelled {
-            try? await Task.sleep(for: .milliseconds(200))
+            try? await ddSleep(milliseconds: Double(200))
         }
     }
 
@@ -242,7 +241,7 @@ actor DYVideoCache {
             let t0 = Date()
             if await DYStreamLoader.shared.fillWhole(item, remote: remote) {
                 // 收进正式缓存是异步的，等它落地再继续，免得下一轮又当成没缓存
-                for _ in 0..<20 where Self.localURL(item.id) == nil { try? await Task.sleep(for: .milliseconds(50)) }
+                for _ in 0..<20 where Self.localURL(item.id) == nil { try? await ddSleep(milliseconds: Double(50)) }
                 DYLiveModel.log("DDCACHE ok \(item.id) via-stream \(String(format: "%.1f", Date().timeIntervalSince(t0)))s total=\(entries.count)")
             } else if !Task.isCancelled {
                 failed.insert(item.id)

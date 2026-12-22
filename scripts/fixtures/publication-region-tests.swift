@@ -112,7 +112,7 @@ final class RegionProtocol: URLProtocol, @unchecked Sendable {
         await client.prefetch(["710", "711", "712"])
         for _ in 0..<100 {
             if client.cached("710") != nil && client.cached("711") != nil { break }
-            try await Task.sleep(for: .milliseconds(20))
+            try await Task.sleep(nanoseconds: 20_000_000)
         }
         check(client.cached("710")?.city == "440300" && client.cached("711")?.city == "440300", "two successors prepared before page activation")
         check(client.cached("712") == nil, "look-ahead limited to two works")

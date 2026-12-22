@@ -1,4 +1,4 @@
-// dou一下扩展功能：搜索 / 我的（喜欢·收藏·历史·稍后再看）/ 关注 / 作者主页 / 弹幕 / 楼中楼 / 保存到相册
+// dou一下双包扩展功能：搜索 / 我的（喜欢·收藏·历史·稍后再看）/ 关注 / 作者主页 / 弹幕 / 楼中楼 / 保存到相册
 // 全部接口都走隐藏签名页（DouyinBridge.call），和推荐流同一套签名，不逆向。
 import SwiftUI
 import Combine
@@ -594,7 +594,7 @@ extension DouyinBridge {
     func replyIsVisible(_ awemeID: String, thread: String, id: String) async -> Bool? {
         var cursor = 0
         for attempt in 0..<2 {
-            if attempt > 0 { try? await Task.sleep(for: .seconds(2)); cursor = 0 }
+            if attempt > 0 { try? await ddSleep(seconds: Double(2)); cursor = 0 }
             for _ in 0..<3 {
                 guard let page = try? await fetchReplies(awemeID, commentID: thread, cursor: cursor) else { return nil }
                 if page.items.contains(where: { $0.id == id }) { return true }
@@ -720,7 +720,7 @@ extension DouyinBridge {
     // MARK: JS（requestJS 里有 req / base / parse / first / q / mapA）
 
     private static let listTail = #"""
-    const pack = (r, d, arr, cur, more) => JSON.stringify({ status: r.s, code: d.status_code ?? null, msg: d.status_msg || (r.s === 200 ? null : (r.t || '').slice(0, 80)),
+    const pack = (r, d, arr, cur, more) => ddStringify({ status: r.s, code: d.status_code ?? null, msg: d.status_msg || (r.s === 200 ? null : (r.t || '').slice(0, 80)),
       items: (arr || []).filter(a => a && (a.video || a.images) && !a.is_ads).map(mapA), cursor: String(cur ?? 0), hasMore: !!more });
     """#
 
@@ -891,7 +891,7 @@ extension DouyinBridge {
     const d = parse(r.t) || {};
     const arr = (d.data || []).map(x => x && (x.aweme_info || x.aweme)).filter(Boolean);
     const nilT = (d.search_nil_info && (d.search_nil_info.search_nil_type || d.search_nil_info.search_nil_item)) || '';
-    if (!arr.length) return JSON.stringify({ status: r.s, code: d.status_code ?? null, msg: 'DIAG nil=' + (nilT || '-') + ' len=' + (r.t || '').length + ' keys=' + Object.keys(d).slice(0, 10).join('|'), items: [], cursor: String(cursor), hasMore: false });
+    if (!arr.length) return ddStringify({ status: r.s, code: d.status_code ?? null, msg: 'DIAG nil=' + (nilT || '-') + ' len=' + (r.t || '').length + ' keys=' + Object.keys(d).slice(0, 10).join('|'), items: [], cursor: String(cursor), hasMore: false });
     return pack(r, d, arr, String(d.cursor ?? 0) + '|' + (sid || (d.log_pb && d.log_pb.impr_id) || (d.extra && d.extra.logid) || ''), d.has_more);
     """#
 
@@ -1228,7 +1228,7 @@ enum DYSaver {
         case denied, noURL
         var errorDescription: String? {
             switch self {
-            case .denied: "没有相册权限：设置 → dou一下 → 照片 → 允许添加"
+            case .denied: "没有相册权限：设置 → \(DDBrand.displayName) → 照片 → 允许添加"
             case .noURL: "这条没有可下载的地址"
             }
         }
@@ -1256,24 +1256,6 @@ enum DYSaver {
         try data.write(to: file)
         defer { try? FileManager.default.removeItem(at: file) }
         try await saveVideo(file)
-    }
-
-    /// 长按海报保存壁纸原图（洋洋 2026-12-22）：下载 imageURL 原始
-    /// 数据（高清原图，非展示缩略图）直接入相册，不经重编码。
-    static func saveWallpaperOriginal(_ urlString: String) async throws {
-        guard let u = URL(string: urlString) else { throw SaveError.noURL }
-        let st = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
-        guard st == .authorized || st == .limited else { throw SaveError.denied }
-        var r = URLRequest(url: u)
-        r.timeoutInterval = 30
-        let (d, resp) = try await URLSession.shared.data(for: r)
-        if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
-            throw DYError.bad("下载失败 HTTP \(h.statusCode)")
-        }
-        guard UIImage(data: d) != nil else { throw DYError.bad("下载到的不是图片") }
-        try await PHPhotoLibrary.shared().performChanges {
-            PHAssetCreationRequest.forAsset().addResource(with: .photo, data: d, options: nil)
-        }
     }
 
     private static func saveVideo(_ file: URL) async throws {
@@ -1395,13 +1377,11 @@ struct DYGrid: View {
                 }
                 onLoadMore()
             }
-            .onScrollPhaseChange { _, phase in
-                if loadOnlyOnUserScroll, phase == .interacting { userScrolled = true }
-            }
+            .ddOnScrollInteracting { if loadOnlyOnUserScroll { userScrolled = true } }
             .overlay(alignment: .bottom) {
                 if let focusID, !focusVisible, items.contains(where: { $0.id == focusID }) {
                     Button {
-                        withAnimation(.snappy) { proxy.scrollTo(focusID, anchor: .center) }
+                        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { proxy.scrollTo(focusID, anchor: .center) }
                         DYLiveModel.log("DDAUTHOR jump-to-recent id=\(focusID)")
                     } label: {
                         Label("定位到刚刚看过", systemImage: "scope")
@@ -1415,7 +1395,7 @@ struct DYGrid: View {
                     .accessibilityIdentifier("douyin.author.jumpRecent")
                 }
             }
-            .animation(.snappy, value: focusVisible)
+            .animation(.spring(response: 0.35, dampingFraction: 0.85), value: focusVisible)
           }
         }
     }
@@ -1456,7 +1436,7 @@ struct DYGrid: View {
             .overlay(alignment: .bottomLeading) {
                 VStack(alignment: .leading, spacing: 2) {
                     // 标题区预留两行等高：短标题/无标题的格子底部信息也对齐
-                    Text(a.desc.isEmpty ? " " : a.desc).font(.caption2).multilineTextAlignment(.leading).lineLimit(2, reservesSpace: true).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .topLeading)
+                    Text(a.desc.isEmpty ? " " : a.desc).font(.caption2).multilineTextAlignment(.leading).ddLineLimitReserving(2).truncationMode(.tail).frame(maxWidth: .infinity, alignment: .topLeading)
                     // 第十八轮追加：作品格原播放量位置改官方收藏量/转发量
                     // （statistics.collect_count/share_count），拿不到隐藏不显示 0
                     if showsCollectShare {
@@ -1504,16 +1484,16 @@ private struct DYBottomYKey: PreferenceKey {
 
 /// Lives with the presentation request so a window transfer can remount the
 /// player without restoring the original grid selection or losing progress.
-@Observable @MainActor
-final class DYListPlayback {
-    var items: [DYAweme]
-    var currentID: String?
-    var resume: [String: Double] = [:]
-    var liked: Set<String>
-    var collected: Set<String>
-    var loadingMore = false
-    var loadingOlder = false
-    @ObservationIgnored private var offlineCheckpoint: DYOfflineVideoStore.PlaybackCheckpoint?
+@MainActor
+final class DYListPlayback: ObservableObject {
+    @Published var items: [DYAweme]
+    @Published var currentID: String?
+    @Published var resume: [String: Double] = [:]
+    @Published var liked: Set<String>
+    @Published var collected: Set<String>
+    @Published var loadingMore = false
+    @Published var loadingOlder = false
+    private var offlineCheckpoint: DYOfflineVideoStore.PlaybackCheckpoint?
 
     init(items: [DYAweme], start: Int) {
         self.items = items
@@ -1582,7 +1562,7 @@ struct DYListPlayer: View {
     @State private var searchIsSplit = false
     let bridge: DouyinBridge
     let title: String
-    @State private var playback: DYListPlayback
+    @StateObject private var playback: DYListPlayback
     /// 滚动位置单独一个状态：直接绑 currentID 的话，SwiftUI 在下一条滑过中线时就把它设成当前条并开播，
     /// 画面还在往上走就已经出声了。当前条只在收尾动画停住时（DYPagingSpeedBridge.didSettle）才切。
     @State private var scrollPos: String?
@@ -1590,6 +1570,11 @@ struct DYListPlayer: View {
     let loadOlder: (() async -> [DYAweme])?
     let onAuthor: (DYAweme) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.presentationMode) private var presentationMode
+    /// iOS 15 兜底：旧系统走 presentationMode，新系统保持原 dismiss() 行为不变
+    private func ddDismiss() {
+        if #available(iOS 16.0, *) { dismiss() } else { presentationMode.wrappedValue.dismiss() }
+    }
     @State private var preloader = DYPreloader()
     @State private var showComments = false
     @State private var toast: String?
@@ -1639,7 +1624,7 @@ struct DYListPlayer: View {
         _networkIsOffline = State(initialValue: offlineLibrary && DYOfflineDownloads.shared.isOffline)
         self.hardStopOnDismiss = hardStopOnDismiss
         _showComments = State(initialValue: commentFocus != nil)
-        _playback = State(initialValue: playback)
+        _playback = StateObject(wrappedValue: playback)
         self.loadMore = loadMore
         self.loadOlder = loadOlder
         self.onAuthor = onAuthor
@@ -1650,7 +1635,7 @@ struct DYListPlayer: View {
 
     var body: some View {
         DYCommentPlayerLayout(bridge: bridge, aweme: current, showComments: $showComments, focus: commentFocus,
-                              onBack: { dismiss() }, backIdentifier: offlineLibrary ? "offline.library.close" : "douyin.list.back",
+                              onBack: { ddDismiss() }, backIdentifier: offlineLibrary ? "offline.library.close" : "douyin.list.back",
                               allowsComments: allowsOnlineActions, allowsResidentComments: !offlineLibrary) { insets in
             ZStack(alignment: .topLeading) {
                 Color.ddBackground.ignoresSafeArea()
@@ -1665,11 +1650,11 @@ struct DYListPlayer: View {
             }
         }
         // 左缘右滑返回上一层（博主主页 / 我的 / 搜索结果 / 消息里点开的视频）
-        .dyEdgeBack(enabled: searchSession == nil) { dismiss() }
+        .dyEdgeBack(enabled: searchSession == nil) { ddDismiss() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(offlineLibrary ? "offline.library.content" : "douyin.list.player")
         .accessibilityValue(playback.currentID ?? "")
-        .accessibilityAction(.escape) { dismiss() }
+        .accessibilityAction(.escape) { ddDismiss() }
         #if DEBUG
         .overlay(alignment: .topLeading) {
             Text(playback.currentID ?? "-")
@@ -1680,7 +1665,7 @@ struct DYListPlayer: View {
         #endif
         .modifier(DYSearchPresentation(bridge: bridge, session: $searchSession, isSplit: $searchIsSplit,
                                       onOpen: { showComments = false }))
-        .onChange(of: showComments) { _, shown in
+        .ddOnChange(of: showComments) { _, shown in
             if shown { searchSession = nil }
             onCommentsVisibility?(shown)
         }
@@ -1696,7 +1681,7 @@ struct DYListPlayer: View {
             networkIsOffline = offline
             if offline { showComments = false }
         }
-        .onChange(of: playback.currentID) { old, new in
+        .ddOnChange(of: playback.currentID) { old, new in
             if new == nil, let old, playback.items.contains(where: { $0.id == old }) {
                 playback.currentID = old
                 return
@@ -1750,7 +1735,7 @@ struct DYListPlayer: View {
         .fullScreenCover(item: $web) { t in DouyinWebScreen(start: t.url) }
         .modifier(DYCollectPromptHost(owner: .list))
         .sheet(item: $authorSheet, onDismiss: { if !offlineLibrary { DDPlayback.shared.releaseCover() } }) { a in
-            NavigationStack {
+            DDNavStack {
                 DYAuthorScreen(bridge: bridge, author: a, onWeb: { url in
                     authorSheet = nil
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { web = DYWebTarget(url: url) }
@@ -1761,7 +1746,7 @@ struct DYListPlayer: View {
     }
 
     @ViewBuilder private func pager(_ insets: EdgeInsets) -> some View {
-        @Bindable var playback = playback
+        // iOS 15 兼容：@Bindable（17+）去掉，$playback.currentID 走 @StateObject 投影
         if offlineLibrary {
             DYFeedPager(items: playback.items, currentID: $playback.currentID, scrollID: $scrollPos,
                         userScrolling: $userScrolling, scrollEndTask: $scrollEndTask) { item, _ in
@@ -1774,14 +1759,13 @@ struct DYListPlayer: View {
                 DYPagerStack(items: playback.items, currentID: playback.currentID, page: { item in
                     page(item, insets: insets)
                 })
-                .scrollTargetLayout()
+                .ddScrollTargetLayout()
                 .background(DYPagingSpeedBridge(ids: playback.items.map(\.id), currentID: $playback.currentID))
             }
-            .scrollTargetBehavior(.paging)
-            .scrollPosition(id: $scrollPos, anchor: .center)
+            .ddScrollPaging(id: $scrollPos, ids: playback.items.map(\.id), anchor: .center)
             .onAppear { scrollPos = playback.currentID }
-            .onChange(of: playback.currentID) { _, new in if scrollPos != new { scrollPos = new } }
-            .scrollIndicators(.hidden)
+            .ddOnChange(of: playback.currentID) { _, new in if scrollPos != new { scrollPos = new } }
+            .ddScrollIndicators(.hidden)
             .ignoresSafeArea()
         }
     }
@@ -2092,8 +2076,18 @@ struct DYLikeSyncState<Item: DYLikeSyncItem> {
 
 extension DYAweme: DYLikeSyncItem {}
 
+private struct DyMineVisibleKey: EnvironmentKey {
+    static let defaultValue: Bool = true
+}
+private struct DyTrailingColumnClaimedKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+
 extension EnvironmentValues {
-    @Entry var dyMineVisible = true
+    var dyMineVisible: Bool {
+        get { self[DyMineVisibleKey.self] }
+        set { self[DyMineVisibleKey.self] = newValue }
+    }
 }
 
 struct DYLikeChange {
@@ -2171,7 +2165,7 @@ final class DYPagedModel: ObservableObject {
 
     /// 下拉刷新：重新拉第一页。拉到了才替换（旧内容先留着，失败也不清空页面）
     func refresh(explicit: Bool = true) async {
-        while loading { try? await Task.sleep(for: .milliseconds(100)) }
+        while loading { try? await ddSleep(milliseconds: Double(100)) }
         loading = true
         defer { loading = false }
         do {
@@ -2254,7 +2248,12 @@ struct DYSearchScreen: View {
     let onAuthor: (DYAweme) -> Void
     private let onClose: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
-    @State private var state: DYSearchSession
+    @Environment(\.presentationMode) private var presentationMode
+    /// iOS 15 兜底：旧系统走 presentationMode，新系统保持原 dismiss() 行为不变
+    private func ddDismiss() {
+        if #available(iOS 16.0, *) { dismiss() } else { presentationMode.wrappedValue.dismiss() }
+    }
+    @StateObject private var state: DYSearchSession
     @State private var open: DYListTarget?
 
     init(bridge: DouyinBridge, onAuthor: @escaping (DYAweme) -> Void, initialQuery: String = "",
@@ -2262,7 +2261,7 @@ struct DYSearchScreen: View {
         self.bridge = bridge
         self.onAuthor = onAuthor
         self.onClose = onClose
-        _state = State(initialValue: session ?? DYSearchSession(query: initialQuery))
+        _state = StateObject(wrappedValue: session ?? DYSearchSession(query: initialQuery))
     }
 
     @FocusState private var focused: Bool
@@ -2276,19 +2275,19 @@ struct DYSearchScreen: View {
     private static let historyFold = 6
 
     var body: some View {
-        NavigationStack {
+        DDNavStack {
             searchContent
-                .toolbar(.hidden, for: .navigationBar)
+                .ddToolbarVisibility(.hidden, for: .navigationBar)
         }
         // 左缘右滑返回；Duo 内屏左右分栏时搜索在右半屏，左缘是分界线，不挂
-        .dyEdgeBack(enabled: !edgeIsSplitDivider) { if let onClose { onClose() } else { dismiss() } }
+        .dyEdgeBack(enabled: !edgeIsSplitDivider) { if let onClose { onClose() } else { ddDismiss() } }
     }
 
     private var searchContent: some View {
         VStack(spacing: 0) {
             // 返回圆钮与搜索框同一行平齐（第十三轮追加：原在右上角工具栏）
             HStack(spacing: 10) {
-                Button { if let onClose { onClose() } else { dismiss() } } label: {
+                Button { if let onClose { onClose() } else { ddDismiss() } } label: {
                     Image(systemName: "chevron.backward")
                         .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(DDPalette.textPrimary)
@@ -2302,7 +2301,7 @@ struct DYSearchScreen: View {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").foregroundStyle(DDPalette.textPrimary.opacity(0.6))
                         .fixedSize().accessibilityHidden(true)
-                    TextField("", text: $state.keyword, prompt: Text(state.hint ?? "搜索视频").foregroundStyle(DDPalette.textSecondary))
+                    TextField("", text: $state.keyword, prompt: Text(state.hint ?? "搜索视频").foregroundColor(DDPalette.textSecondary))
                         .foregroundStyle(DDPalette.textPrimary)
                         .focused($focused)
                         .submitLabel(.search)
@@ -2350,7 +2349,7 @@ struct DYSearchScreen: View {
                                 Spacer()
                                 if history.count > Self.historyFold {
                                     Button {
-                                        withAnimation(.snappy(duration: 0.2)) { historyExpanded.toggle() }
+                                        withAnimation(.spring(response: 0.2, dampingFraction: 0.85)) { historyExpanded.toggle() }
                                     } label: {
                                         HStack(spacing: 3) {
                                             Text(historyExpanded ? "收起" : "展开")
@@ -2373,7 +2372,7 @@ struct DYSearchScreen: View {
                         }
                     }
                 }
-                .scrollDismissesKeyboard(.interactively)
+                .ddScrollDismissesKeyboard(.interactively)
             }
         }
         .background(Color.ddBackground.ignoresSafeArea())
@@ -2422,7 +2421,7 @@ struct DYSearchScreen: View {
             #if DEBUG
             if ProcessInfo.processInfo.environment["DOUYIXIA_SEARCH_FIXTURE"] == "1" { return }
             #endif
-            do { try await Task.sleep(for: .milliseconds(300)) } catch { return }
+            do { try await ddSleep(milliseconds: Double(300)) } catch { return }
             let result = await bridge.suggest(value)
             guard !Task.isCancelled else { return }
             state.suggestions = result
@@ -2622,21 +2621,93 @@ private struct DYSearchResults: View {
 struct FlowTags: View {
     let tags: [String]
     let onTap: (String) -> Void
+    /// iOS 15 自绘流式排版量到的可用宽度（iOS 16+ 走 Layout，不用它）
+    @State private var legacyWidth: CGFloat = 0
+
     var body: some View {
-        FlowLayout(spacing: 8) {
-            ForEach(tags, id: \.self) { t in
-                Button { onTap(t) } label: {
-                    Text(t).font(.subheadline).foregroundStyle(DDPalette.textPrimary)
-                        .padding(.horizontal, 12).padding(.vertical, 6)
-                        .ddLiquidGlassCapsule(interactive: false)
-                }
-                .buttonStyle(.plain)
+        if #available(iOS 16.0, *) {
+            FlowLayout16(spacing: 8) {
+                ForEach(tags, id: \.self) { t in chip(t) }
             }
+        } else {
+            legacyFlow
+        }
+    }
+
+    private func chip(_ t: String) -> some View {
+        Button { onTap(t) } label: {
+            Text(t).font(.subheadline).foregroundStyle(DDPalette.textPrimary)
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .ddLiquidGlassCapsule(interactive: false)
+        }
+        .buttonStyle(.plain)
+    }
+
+    /// iOS 15 没有 Layout 协议：按文字估宽分行，VStack+HStack 自绘流式；
+    /// 容器宽用 PreferenceKey 实测，首帧先按 320 估，量到后自动重排。
+    private var legacyFlow: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(legacyRows.indices, id: \.self) { r in
+                HStack(spacing: 8) {
+                    ForEach(legacyRows[r], id: \.self) { t in chip(t) }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(GeometryReader { geo in
+            Color.clear.preference(key: FlowTagsWidthKey.self, value: geo.size.width)
+        })
+        .onPreferenceChange(FlowTagsWidthKey.self) { legacyWidth = $0 }
+    }
+
+    private var legacyRows: [[String]] {
+        let available = legacyWidth > 0 ? legacyWidth : 320
+        let font = UIFont.preferredFont(forTextStyle: .subheadline)
+        var rows: [[String]] = []
+        var row: [String] = []
+        var rowWidth: CGFloat = 0
+        for t in tags {
+            // chip 宽 ≈ 文字宽 + 左右 padding 24，再留 4pt 余量防估窄溢出
+            let w = (t as NSString).size(withAttributes: [.font: font]).width + 28
+            if !row.isEmpty, rowWidth + 8 + w > available {
+                rows.append(row); row = []; rowWidth = 0
+            }
+            rowWidth += (row.isEmpty ? 0 : 8) + w
+            row.append(t)
+        }
+        if !row.isEmpty { rows.append(row) }
+        return rows
+    }
+}
+
+private struct FlowTagsWidthKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+/// 流式布局容器（同名保留，调用点写法不变）：iOS 16+ 走真 Layout；
+/// iOS 15 没有 Layout 协议，退化为自适应列网格（标签照样换行全露出，列宽取整齐值）。
+struct FlowLayout<Content: View>: View {
+    var spacing: CGFloat = 8
+    private let content: Content
+
+    init(spacing: CGFloat = 8, @ViewBuilder content: () -> Content) {
+        self.spacing = spacing
+        self.content = content()
+    }
+
+    var body: some View {
+        if #available(iOS 16.0, *) {
+            FlowLayout16(spacing: spacing) { content }
+        } else {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: spacing, alignment: .leading)],
+                      alignment: .leading, spacing: spacing) { content }
         }
     }
 }
 
-struct FlowLayout: Layout {
+@available(iOS 16.0, *)
+struct FlowLayout16: Layout {
     var spacing: CGFloat = 8
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let w = proposal.width ?? 360
@@ -2663,6 +2734,11 @@ struct FlowLayout: Layout {
 
 struct DYMineScreen: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.presentationMode) private var presentationMode
+    /// iOS 15 兜底：旧系统走 presentationMode，新系统保持原 dismiss() 行为不变
+    private func ddDismiss() {
+        if #available(iOS 16.0, *) { dismiss() } else { presentationMode.wrappedValue.dismiss() }
+    }
     @Environment(\.appTheme) private var theme
     @Environment(\.dyMineVisible) private var mineVisible
     let bridge: DouyinBridge
@@ -2709,13 +2785,13 @@ struct DYMineScreen: View {
     }
 
     var body: some View {
-        NavigationStack {
+        DDNavStack {
             content
                 // 「我的」是底部横胶囊的 Tab，没有上一层，不做左缘右滑返回
-                .dyEdgeBack(enabled: false) { dismiss() }
+                .dyEdgeBack(enabled: false) { ddDismiss() }
                 .modifier(DYSystemTabBar())
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbar(embedded ? .hidden : .automatic, for: .navigationBar)
+                .ddToolbarVisibility(embedded ? .hidden : .automatic, for: .navigationBar)
                 .toolbar {
                     // 第十八轮追加（Kai：左上返回钮和右上双人钮无功能，删除，标题居中）：
                     // 顶栏只留居中标题 + 右上设置齿轮，其他主页内容不动
@@ -2730,7 +2806,7 @@ struct DYMineScreen: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .dyOpenAccounts)) { _ in if embedded { showAccounts = true } }
         .sheet(isPresented: $showSettings) { DYSettingsScreen() }
-        .onChange(of: showSettings) { _, open in
+        .ddOnChange(of: showSettings) { _, open in
             if open { DDPlayback.shared.beginSettingsCover(settingsCoverID) }
             else { DDPlayback.shared.endSettingsCover(settingsCoverID) }
         }
@@ -2765,9 +2841,9 @@ struct DYMineScreen: View {
         Self.cachedUser = nil; Self.cachedModels = [:]
         bridge.reload()
         onLogin()   // 外层刷新推荐流
-        try? await Task.sleep(for: .seconds(2))
+        try? await ddSleep(seconds: Double(2))
         await loadSelf()
-        if showLoginAfter { try? await Task.sleep(for: .milliseconds(400)); showLogin = true }
+        if showLoginAfter { try? await ddSleep(milliseconds: Double(400)); showLogin = true }
     }
 
     private func loadSelf() async {
@@ -2869,7 +2945,7 @@ struct DYMineScreen: View {
                             Button("完成") { managing = false; picked = [] }
                                 .font(.caption.weight(.semibold)).accessibilityIdentifier("douyin.mine.batch.done")
                         } else {
-                            Button("管理", systemImage: "checklist") { managing = true; picked = []; manageMsg = nil }
+                            Button("管理", systemImage: "list.bullet") { managing = true; picked = []; manageMsg = nil }
                                 .font(.caption).accessibilityIdentifier("douyin.mine.batch")
                         }
                     }
@@ -2894,7 +2970,7 @@ struct DYMineScreen: View {
                     }
                 }
                 .id(collectSub)
-                .scrollContentBackground(.hidden)
+                .ddScrollContentBackgroundHidden()
             } else if let m = models[kind] {
                 DYMineList(model: m, showsCollectShare: kind.isWorks,
                            removeTitle: kind == .later ? "移出稍后再看" : nil,
@@ -2947,7 +3023,7 @@ struct DYMineScreen: View {
         .sheet(isPresented: $showLogin, onDismiss: {
             // 网页登录组件把登录态写进共享 cookie：签名页重载后再读一次资料
             bridge.reload()
-            Task { try? await Task.sleep(for: .seconds(2)); await loadSelf() }
+            Task { try? await ddSleep(seconds: Double(2)); await loadSelf() }
             onLogin()
         }) {
             DYAppLoginScreen()
@@ -2957,15 +3033,15 @@ struct DYMineScreen: View {
             reconcileLikesIfVisible()
         }
         .onDisappear { cancelLikeResync() }
-        .onChange(of: mineVisible) { _, visible in
+        .ddOnChange(of: mineVisible) { _, visible in
             if visible { reconcileLikesIfVisible() } else { cancelLikeResync() }
         }
-        .onChange(of: kind) { _, k in
+        .ddOnChange(of: kind) { _, k in
             manageMsg = nil; managing = false; picked = []; Self.cachedKind = k; ensure(k)
             reconcileLikesIfVisible()
         }
         .onReceive(DYLikeSyncCenter.shared.$lastChange) { _ in reconcileLikesIfVisible() }
-        .onChange(of: open?.id) { _, opened in
+        .ddOnChange(of: open?.id) { _, opened in
             if opened == nil { reconcileLikesIfVisible() }
         }
         .confirmationDialog(confirmBatch?.title ?? "", isPresented: Binding(get: { confirmBatch != nil }, set: { if !$0 { confirmBatch = nil } }),
@@ -3039,11 +3115,11 @@ struct DYMineScreen: View {
         cancelLikeResync()
         likeResyncTask = Task {
             if delayFirst {
-                try? await Task.sleep(for: .seconds(2.5))
+                try? await ddSleep(seconds: Double(2.5))
             } else {
                 await m.refresh(explicit: false)
                 guard !Task.isCancelled, mineVisible, kind == .like, open == nil, DYLikeSyncCenter.shared.hasPendingAdds else { return }
-                try? await Task.sleep(for: .seconds(2.5))
+                try? await ddSleep(seconds: Double(2.5))
             }
             guard !Task.isCancelled, mineVisible, kind == .like, open == nil,
                   DYLikeSyncCenter.shared.hasPendingAdds, !m.loading else { return }
@@ -3364,6 +3440,11 @@ struct DYAuthorScreen: View {
     /// 刚刚看过的作品 ID；不传就取打开主页那一刻正在播的视频（只有它确实是这个作者的作品才会标出来）
     var focusAwemeID: String? = nil
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.presentationMode) private var presentationMode
+    /// iOS 15 兜底：旧系统走 presentationMode，新系统保持原 dismiss() 行为不变
+    private func ddDismiss() {
+        if #available(iOS 16.0, *) { dismiss() } else { presentationMode.wrappedValue.dismiss() }
+    }
     @State private var recentID: String?
     @State private var user: DYUser?
     @State private var err: String?
@@ -3457,8 +3538,8 @@ struct DYAuthorScreen: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("douyin.author.panel")
         .navigationBarBackButtonHidden()
-        .toolbar(.hidden, for: .tabBar)
-        .toolbar(.hidden, for: .navigationBar)
+        .ddToolbarVisibility(.hidden, for: .tabBar)
+        .ddToolbarVisibility(.hidden, for: .navigationBar)
         .alert(blocked ? "解除拉黑？" : "拉黑这个人？", isPresented: $confirmBlock) {
             Button(blocked ? "解除拉黑" : "拉黑", role: blocked ? nil : .destructive) { Task { await toggleBlock() } }
             Button("取消", role: .cancel) {}
@@ -3582,7 +3663,7 @@ struct DYAuthorScreen: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(followed ? Color.primary : Color.white)
                         .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(followed ? Color.primary.opacity(0.1) : Color.pink, in: .rect(cornerRadius: 14))
+                        .background(followed ? Color.primary.opacity(0.1) : Color.pink, in: RoundedRectangle(cornerRadius: 14))
                 }
                 .buttonStyle(.plain)
                 .disabled(followBusy || (followUID ?? author.uid)?.isEmpty != false)
@@ -3593,7 +3674,7 @@ struct DYAuthorScreen: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(DDPalette.textPrimary)
                             .frame(maxWidth: .infinity, minHeight: 44)
-                            .background(Color.primary.opacity(0.1), in: .rect(cornerRadius: 14))
+                            .background(Color.primary.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("douyin.author.message")
@@ -3644,7 +3725,7 @@ struct DYAuthorScreen: View {
         guard hasMore, let item = try? await bridge.awemeDetail(id), item.author.secUid == sec else { return }
         for page in 2...30 {
             guard hasMore, !Task.isCancelled else { break }
-            while loading { try? await Task.sleep(for: .milliseconds(120)) }
+            while loading { try? await ddSleep(milliseconds: Double(120)) }
             _ = await loadPosts()
             if posts.contains(where: { $0.id == id }) {
                 recentID = id
@@ -3655,7 +3736,7 @@ struct DYAuthorScreen: View {
         DYLiveModel.log("DDAUTHOR recent not found id=\(id) n=\(posts.count)")
     }
 
-    private func close() { if let onClose { onClose() } else { dismiss() } }
+    private func close() { if let onClose { onClose() } else { ddDismiss() } }
     /// 经典模式右半屏博主窗格（onClose 由宿主给）左缘是分界线，不挂边缘返回
     private var edgeBackEnabled: Bool { onClose == nil }
 
@@ -3931,21 +4012,20 @@ struct DYFollowFeed: View {
                                         onNavigateLeft: onChannelDrag == nil ? onShowRecommendations : nil,
                                         onChannelDrag: onChannelDrag, onChannelDragEnd: onChannelDragEnd)
                     })
-                    .scrollTargetLayout()
+                    .ddScrollTargetLayout()
                     .background(DYPagingSpeedBridge(ids: m.items.map(\.id), currentID: currentID))
                 }
-                .scrollTargetBehavior(.paging)
-                .scrollPosition(id: $scrollPos, anchor: .center)
+                .ddScrollPaging(id: $scrollPos, ids: m.items.map(\.id), anchor: .center)
                 .onAppear { scrollPos = currentID.wrappedValue }
-                .onChange(of: currentID.wrappedValue) { _, new in if scrollPos != new { scrollPos = new } }
+                .ddOnChange(of: currentID.wrappedValue) { _, new in if scrollPos != new { scrollPos = new } }
                 // 兜底：分页代理偶尔没回调 didSettle，滚动已经停在新一页但 currentID 还是旧的，
                 // 那一页就永远 active=false（黑屏、拖进度条不播）。以 scrollPos 为准补一次。
-                .onChange(of: scrollPos) { _, new in
+                .ddOnChange(of: scrollPos) { _, new in
                     guard let new, m.items.contains(where: { $0.id == new }),
                           currentID.wrappedValue != new else { return }
                     currentID.wrappedValue = new
                 }
-                .scrollIndicators(.hidden)
+                .ddScrollIndicators(.hidden)
                 .ignoresSafeArea()
             }
         }
@@ -3988,7 +4068,7 @@ struct DYFollowFeed: View {
             let restored = DYFollowFeedSelection.restored(preserved: currentID.wrappedValue, ids: m.items.map(\.id))
             if currentID.wrappedValue != restored { currentID.wrappedValue = restored }
         }
-        .onChange(of: currentID.wrappedValue) { old, new in
+        .ddOnChange(of: currentID.wrappedValue) { old, new in
             if new == nil, let old, m.items.contains(where: { $0.id == old }) { currentID.wrappedValue = old; return }
             guard let i = m.items.firstIndex(where: { $0.id == new }) else { return }
             preloader.update(m.items, current: i)
@@ -4022,7 +4102,7 @@ struct DYFollowFeed: View {
             currentID.wrappedValue = id
         }
         // 关注页只放关注作品。关注主播开播统一走直播页的「我的关注」。
-        .onChange(of: active) { _, a in if !a, sharedPreloader == nil { ownedPreloader.clear() } }
+        .ddOnChange(of: active) { _, a in if !a, sharedPreloader == nil { ownedPreloader.clear() } }
         .onReceive(DYLikeSyncCenter.shared.$lastChange) { change in
             if let change {
                 likedState[change.id] = change.liked
@@ -4157,6 +4237,7 @@ final class DYPagedModelHolder: ObservableObject {
 
 
 extension ToolbarContent {
+    @available(iOS 16.0, *)
     @ToolbarContentBuilder func dyVerticalPreferred() -> some ToolbarContent {
         if #available(iOS 27.1, *) { self.axisBehavior(.verticalPreferred) }
         else { self }
@@ -4196,5 +4277,8 @@ private struct DYSelfProfileBackdropPreview: View {
 
 extension EnvironmentValues {
     /// 外层已经把右侧安全区（系统竖栏那一列）划给内容区用：子视图别再按 safeAreaInsets.trailing 往回缩
-    @Entry var dyTrailingColumnClaimed = false
+    var dyTrailingColumnClaimed: Bool {
+        get { self[DyTrailingColumnClaimedKey.self] }
+        set { self[DyTrailingColumnClaimedKey.self] = newValue }
+    }
 }

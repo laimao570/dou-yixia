@@ -7,7 +7,7 @@ import SwiftUI
 
 enum DDReleaseNotes {
     /// 上次已经展示过「本次更新内容」的版本
-    static let seenKey = "douyixia_whatsnew_seen_v1"
+    static let seenKey = DDBrand.key("whatsnew_seen_v1")
 
     static func sources(_ tag: String) -> [URL] {
         ["https://raw.githubusercontent.com/\(DDUpdateChecker.repo)/main/docs/releases/\(tag).md"].compactMap(URL.init(string:))
@@ -22,7 +22,7 @@ enum DDReleaseNotes {
         let session = URLSession(configuration: cfg)
         for url in sources(tag) {
             var req = URLRequest(url: url, timeoutInterval: 10)
-            req.setValue("dou-yixia-iOS", forHTTPHeaderField: "User-Agent")
+            req.setValue(DDBrand.userAgent, forHTTPHeaderField: "User-Agent")
             guard let (d, r) = try? await session.data(for: req),
                   (r as? HTTPURLResponse)?.statusCode == 200,
                   let s = String(data: d, encoding: .utf8),
@@ -92,7 +92,7 @@ struct DDReleaseNotesSheet: View {
     }
 
     var body: some View {
-        NavigationStack {
+        DDNavStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
                     if case .update = mode {
@@ -129,7 +129,7 @@ struct DDReleaseNotesSheet: View {
                 }
             }
         }
-        // 说明里的抖音链接（演示视频、主页）在dou一下里直接打开，不跳官方抖音
+        // 说明里的抖音链接（演示视频、主页）在 dou一下双包里直接打开，不跳官方抖音
         .environment(\.openURL, OpenURLAction { url in
             guard DYShareLink.target(for: url) != nil else { return .systemAction }
             dismiss()

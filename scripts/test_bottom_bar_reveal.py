@@ -8,7 +8,7 @@ def ck(name, cond): checks.append((name, cond))
 
 dock = read("dou-yixia/DYNavigationDock.swift")
 ck("reveal default hidden", "final class DYBottomBarReveal" in dock and "private(set) var shown = false" in dock)
-ck("auto hide 3.5s", "autoHideDelay: Duration = .seconds(3.5)" in dock and "scheduleHide()" in dock)
+ck("auto hide 3.5s", "autoHideDelay: TimeInterval = 3.5" in dock and "scheduleHide()" in dock)
 ck("spring float in", "spring(response: 0.5, dampingFraction: 0.78)" in dock)
 ck("capsule slides down hidden", "offset(y: shown ? 0 : 96)" in dock and "allowsHitTesting(shown)" in dock)
 ck("item stagger", "DYBottomBarItemReveal" in dock and "Double(index) * 0.05" in dock)
@@ -18,12 +18,12 @@ ck("edge strip 64 swipe up reveal onChanged", "DYBottomEdgeRevealArea" in dock a
 ck("edge swipe down hide", "value.translation.height > Self.threshold" in dock)
 ck("grabber indicator tap reveal", "douyin.bottomBar.grabber" in dock and "Capsule()" in dock)
 ck("root simultaneous swipe fallback", "struct DYBottomRevealSwipe" in dock
-   and "simultaneousGesture(" in dock and "static let startZone: CGFloat = 48" in dock
-   and "value.translation.height < -26" in dock)
+   and "simultaneousGesture(" in dock and "static let startZone: CGFloat = 120" in dock
+   and "value.translation.height < -20" in dock)
 ck("capsule swipe down hide", "value.translation.height > 30" in dock)
 ck("classic capsule reveal modifier", dock.count("DYBottomBarCapsuleReveal(shown: barShown)") == 1)
 ck("classic select hides", dock.count("DYBottomBarReveal.shared.hide(); onSelect") == 3
- )
+   and "DYBottomBarReveal.shared.hide(); onDiscover()" in dock)
 ck("classic search retained no reveal modifier on search",
    "DYDraggableSearchButton(storageKey: DYFloatingSearch.homeKey" in dock)
 ck("host edge area not in immersive", "if !immersive {\n                    DYBottomEdgeRevealArea" in dock)
@@ -43,13 +43,6 @@ ck("card root swipe fallback gated by chat", "DYBottomRevealSwipe(enabled: !hide
 ck("classic root swipe fallback gated", "DYBottomRevealSwipe(enabled: !(cleanScreen && mainTab == .home)" in feed
    and "!DYClassicBarState.shared.hidden.contains(mainTab)" in feed)
 
-ck("paging swipe does not summon bar", dock.count("!DDScrollGate.shared.paging") == 2)
-ck("layout menu holds bar", "func hold()" in dock and "holdCount == 0" in dock)
-
-ck("bottom items full-height hit area", dock.count("maxHeight: .infinity") >= 1 and home.count("maxHeight: .infinity") >= 2)
-ck("layout menu second tap retracts", "if open { open = false }" in home and "lastDismissedAt" in home)
-ck("messages fan tap not swallowed by hold", "holdDuration: 0.18, tapThroughScrub: true" in read("dou-yixia/DouyinMessages.swift")
-   and "tapThroughScrub" in dock and "< 0.35" in dock)
 failed = [n for n, ok in checks if not ok]
 for n, ok in checks:
     print(("PASS " if ok else "FAIL ") + n)

@@ -230,7 +230,7 @@ struct DYRelationsScreen: View {
             Button("好", role: .cancel) { removeMsg = nil }
         } message: { Text(removeMsg ?? "请稍后重试") }
         .fullScreenCover(item: $open) { u in
-            NavigationStack {
+            DDNavStack {
                 DYAuthorScreen(bridge: bridge,
                                author: DYAweme.Author(name: u.name, avatar: u.avatar,
                                                       secUid: u.secUid.isEmpty ? nil : u.secUid,

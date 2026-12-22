@@ -191,7 +191,7 @@ final class DYNativeChatModel: ObservableObject {
             var round = 0
             while !Task.isCancelled {
                 // 刚打开 / 刚发送时 2 秒一次，之后 5 秒一次
-                try? await Task.sleep(for: .seconds(round < 6 ? 2 : 5))
+                try? await ddSleep(seconds: Double(round < 6 ? 2 : 5))
                 guard let self, !Task.isCancelled else { return }
                 await self.refreshLatest()
                 round += 1
@@ -229,7 +229,7 @@ enum DYNativeChatStore {
             return m
         }
     }
-    private nonisolated static let saveQueue = DispatchQueue(label: "douyixia.native-chat-store", qos: .utility)
+    private nonisolated static let saveQueue = DispatchQueue(label: "\(DDBrand.id).native-chat-store", qos: .utility)
     static func save(_ id: String, _ list: [DYIMMessage]) {
         let items = list.filter { $0.serverID > 0 }.map { Item(s: $0.serverID, t: $0.type, u: $0.sender, c: $0.createdMS, b: $0.content, sec: $0.secSender, i: $0.index, cid: $0.clientID) }
         let target = url(id)
@@ -293,13 +293,13 @@ struct DYNativeChatView: View {
                 .padding(.top, topInset)
             }
             // 底部留白用 contentMargins：贴底锚点按「可视区底 = 输入框上沿」算，最后一条不会钻到输入框下面
-            .contentMargins(.bottom, bottomInset, for: .scrollContent)
-            .contentMargins(.bottom, bottomInset, for: .scrollIndicators)
+            .ddContentMargins(.bottom, bottomInset, for: .scrollContent)
+            .ddContentMargins(.bottom, bottomInset, for: .scrollIndicators)
             // 首次铺内容、往后补消息、输入框长高：都贴底（往上翻页时 .sizeChanges 不跳，保持当前位置由 loadOlder 前后锚点处理）
-            .defaultScrollAnchor(.bottom)
-            .defaultScrollAnchor(.bottom, for: .initialOffset)
-            .defaultScrollAnchor(.bottom, for: .sizeChanges)
-            .scrollDismissesKeyboard(.interactively)
+            .ddDefaultScrollAnchor(.bottom)
+            .ddDefaultScrollAnchor(.bottom, for: .initialOffset)
+            .ddDefaultScrollAnchor(.bottom, for: .sizeChanges)
+            .ddScrollDismissesKeyboard(.interactively)
             .overlay {
                 if model.loading && model.messages.isEmpty {
                     ProgressView().tint(DDPalette.textPrimary)
@@ -307,23 +307,23 @@ struct DYNativeChatView: View {
                     Text(e).font(.footnote).foregroundStyle(DDPalette.textSecondary)
                 }
             }
-            .onChange(of: model.messages.last?.rowKey) { old, _ in
+            .ddOnChange(of: model.messages.last?.rowKey) { old, _ in
                 // 第一次出内容直接跳到底；之后来新消息才动画滚
                 if old == nil { proxy.scrollTo("bottom", anchor: .bottom) }
                 else { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("bottom", anchor: .bottom) } }
-                Task { try? await Task.sleep(for: .milliseconds(80)); proxy.scrollTo("bottom", anchor: .bottom) }
+                Task { try? await ddSleep(milliseconds: Double(80)); proxy.scrollTo("bottom", anchor: .bottom) }
             }
             .task(id: model.conversationID) {
-                try? await Task.sleep(for: .milliseconds(120))
+                try? await ddSleep(milliseconds: Double(120))
                 proxy.scrollTo("bottom", anchor: .bottom)
             }
-            .onChange(of: locateTick) { _, _ in
+            .ddOnChange(of: locateTick) { _, _ in
                 guard let highlightKey else { return }
                 withAnimation(.easeInOut(duration: 0.3)) { proxy.scrollTo(highlightKey, anchor: .center) }
             }
         }
         .accessibilityIdentifier("douyin.messages.chat.native")
-        .onChange(of: bottomInset, initial: true) { _, v in
+        .ddOnChange(of: bottomInset, initial: true) { _, v in
             #if DEBUG
             DYLiveModel.log("DDNATIVECHAT inset bottom=\(Int(v)) top=\(Int(topInset))")
             #endif
@@ -440,7 +440,7 @@ struct DYChatBubbleRow: View, Equatable {
         let image = CachedAsyncImage(url: avatarURL, thumbnailMaxPixel: 144) { $0.resizable().scaledToFill() } placeholder: {
             Image(systemName: "person.crop.circle.fill").resizable().scaledToFit().foregroundStyle(DDPalette.textSecondary)
         }
-        .frame(width: 40, height: 40).clipShape(.rect(cornerRadius: 6))
+        .frame(width: 40, height: 40).clipShape(RoundedRectangle(cornerRadius: 6))
         // 没有主页可开时不渲染按钮（死按钮会误导，也让无障碍标签撒谎）
         return Group {
             if let onProfile {
@@ -457,7 +457,7 @@ struct DYChatBubbleRow: View, Equatable {
         CachedAsyncImage(url: myAvatarURL, thumbnailMaxPixel: 144) { $0.resizable().scaledToFill() } placeholder: {
             Image(systemName: "person.crop.circle.fill").resizable().scaledToFit().foregroundStyle(DDPalette.textSecondary)
         }
-        .frame(width: 40, height: 40).clipShape(.rect(cornerRadius: 6))
+        .frame(width: 40, height: 40).clipShape(RoundedRectangle(cornerRadius: 6))
         .accessibilityHidden(true)
     }
 
@@ -504,7 +504,7 @@ struct DYChatBubbleRow: View, Equatable {
                         Image(systemName: "play.fill").font(.title2).foregroundStyle(DDPalette.onMedia.opacity(0.9))
                     }
                     .frame(width: size.width, height: size.height)
-                    .clipShape(.rect(cornerRadius: 12))
+                    .clipShape(RoundedRectangle(cornerRadius: 12))
             }
             .buttonStyle(.plain)
             .accessibilityLabel("视频 " + title)
@@ -526,7 +526,7 @@ struct DYChatBubbleRow: View, Equatable {
             Rectangle().fill(DDPalette.card)
         }
         .frame(width: size.width, height: size.height)
-        .clipShape(.rect(cornerRadius: corner))
+        .clipShape(RoundedRectangle(cornerRadius: corner))
     }
 
 }
@@ -553,8 +553,8 @@ struct DYEncryptedImage: View {
             }
         }
         .frame(width: size.width, height: size.height)
-        .clipShape(.rect(cornerRadius: 12))
-        .contentShape(.rect)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .contentShape(Rectangle())
         .onTapGesture { if let image { onOpen(image) } }
         .task(id: url) { await load() }
         .accessibilityLabel("图片")
@@ -673,7 +673,7 @@ struct DYSendStateBadge: View {
         .task(id: status) {
             slow = false
             guard status == DYIMMessage.sending else { return }
-            try? await Task.sleep(for: .milliseconds(600))
+            try? await ddSleep(milliseconds: Double(600))
             if !Task.isCancelled { withAnimation(.easeIn(duration: 0.15)) { slow = true } }
         }
     }

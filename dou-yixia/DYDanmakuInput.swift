@@ -89,7 +89,7 @@ struct DYDanmakuBar: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            TextField("", text: $model.draft, prompt: Text("发个弹幕见证当下").foregroundStyle(DDPalette.textSecondary))
+            TextField("", text: $model.draft, prompt: Text("发个弹幕见证当下").foregroundColor(DDPalette.textSecondary))
                 .foregroundStyle(DDPalette.textPrimary)
                 .focused(focused)
                 .submitLabel(.send)

@@ -39,6 +39,7 @@ struct DYRailCapsule: View {
     @Environment(\.horizontalSizeClass) private var hSize
     @Environment(\.verticalSizeClass) private var vSize
     @Environment(\.dyOnSystemGlass) private var onGlass
+    @ObservedObject private var glassStyleStore = DDGlassStyleStore.shared
     static let columnWidth: CGFloat = DDCapsule.columnWidth
     static let width: CGFloat = DDCapsule.width
     static func width(_ hSize: UserInterfaceSizeClass?) -> CGFloat { width }
@@ -84,7 +85,7 @@ struct DYRailCapsule: View {
                     Text(slot.text).font(.caption2.weight(.medium)).monospacedDigit()
                         // 透明档数字次级色压花画面看不清，升主色；其余档
                         // （含混合：操作列走常规侧）保持次级色不动。
-                        .foregroundStyle(onGlass ? (DDGlassStyleStore.shared.style == .clear
+                        .foregroundStyle(onGlass ? (glassStyleStore.style == .clear
                                                     ? DDPalette.textPrimary : DDPalette.textSecondary)
                                                   : theme.media.onMediaSecondary.color(for: scheme))
                         .lineLimit(1).minimumScaleFactor(0.7)

@@ -175,15 +175,15 @@ struct DouYixiaApp: App {
 
     init() {
         // 1.2.6 全改名迁移最先跑，早于任何设置 / 账号读取
-        DDDouYixiaMigration.apply()
+        DDBrandMigration.apply()
         DDChromeMode.migrateRetiredModes()
         DDNewDefaults.apply()
         // 第十四轮追加：每次冷启动默认抖音模式，不记上次模式（本次运行内仍可切换）
         DDHomeLayout.resetForLaunch()
         DispatchQueue.main.async { DYDebugSeed.applyIfPresent() }
-        // 关于页「去关注」：在dou一下自己的作者页里打开，不跳抖音官方 App
+        // 关于页「去关注」：在 dou一下双包自己的作者页里打开，不跳抖音官方 App
         ODDouyinAccount.openInApp = { DYClipboardLinkWatcher.shared.openUser(sec: $0) }
-        // 通知里的抖音视频 / 主页链接也在dou一下里打开
+        // 通知里的抖音视频 / 主页链接也在 dou一下双包里打开
         ODNoticeStore.openInApp = { DYClipboardLinkWatcher.shared.openLink($0) }
         // 信息里的图片/封面都走网页：默认的 URLCache 又小又是内存为主，进聊天每次都要重新下载。
         // 放大到 128MB 磁盘（跨启动复用）：聊天图够用，再大只是堆着占空间。
@@ -249,7 +249,7 @@ struct DouYixiaApp: App {
                 #endif
             }
             .onAppear { DDAppearance.applyToWindows(appearance) }
-            .onChange(of: appearance) { _, value in DDAppearance.applyToWindows(value) }
+            .ddOnChange(of: appearance) { _, value in DDAppearance.applyToWindows(value) }
             .statusBarHidden(statusBar.hidden)
             #if DEBUG
             .overlay(alignment: .topLeading) { DDAppearanceStateProbe() }
@@ -275,7 +275,8 @@ struct DouYixiaApp: App {
         }
         // 退到后台 / 锁屏：短视频按「后台播放」停声。直播走同一条恢复，是否出声看「后台直播声音」。
         // 回到前台会先经过 inactive。这里如果当成后台，会把刚刚恢复的直播立刻停掉。
-        .onChange(of: scenePhase) { _, phase in
+        // Scene 没有 ddOnChange（那是 View 扩展）；Scene.onChange(of:) 单参版 iOS 15 可用
+        .onChange(of: scenePhase) { phase in
             #if DEBUG
             LocalVideoLaunch.log("DDSCENE phase=\(String(describing: phase))")
             #endif
@@ -291,7 +292,7 @@ struct DouYixiaApp: App {
                 // 自动续火花：回前台重排下一次零点任务；零点没开着就由下面的 tick 补发。
                 DYStreakKeeper.shared.scheduleNextRun()
                 Task { @MainActor in
-                    try? await Task.sleep(for: .seconds(3))
+                    try? await ddSleep(seconds: Double(3))
                     await DYStreakKeeper.shared.tick(reason: "foreground")
                 }
             } else if phase == .background {
@@ -370,7 +371,7 @@ struct DYOfflineAutomaticDownload: ViewModifier {
             guard !Task.isCancelled, activeTarget != nil else { return }
             downloads.startAutomatic(candidateSource: candidateSource)
         }
-        .onChange(of: enabled) { _, enabled in
+        .ddOnChange(of: enabled) { _, enabled in
             if !enabled { downloads.stopAutomatic() }
         }
     }

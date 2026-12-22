@@ -38,7 +38,7 @@ final class DYClipboardLinkWatcher: ObservableObject {
     /// App 内直接打开某人主页（关于页「去关注」用）
     func openUser(sec: String) { pendingUserSec = sec }
 
-    /// App 内点到的抖音链接（更新说明里的视频 / 主页）：认得出就在dou一下里打开，返回 true
+    /// App 内点到的抖音链接（更新说明里的视频 / 主页）：认得出就在 dou一下双包里打开，返回 true
     func openLink(_ url: URL) -> Bool {
         guard let target = DYShareLink.target(for: url) else { return false }
         switch target {
@@ -71,7 +71,7 @@ final class DYClipboardLinkWatcher: ObservableObject {
             guard case .success(let found) = result, found.contains(\.probableWebURL) else { return }
             Task { @MainActor in
                 // 刚变成前台那一刻读会被系统直接拒绝（不弹提示），等窗口就绪再读
-                try? await Task.sleep(for: .milliseconds(600))
+                try? await ddSleep(milliseconds: Double(600))
                 guard UIApplication.shared.applicationState == .active else { return }
                 // 读剪贴板是同步跨进程调用，系统弹「允许粘贴」期间会一直等：放到后台读，主线程不卡
                 let text = await Task.detached(priority: .userInitiated) {
@@ -131,14 +131,14 @@ struct DYSharedLinkOpener: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: scenePhase) { _, phase in if phase == .active { watcher.check() } }
+            .ddOnChange(of: scenePhase) { _, phase in if phase == .active { watcher.check() } }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in watcher.check() }
-            .onChange(of: watcher.pendingVideoID) { _, id in
+            .ddOnChange(of: watcher.pendingVideoID) { _, id in
                 guard let id else { return }
                 watcher.pendingVideoID = nil
                 Task { await open(id) }
             }
-            .onChange(of: watcher.pendingUserSec) { _, sec in
+            .ddOnChange(of: watcher.pendingUserSec) { _, sec in
                 guard let sec else { return }
                 watcher.pendingUserSec = nil
                 openUser(sec)
@@ -149,7 +149,7 @@ struct DYSharedLinkOpener: ViewModifier {
     private func openUser(_ sec: String) {
         let author = DYAweme.Author(name: "", avatar: nil, secUid: sec)
         present { close in
-            NavigationStack {
+            DDNavStack {
                 DYAuthorScreen(bridge: bridge, author: author, onWeb: { url in
                     close()
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {

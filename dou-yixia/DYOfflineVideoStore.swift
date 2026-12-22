@@ -2,8 +2,12 @@ import Foundation
 
 /// 离线下载的数据与自动缓存分开。完整文件和元数据一起提交，断电或中断时不会留下可见的半成品。
 enum DYOfflineVideoStore {
-    private static let directory = URL.applicationSupportDirectory.appendingPathComponent(DYStorageFiles.offlineDirectoryName, isDirectory: true)
-    static let stagingDirectory = URL.temporaryDirectory.appendingPathComponent(DYStorageFiles.offlineWorkDirectoryName, isDirectory: true)
+    // iOS 15 兼容：URL.applicationSupportDirectory / temporaryDirectory 是 iOS 16+，改 FileManager 旧写法（同一目录）
+    private static let directory = (FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        ?? FileManager.default.temporaryDirectory)
+        .appendingPathComponent(DYStorageFiles.offlineDirectoryName, isDirectory: true)
+    static let stagingDirectory = FileManager.default.temporaryDirectory
+        .appendingPathComponent(DYStorageFiles.offlineWorkDirectoryName, isDirectory: true)
 
     private struct Record: Codable {
         let video: DYAweme
@@ -153,6 +157,6 @@ enum DYOfflineVideoStore {
     }
 
     static func availableBytes() -> Int? {
-        try? URL.temporaryDirectory.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity
+        try? FileManager.default.temporaryDirectory.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity
     }
 }

@@ -12,7 +12,7 @@ ck('defaultMode=duoClassic', 'static let defaultMode: DDChromeMode = .duoClassic
 ck('only duoClassic case', re.findall(r'^\s*case\s+(\w+)',
    re.search(r'enum DDChromeMode[^{]*\{(.*?)\n\}', feed, re.S).group(1), re.M) == ['duoClassic'])
 ck('no forced letterbox', 'd.set(true, forKey: DYLetterboxFill.key)' not in feed)
-ck('repair key kept', 'douyixia_chrome_repair_v1_applied' in feed)
+ck('repair key kept', 'douliangxia_chrome_repair_v1_applied' in feed)
 ck('repair marks once', 'guard !d.bool(forKey: repairKey) else { return }' in feed
    and 'd.set(true, forKey: repairKey)' in feed)
 ck('migrate any old value -> default', 'stored != defaultMode.rawValue' in feed

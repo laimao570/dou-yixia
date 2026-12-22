@@ -5,12 +5,12 @@ import WebKit
 /// 登录态守护。
 ///
 /// 真机日志实证（19:04:37–39）：App 启动后，后台停着的私信网页（/chat）在打开 2 秒内由网页自己的脚本
-/// 发了 `www.douyin.com/passport/web/logout/`；dou一下原生代码没有调用任何登出（无 DDACCOUNT sign-out）。
+/// 发了 `www.douyin.com/passport/web/logout/`；dou一下双包原生代码没有调用任何登出（无 DDACCOUNT sign-out）。
 /// 随后评论 code 8、信息页账号核对发现身份 cookie 变了。网页为什么要登出（服务端先吊销 / 页面自身逻辑）暂未查明。
 ///
 /// 两件事：
 /// 1. 后台网页（签名页、私信页、直播评论区、转发页）一律拦下 `passport/web/logout` 请求——
-///    dou一下的「退出登录」本来就只清本机 cookie、从不调抖音登出接口（见 DYAccountStore），
+///    dou一下双包的「退出登录」本来就只清本机 cookie、从不调抖音登出接口（见 DYAccountStore），
 ///    后台页面无人操作却去登出，只会作废这份凭据，存着的账号也切不回来。
 /// 2. 本机 sessionid 从「有」变「没有」且不是 App 自己退出/切换时，弹「抖音登录已失效」，可直接去重新登录。
 enum DYLogoutBlock {
@@ -118,7 +118,7 @@ final class DYSessionWatch: NSObject, WKHTTPCookieStoreObserver {
 
 extension Notification.Name {
     /// 本机抖音登录被清掉（不是 App 自己退出 / 切换）
-    static let dySessionLost = Notification.Name("douyixia.sessionLost")
+    static let dySessionLost = Notification.Name("\(DDBrand.id).sessionLost")
 }
 
 /// 根界面挂一次：登录丢了弹提示，可直接去登录

@@ -1,4 +1,4 @@
-// dou一下数据模型：从 DouyinFeedView.swift 拆出（借鉴 Moumusic 拆文件），行为不变。
+// dou一下双包数据模型：从 DouyinFeedView.swift 拆出（借鉴 Moumusic 拆文件），行为不变。
 import Foundation
 
 // MARK: - 数据
@@ -73,6 +73,7 @@ struct DYAweme: Identifiable, Codable, Equatable, Sendable {
         var ownerSec: String? = nil
         var ownerUID: String? = nil
         var ownerFollow: Int? = nil
+        var product: Product? = nil
     }
     /// 视频挂的商品（小黄车）。来自 anchor_info.extra；没有商品为 nil。可选以兼容旧会话。
     var product: Product? = nil
@@ -226,6 +227,8 @@ struct DYLiveRoom: Identifiable, Decodable, Equatable {
     var ownerSec: String? = nil
     var ownerUID: String? = nil
     var ownerFollow: Int? = nil
+    /// 直播间挂的商品（小黄车）：接口带才有，没有为 nil，不编造。
+    var product: DYAweme.Product? = nil
 
     /// 直播间主播当作作者用：打开原生主页、关注都走视频作者同一套。没有 sec_uid 时返回 nil。
     var ownerAuthor: DYAweme.Author? {

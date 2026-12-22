@@ -268,8 +268,21 @@ final class DDAudioStream {
     private(set) var reachedEOF = false
 
     private var audioTrack: AVAssetTrack?
-    private var generator: AVSampleBufferGenerator?
-    private var cursor: AVSampleCursor?
+    // AVSampleBufferGenerator / AVSampleCursor 是 iOS 16+ 类型，不能直接做属性类型
+    // （部署目标 15 会报 availability 错误）：用 Any 盒子存，读写走下面 @available 计算属性，
+    // 所有访问点都在 #available(iOS 16) 守卫之后（doPrepare / seek / decodeNextChunk）。
+    private var generatorBox: Any?
+    private var cursorBox: Any?
+    @available(iOS 16.0, *)
+    private var generator: AVSampleBufferGenerator? {
+        get { generatorBox as? AVSampleBufferGenerator }
+        set { generatorBox = newValue }
+    }
+    @available(iOS 16.0, *)
+    private var cursor: AVSampleCursor? {
+        get { cursorBox as? AVSampleCursor }
+        set { cursorBox = newValue }
+    }
     private var converter: AVAudioConverter?
     private var packetQueue: [CMSampleBuffer] = []
     private var predecoded: [AVAudioPCMBuffer] = []
@@ -301,6 +314,14 @@ final class DDAudioStream {
     }
 
     private func doPrepare(videoItem: AVPlayerItem?, prewarm: Bool) async -> PrepState {
+        // iOS 15 没有 AVSampleCursor/AVSampleBufferGenerator：整条无缝优化降级禁用，
+        // 报 unsupported 交给控制器已有 fallbackAVPlayer 路径（enableAudioTracks + AVPlayer 原生出声，
+        // 交接路径则 handoffAllowed=false 按原生方式变速）。核心播放不砍，原生音轨从未被关
+        // （disableAudioTracks 只在 ready 后调用），只是变速时可能有原生队列冲刷的短暂断声。
+        guard #available(iOS 16.0, *) else {
+            state = .unsupported
+            return .unsupported
+        }
         let startEpoch = epoch
         do {
             let tracks = try await asset.loadTracks(withMediaType: .audio)
@@ -364,6 +385,9 @@ final class DDAudioStream {
     }
 
     func seek(to seconds: Double) {
+        // iOS 15 流永不 ready（见 doPrepare），seek 本就是 no-op；守卫只为让下面
+        // makeSampleCursor / samplesRequiredForDecoderRefresh 的访问合法。
+        guard #available(iOS 16.0, *) else { return }
         guard state == .ready, let audioTrack else { return }
         epoch &+= 1
         packetQueue.removeAll()
@@ -392,6 +416,7 @@ final class DDAudioStream {
     }
 
     private func decodeNextChunk(expectedEpoch: UInt64) async -> AVAudioPCMBuffer? {
+        guard #available(iOS 16.0, *) else { return nil }
         guard state == .ready,
               epoch == expectedEpoch,
               let generator, let cursor, let converter, let pcmFormat else { return nil }

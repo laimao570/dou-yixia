@@ -21,7 +21,12 @@ struct DYOfflineDownloadScreen: View {
             Section {
                 libraryRow
                 if downloads.savedCount > 0 {
-                    LabeledContent("视频时长", value: playableDuration)
+                    // iOS 15 兼容：LabeledContent（16+）改 HStack，值靠右次级色
+                    HStack {
+                        Text("视频时长")
+                        Spacer()
+                        Text(playableDuration).foregroundColor(.secondary)
+                    }
                         .accessibilityIdentifier("offline.duration")
                 }
             }
@@ -65,8 +70,8 @@ struct DYOfflineDownloadScreen: View {
                 }
             }
         }
-        .scrollContentBackground(.hidden)
-        .scrollEdgeEffectHidden(true, for: .bottom)
+        .ddScrollContentBackgroundHidden()
+        .ddScrollEdgeEffectHidden(true, for: .bottom)
         .background(Color.ddBackground)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             downloadButton
@@ -74,10 +79,10 @@ struct DYOfflineDownloadScreen: View {
         .navigationTitle("离线视频")
         .navigationBarTitleDisplayMode(.inline)
         .task { await downloads.refreshRetention() }
-        .onChange(of: targetCount, initial: true) { _, count in
+        .ddOnChange(of: targetCount, initial: true) { _, count in
             if !DYOfflineDownloads.downloadCounts.contains(count) { targetCount = DYOfflineDownloads.defaultDownloadTarget }
         }
-        .onChange(of: downloading) { _, active in
+        .ddOnChange(of: downloading) { _, active in
             if !active { confirmStop = false }
         }
         .fullScreenCover(isPresented: $showLibrary, onDismiss: { DDPlayback.shared.endOfflineLibrary(libraryPresentation) }) {

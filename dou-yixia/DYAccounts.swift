@@ -23,9 +23,9 @@ final class DYAccountStore: ObservableObject {
     /// 当前登录的账号 uid（只是记录，真实登录态以 cookie 为准）
     @Published private(set) var currentID: String?
 
-    private static let listKey = "douyixia_accounts_v1"
-    private static let currentKey = "douyixia_account_current_v1"
-    private static let service = "com.douyixia.accounts"
+    private static let listKey = DDBrand.key("accounts_v1")
+    private static let currentKey = DDBrand.key("account_current_v1")
+    private static let service = DDBrand.keychainService
     /// 自动恢复的冷却时间。抖音真的把凭据作废时别反复灌旧 cookie，越试越像机器人。
     private static let autoRestoreCooldown: TimeInterval = 60 * 60
     private static var lastAutoRestore = Date.distantPast
@@ -163,7 +163,7 @@ final class DYAccountStore: ObservableObject {
         Task { @MainActor [weak self] in
             while let self {
                 if UIApplication.shared.applicationState == .active { await self.refreshCurrentSnapshot() }
-                try? await Task.sleep(for: .seconds(5 * 60))
+                try? await ddSleep(seconds: Double(5 * 60))
             }
         }
     }
@@ -269,7 +269,7 @@ final class DYAccountStore: ObservableObject {
     static func clearDouyinSession() async {
         // App 自己清的（退出 / 切换）：登录守护不弹「登录已失效」；cookie 变化通知是异步到的，多留 2 秒
         DYSessionWatch.shared.suppressed += 1
-        defer { Task { @MainActor in try? await Task.sleep(for: .seconds(2)); DYSessionWatch.shared.suppressed -= 1 } }
+        defer { Task { @MainActor in try? await ddSleep(seconds: Double(2)); DYSessionWatch.shared.suppressed -= 1 } }
         // 原生登录的会话不在网页存储里，单删网页 cookie 清不掉它：切换 / 退出后还会拿旧票据签名
         DYCookieJar.dropNativeSession(reason: "clear-session")
         let store = WKWebsiteDataStore.default()
@@ -354,7 +354,7 @@ final class DYAccountStore: ObservableObject {
 
 extension Notification.Name {
     /// 信息页右侧栏「账号」→ 让嵌在里面的「我的」弹账号页
-    static let dyOpenAccounts = Notification.Name("douyixia.openAccounts")
+    static let dyOpenAccounts = Notification.Name("\(DDBrand.id).openAccounts")
 }
 
 /// 「我的」→ 账号：列出存着的账号，切换 / 添加 / 退出 / 移除
@@ -371,7 +371,7 @@ struct DYAccountsScreen: View {
     @State private var removing: DYSavedAccount?
 
     var body: some View {
-        NavigationStack {
+        DDNavStack {
             List {
                 Section {
                     ForEach(store.accounts) { a in
@@ -454,7 +454,7 @@ final class DYWebStorageWriter: NSObject, WKNavigationDelegate {
             loaded = c
             web.loadHTMLString("<!doctype html><title></title>", baseURL: URL(string: "https://www.douyin.com/")!)
             Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .seconds(5))
+                try? await ddSleep(seconds: Double(5))
                 self?.finish(false)
             }
         }

@@ -52,7 +52,7 @@ struct DYGestureGuideOverlay: ViewModifier {
             .task(id: eligible) {
                 guard eligible, DYGestureGuide.shouldShow(stored: shown) else { return }
                 // 等首页第一条视频起来再弹，不和启动动画抢
-                try? await Task.sleep(for: .seconds(1.2))
+                try? await ddSleep(seconds: Double(1.2))
                 guard eligible, !Task.isCancelled else { return }
                 withAnimation(.easeOut(duration: 0.25)) { visible = true }
             }

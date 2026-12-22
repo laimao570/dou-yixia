@@ -557,7 +557,8 @@ struct DouyinWebContainer: UIViewRepresentable {
         }
         #endif
         // 网页全屏按钮走网页自己的全屏（同电脑版），不弹系统播放器；系统播放器退出后网页还以为在全屏，再点就没反应
-        cfg.preferences.isElementFullscreenEnabled = true
+        // isElementFullscreenEnabled 是 iOS 15.4+，15.0~15.3 无此开关（网页全屏走系统播放器兜底）
+        if #available(iOS 15.4, *) { cfg.preferences.isElementFullscreenEnabled = true }
         cfg.allowsPictureInPictureMediaPlayback = true
         cfg.defaultWebpagePreferences.preferredContentMode = .mobile   // 电脑版靠 UA；.desktop 会锁死 viewport 缩放
         cfg.userContentController.addUserScript(

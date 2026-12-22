@@ -94,7 +94,11 @@ final class DYNativeJS {
         // 原生引擎里没有安全 SDK：写接口签名由 Swift 补，脚本里的 sdkReady() 直接视为就绪
         let nativePrelude = patched.replacingOccurrences(of: "const sdkReady = async (ms) => {",
                                                          with: "const sdkReady = async () => true; const __ddWebSdkReady = async (ms) => {")
-        let fn = "(async function(\(argNames.joined(separator: ","))) {\nconst req = (m, p, b, h) => __ddNativeReq(m, p, b === undefined ? null : b, h || {});\n\(nativePrelude)\n\(body)\n})"
+        // 同网页出口：安全 stringify 后只回字符串，undefined/BigInt/循环对象不再让原生引擎判失败回落
+        let fn = "(async function(\(argNames.joined(separator: ","))) {\n" + DouyinBridge.safeStringifyJS
+            + "const req = (m, p, b, h) => __ddNativeReq(m, p, b === undefined ? null : b, h || {});\n\(nativePrelude)\n"
+            + "const __ddOut = await (async () => {\n\(body)\n})();\n"
+            + "return typeof __ddOut === 'string' ? __ddOut : ddStringify(__ddOut ?? null);\n})"
         guard let f = ctx.evaluateScript(fn), !f.isUndefined, jsError == nil else {
             DYLiveModel.log("DDNATIVEJS \(name) compile-error \(String((jsError ?? "?").prefix(120)))")
             return nil

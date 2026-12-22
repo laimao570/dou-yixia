@@ -19,7 +19,7 @@ extension DYAweme.FeedLive {
     var room: DYLiveRoom {
         DYLiveRoom(id: roomID, webRid: webRid, title: title, owner: owner, avatar: avatar, cover: cover,
                    viewers: viewers, hls: hls, flv: flv, portrait: portrait, def: def,
-                   ownerSec: ownerSec, ownerUID: ownerUID, ownerFollow: ownerFollow)
+                   ownerSec: ownerSec, ownerUID: ownerUID, ownerFollow: ownerFollow, product: product)
     }
 }
 
@@ -66,7 +66,8 @@ struct DYFeedLivePage: View {
 
     /// 沉浸：更多菜单里的沉浸模式（DYImmersiveState）或经典底栏的沉浸（duoCleanScreen）
     @Environment(\.duoCleanScreen) private var cleanScreen
-    private var menuImmersive: Bool { DYImmersiveState.shared.on }
+    @ObservedObject private var immersiveState = DYImmersiveState.shared
+    private var menuImmersive: Bool { immersiveState.on }
     private var immersed: Bool { menuImmersive || cleanScreen }
 
     private var room: DYLiveRoom { live.room }
@@ -149,7 +150,7 @@ struct DYFeedLivePage: View {
         .onTapGesture { if !ended { enter() } }
         .ignoresSafeArea()
         .onAppear { if isCurrent { start() } }
-        .onChange(of: isCurrent) { _, cur in cur ? start() : stop() }
+        .ddOnChange(of: isCurrent) { _, cur in cur ? start() : stop() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
             suspendForInactivity()
         }
@@ -190,7 +191,7 @@ struct DYFeedLivePage: View {
                 else if let t = DDAudioFloor.token(item.id) { restoreVolume(warm?.controller ?? player, token: t) }
             }
         }
-        .onChange(of: muted) { _, m in
+        .ddOnChange(of: muted) { _, m in
             let c = warm?.controller ?? player
             if m {
                 restoreTask?.cancel(); restoreTask = nil
@@ -236,7 +237,7 @@ struct DYFeedLivePage: View {
 
     private var exitImmersiveButton: some View {
         DYImmersiveExitButton(tint: fg, hidesWhilePlaying: false) {
-            withAnimation(.easeOut(duration: 0.2)) { DYImmersiveState.shared.on = false }
+            withAnimation(.easeOut(duration: 0.2)) { immersiveState.on = false }
         }
     }
 
@@ -362,7 +363,7 @@ struct DYFeedLivePage: View {
         stallTask = Task { @MainActor [weak c] in
             var waited = 0.0
             while waited < 5 {
-                try? await Task.sleep(for: .milliseconds(250))
+                try? await ddSleep(milliseconds: Double(250))
                 waited += 0.25
                 guard !Task.isCancelled, let c, started, isCurrent, warm == nil, c === player,
                       c.videoSize.width <= 0 else { return }
@@ -396,7 +397,7 @@ struct DYFeedLivePage: View {
                 let ms = Int((CACurrentMediaTime() - t0) * 1000)
                 if line != last { DYLiveModel.log("DDLIVEAUDIO \(tag) room=\(room.suffix(6)) +\(ms)ms \(line)"); last = line }
                 if firstPlayed == nil, played > 0 { firstPlayed = played }
-                try? await Task.sleep(for: .milliseconds(100))
+                try? await ddSleep(milliseconds: Double(100))
             }
         }
     }
@@ -456,7 +457,7 @@ struct DYFeedLivePage: View {
                     if a.isMuted { a.isMuted = false }
                     if a.volume == 0 { a.volume = 100 }
                 }
-                try? await Task.sleep(for: .milliseconds(100))
+                try? await ddSleep(milliseconds: Double(100))
             }
         }
     }
@@ -475,7 +476,7 @@ struct DYFeedLivePage: View {
                     if a.isMuted { a.isMuted = false }   // 离开时静音过（DYFeedLiveWarm.silenceNow）
                     if a.volume == 0 { a.volume = 100 }
                 }
-                try? await Task.sleep(for: .milliseconds(100))
+                try? await ddSleep(milliseconds: Double(100))
             }
         }
     }

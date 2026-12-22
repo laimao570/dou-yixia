@@ -190,6 +190,19 @@
 		F8501118351B1716CB9A7564 /* DYVideoFit.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCC4748DC1421B4B7A0885D8 /* DYVideoFit.swift */; };
 		FBD2D9957CE6E54F78D0B1FD /* DouyinLiveChat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A3202317C2541C9EFEC8DBF /* DouyinLiveChat.swift */; };
 		FC1344DF487589F0A84B927B /* DYAccountSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9722C1877CAE1FD2156D2B9D /* DYAccountSnapshot.swift */; };
+		E3428E3C72B60FD6F782ECF6 /* DDMPVPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79C9DC86400493C32F688337 /* DDMPVPlayer.swift */; };
+		2E497F2D5BCE626BF4E5787B /* DDLaunchSplash.swift in Sources */ = {isa = PBXBuildFile; fileRef = 096F790D0438CB93607231FA /* DDLaunchSplash.swift */; };
+		AA652DD0C7F565E12B875628 /* Anime4K_Clamp_Highlights.glsl in Resources */ = {isa = PBXBuildFile; fileRef = A786166CFE431539475B5BEA /* Anime4K_Clamp_Highlights.glsl */; };
+		0D0AF9CF2C776FA80D9C6F74 /* Anime4K_Restore_CNN_M.glsl in Resources */ = {isa = PBXBuildFile; fileRef = 6CA8FF0DE307E7AC38254125 /* Anime4K_Restore_CNN_M.glsl */; };
+		8EB0E29CF33E11453B56C385 /* Anime4K_Restore_CNN_VL.glsl in Resources */ = {isa = PBXBuildFile; fileRef = 5704BCBC65FC0A8F5EB884A0 /* Anime4K_Restore_CNN_VL.glsl */; };
+		2CE711DCECAF6E0695F4D06E /* Anime4K_Upscale_CNN_x2_S.glsl in Resources */ = {isa = PBXBuildFile; fileRef = 947CAA0B8433F102E3FA9B72 /* Anime4K_Upscale_CNN_x2_S.glsl */; };
+		DBAABC282A52796F745AAA80 /* Anime4K_Upscale_CNN_x2_M.glsl in Resources */ = {isa = PBXBuildFile; fileRef = AC43E9C3844F6A25F5B15554 /* Anime4K_Upscale_CNN_x2_M.glsl */; };
+		3E534702A3287D493AEB7D7E /* Anime4K_Upscale_CNN_x2_VL.glsl in Resources */ = {isa = PBXBuildFile; fileRef = AF5B31D4D42258D6D99C3B16 /* Anime4K_Upscale_CNN_x2_VL.glsl */; };
+		140D010B99985C8CF32E6EDA /* Anime4K_AutoDownscalePre_x2.glsl in Resources */ = {isa = PBXBuildFile; fileRef = D1C6D7E8279495DBCCBC5589 /* Anime4K_AutoDownscalePre_x2.glsl */; };
+		D8A30F55778F318F43FF3446 /* Anime4K_AutoDownscalePre_x4.glsl in Resources */ = {isa = PBXBuildFile; fileRef = 865C7862A0A1D87B044B755C /* Anime4K_AutoDownscalePre_x4.glsl */; };
+		456EDF31628A23DE7C15947F /* LICENSE.txt in Resources */ = {isa = PBXBuildFile; fileRef = A4BEE32B92562323D69F860D /* LICENSE.txt */; };
+		7C77A5F291D049707242BC90 /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = 9E309D888681BC0DB8A59BED /* README.md */; };
+		02E296BF64D874CF955BA6DC /* MPVKit in Frameworks */ = {isa = PBXBuildFile; productRef = 7DA35A61CEE68AFBED1D3A04 /* MPVKit */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -388,6 +401,19 @@
 		FD34350433D4912F2B0CC499 /* DYAppLogin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DYAppLogin.swift; sourceTree = "<group>"; };
 		FD4757A1395C621509011182 /* DYNativeSwitchScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DYNativeSwitchScreen.swift; sourceTree = "<group>"; };
 		FEB305D03FD029B1282B94AB /* DouyinEmojiStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DouyinEmojiStore.swift; sourceTree = "<group>"; };
+		79C9DC86400493C32F688337 /* DDMPVPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DDMPVPlayer.swift; sourceTree = "<group>"; };
+		096F790D0438CB93607231FA /* DDLaunchSplash.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DDLaunchSplash.swift; sourceTree = "<group>"; };
+		A786166CFE431539475B5BEA /* Anime4K_Clamp_Highlights.glsl */ = {isa = PBXFileReference; lastKnownFileType = text.glsl; path = Anime4K_Clamp_Highlights.glsl; sourceTree = "<group>"; };
+		6CA8FF0DE307E7AC38254125 /* Anime4K_Restore_CNN_M.glsl */ = {isa = PBXFileReference; lastKnownFileType = text.glsl; path = Anime4K_Restore_CNN_M.glsl; sourceTree = "<group>"; };
+		5704BCBC65FC0A8F5EB884A0 /* Anime4K_Restore_CNN_VL.glsl */ = {isa = PBXFileReference; lastKnownFileType = text.glsl; path = Anime4K_Restore_CNN_VL.glsl; sourceTree = "<group>"; };
+		947CAA0B8433F102E3FA9B72 /* Anime4K_Upscale_CNN_x2_S.glsl */ = {isa = PBXFileReference; lastKnownFileType = text.glsl; path = Anime4K_Upscale_CNN_x2_S.glsl; sourceTree = "<group>"; };
+		AC43E9C3844F6A25F5B15554 /* Anime4K_Upscale_CNN_x2_M.glsl */ = {isa = PBXFileReference; lastKnownFileType = text.glsl; path = Anime4K_Upscale_CNN_x2_M.glsl; sourceTree = "<group>"; };
+		AF5B31D4D42258D6D99C3B16 /* Anime4K_Upscale_CNN_x2_VL.glsl */ = {isa = PBXFileReference; lastKnownFileType = text.glsl; path = Anime4K_Upscale_CNN_x2_VL.glsl; sourceTree = "<group>"; };
+		D1C6D7E8279495DBCCBC5589 /* Anime4K_AutoDownscalePre_x2.glsl */ = {isa = PBXFileReference; lastKnownFileType = text.glsl; path = Anime4K_AutoDownscalePre_x2.glsl; sourceTree = "<group>"; };
+		865C7862A0A1D87B044B755C /* Anime4K_AutoDownscalePre_x4.glsl */ = {isa = PBXFileReference; lastKnownFileType = text.glsl; path = Anime4K_AutoDownscalePre_x4.glsl; sourceTree = "<group>"; };
+		A4BEE32B92562323D69F860D /* LICENSE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = LICENSE.txt; sourceTree = "<group>"; };
+		9E309D888681BC0DB8A59BED /* README.md */ = {isa = PBXFileReference; lastKnownFileType = text; path = README.md; sourceTree = "<group>"; };
+		C135F323C7FCE723B404FDB8 /* MPVKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = MPVKit; path = Vendor/MPVKit; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -396,6 +422,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				2ECF269C61C88FFF8EFD2169 /* VLCKitSPM in Frameworks */,
+				02E296BF64D874CF955BA6DC /* MPVKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -406,6 +433,9 @@
 			isa = PBXGroup;
 			children = (
 				7F33EB1CF5B949489AA77586 /* Assets.xcassets */,
+				79C9DC86400493C32F688337 /* DDMPVPlayer.swift */,
+				096F790D0438CB93607231FA /* DDLaunchSplash.swift */,
+				83F0CBCF7B1D42E3DF024E83 /* Anime4K */,
 				3213D784302224EDB7868AF3 /* CachedAsyncImage.swift */,
 				E049F77CC7B7331FD0750ECD /* DDAppearance.swift */,
 				110D29956FE874A340F5A465 /* DDAppearanceProbe.swift */,
@@ -596,6 +626,7 @@
 			isa = PBXGroup;
 			children = (
 				B354D23E6C4EF0CC47B0C165 /* VLCKit */,
+				C135F323C7FCE723B404FDB8 /* MPVKit */,
 			);
 			name = Packages;
 			sourceTree = "<group>";
@@ -633,6 +664,23 @@
 			path = dou-yixiaUITests;
 			sourceTree = "<group>";
 		};
+		83F0CBCF7B1D42E3DF024E83 /* Anime4K */ = {
+			isa = PBXGroup;
+			children = (
+				A786166CFE431539475B5BEA /* Anime4K_Clamp_Highlights.glsl */,
+				6CA8FF0DE307E7AC38254125 /* Anime4K_Restore_CNN_M.glsl */,
+				5704BCBC65FC0A8F5EB884A0 /* Anime4K_Restore_CNN_VL.glsl */,
+				947CAA0B8433F102E3FA9B72 /* Anime4K_Upscale_CNN_x2_S.glsl */,
+				AC43E9C3844F6A25F5B15554 /* Anime4K_Upscale_CNN_x2_M.glsl */,
+				AF5B31D4D42258D6D99C3B16 /* Anime4K_Upscale_CNN_x2_VL.glsl */,
+				D1C6D7E8279495DBCCBC5589 /* Anime4K_AutoDownscalePre_x2.glsl */,
+				865C7862A0A1D87B044B755C /* Anime4K_AutoDownscalePre_x4.glsl */,
+				A4BEE32B92562323D69F860D /* LICENSE.txt */,
+				9E309D888681BC0DB8A59BED /* README.md */,
+			);
+			path = Anime4K;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -651,6 +699,7 @@
 			name = dou-yixia;
 			packageProductDependencies = (
 				0ABFD1885FF4C1B4325A07D2 /* VLCKitSPM */,
+				7DA35A61CEE68AFBED1D3A04 /* MPVKit */,
 			);
 			productName = dou-yixia;
 			productReference = 4533C36FD7AE2A46CAA52B82 /* dou-yixia.app */;
@@ -724,6 +773,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				1A22B54854F0389F651300AC /* XCLocalSwiftPackageReference "Vendor/VLCKit" */,
+				B57B03577C913F140FC3A151 /* XCLocalSwiftPackageReference "Vendor/MPVKit" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = AC0F0F81B083958ED04B3A5B /* Products */;
@@ -746,6 +796,16 @@
 				57B020392150AF274A8B5DA2 /* DouyinPublicationRegions.json in Resources */,
 				B08CBE12D52FDFA54AB6347A /* PrivacyInfo.xcprivacy in Resources */,
 				872685DC5CA8B571E9581D66 /* ProvinceCityChina-MIT.txt in Resources */,
+				AA652DD0C7F565E12B875628 /* Anime4K_Clamp_Highlights.glsl in Resources */,
+				0D0AF9CF2C776FA80D9C6F74 /* Anime4K_Restore_CNN_M.glsl in Resources */,
+				8EB0E29CF33E11453B56C385 /* Anime4K_Restore_CNN_VL.glsl in Resources */,
+				2CE711DCECAF6E0695F4D06E /* Anime4K_Upscale_CNN_x2_S.glsl in Resources */,
+				DBAABC282A52796F745AAA80 /* Anime4K_Upscale_CNN_x2_M.glsl in Resources */,
+				3E534702A3287D493AEB7D7E /* Anime4K_Upscale_CNN_x2_VL.glsl in Resources */,
+				140D010B99985C8CF32E6EDA /* Anime4K_AutoDownscalePre_x2.glsl in Resources */,
+				D8A30F55778F318F43FF3446 /* Anime4K_AutoDownscalePre_x4.glsl in Resources */,
+				456EDF31628A23DE7C15947F /* LICENSE.txt in Resources */,
+				7C77A5F291D049707242BC90 /* README.md in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -934,6 +994,8 @@
 				D3DE2156FEFF721744FDB55E /* Theme.swift in Sources */,
 				18EC4F1B223F415D3E4CB8F7 /* UpdateChecker.swift in Sources */,
 				26559796455EB77627AA7093 /* VLCPlayerBridge.swift in Sources */,
+				E3428E3C72B60FD6F782ECF6 /* DDMPVPlayer.swift in Sources */,
+				2E497F2D5BCE626BF4E5787B /* DDLaunchSplash.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -970,13 +1032,13 @@
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = dou-yixia/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "dou一下";
+				INFOPLIST_KEY_CFBundleDisplayName = "dou 两下";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsArbitraryLoads = YES;
 				INFOPLIST_KEY_NSCameraUsageDescription = "发布作品时拍摄视频或照片";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "发布作品时录制视频的声音，聊天时按住说话转文字";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "聊天时按住说话转文字";
-				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "保存视频和图集到相册";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "保存视频、图集和壁纸到相册";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "发布作品时从相册选择视频或图片";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -1018,13 +1080,13 @@
 				CODE_SIGN_STYLE = Automatic;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = dou-yixia/Info.plist;
-				INFOPLIST_KEY_CFBundleDisplayName = "dou一下";
+				INFOPLIST_KEY_CFBundleDisplayName = "dou 两下";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
 				INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsArbitraryLoads = YES;
 				INFOPLIST_KEY_NSCameraUsageDescription = "发布作品时拍摄视频或照片";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "发布作品时录制视频的声音，聊天时按住说话转文字";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "聊天时按住说话转文字";
-				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "保存视频和图集到相册";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "保存视频、图集和壁纸到相册";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "发布作品时从相册选择视频或图片";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
@@ -1093,7 +1155,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 32;
+				CURRENT_PROJECT_VERSION = 3;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = "";
 				ENABLE_NS_ASSERTIONS = NO;
@@ -1106,8 +1168,8 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.3.1;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = 1.0.2;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				OTHER_CFLAGS = "$(inherited) -ffile-prefix-map=$(HOME)=~";
@@ -1187,7 +1249,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 32;
+				CURRENT_PROJECT_VERSION = 3;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -1206,8 +1268,8 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
-				MARKETING_VERSION = 1.3.1;
+				IPHONEOS_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = 1.0.2;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -1267,6 +1329,10 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Vendor/VLCKit;
 		};
+		B57B03577C913F140FC3A151 /* XCLocalSwiftPackageReference "Vendor/MPVKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Vendor/MPVKit;
+		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
@@ -1274,7 +1340,13 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = VLCKitSPM;
 		};
+		7DA35A61CEE68AFBED1D3A04 /* MPVKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = B57B03577C913F140FC3A151 /* XCLocalSwiftPackageReference "Vendor/MPVKit" */;
+			productName = MPVKit;
+		};
 /* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 19FA93B65B4A6CA63BD110E7 /* Project object */;
 }
+

@@ -874,7 +874,7 @@ final class DYChatWebSession {
         loop = Task { @MainActor in
             while !Task.isCancelled {
                 await DYChatWebSession.shared.tick()
-                try? await Task.sleep(for: .seconds(DYDMProbe.enabled ? 2 : 4))
+                try? await ddSleep(seconds: Double(DYDMProbe.enabled ? 2 : 4))
             }
         }
     }

@@ -16,9 +16,9 @@ struct DYForwardCompose: View {
                 .font(.subheadline.weight(.medium))
                 .lineLimit(2)
             HStack(alignment: .top, spacing: 16) {
-                TextField("捎句话", text: $note, axis: .vertical)
+                TextField("捎句话", text: $note)
                     .font(.body)
-                    .lineLimit(3...5)
+                    .lineLimit(5)
                     .focused($focused)
                     .disabled(sending)
                     .accessibilityIdentifier("douyin.forward.note")
@@ -29,7 +29,7 @@ struct DYForwardCompose: View {
                         .overlay { Image(systemName: "play.rectangle").foregroundStyle(DDPalette.textSecondary) }
                 }
                 .frame(width: 64, height: 84)
-                .clipShape(.rect(cornerRadius: 8))
+                .clipShape(RoundedRectangle(cornerRadius: 8))
                 .accessibilityLabel("待分享作品")
             }
             Button {
@@ -44,7 +44,7 @@ struct DYForwardCompose: View {
                 }
                 .frame(maxWidth: .infinity, minHeight: 48)
                 .foregroundStyle(DDPalette.onMedia)
-                .background(DDPalette.accent, in: .rect(cornerRadius: 12))
+                .background(DDPalette.accent, in: RoundedRectangle(cornerRadius: 12))
             }
             .buttonStyle(.plain)
             .disabled(sending || requiresVerification)

@@ -19,9 +19,11 @@ ck("描边只叠透明侧", "if effective == .clear" in theme
 ck("hero透明补底衬", "else if effective == .clear" in theme
    and theme.count("shape.fill(DDPalette.glassClearFill)") == 2)  # 静态 + hero
 ck("混合悬浮仍走透明侧", "role == .floating ? .clear : .regular" in theme)
-ck("操作列数字透明档升主色", "DDGlassStyleStore.shared.style == .clear" in rail
+ck("操作列数字透明档升主色", "@ObservedObject private var glassStyleStore = DDGlassStyleStore.shared" in rail
+   and "glassStyleStore.style == .clear" in rail
    and "? DDPalette.textPrimary : DDPalette.textSecondary" in rail)
-ck("底栏未选中透明档升主色", "DDGlassStyleStore.shared.style == .clear ? DDPalette.textPrimary : DDPalette.textSecondary" in dock)
+ck("底栏未选中透明档升主色", "@ObservedObject private var glassStyleStore = DDGlassStyleStore.shared" in dock
+   and "glassStyleStore.style == .clear ? DDPalette.textPrimary : DDPalette.textSecondary" in dock)
 
 # 浅磨砂/常规不影响
 ck("浅磨砂底衬0.34不变", "glassFrost = dyn(rgb(1, 1, 1, 0.34), rgb(0, 0, 0, 0.34))" in theme)
@@ -32,7 +34,10 @@ ck("常规hero不补底衬", theme.count("shape.fill(DDPalette.glassRegularFill)
 ck("共享描边数值不变", "glassStroke = dyn(rgb(0, 0, 0, 0.22), rgb(1, 1, 1, 0.50))" in theme)
 ck("档位通透差保留", 0.26 < 0.34 < 0.58)
 ck("无新增shadow", theme.count(".shadow(") == 1)
-ck("仍一处glassEffect", theme.count(".glassEffect(") == 1)
+# iOS15分流：glassEffect 只剩 Theme 一处封装内两支（on 真玻璃 / identity 停采样），
+# 都被 #available(iOS 26) 包裹，旧系统走 material 兜底，不散落到别处。
+ck("glassEffect只在Theme分流两支", theme.count(".glassEffect(") == 2
+   and "if #available(iOS 26.0, *)" in theme and "base.glassEffect(.identity, in: shape)" in theme)
 
 print(f"\n{15-len(fails)}/15 passed" if not fails else f"\nFAILED {fails}")
 sys.exit(1 if fails else 0)

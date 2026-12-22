@@ -2,16 +2,17 @@ import SwiftUI
 
 struct DYHashtagFilterScreen: View {
     let currentTags: [String]
-    /// 从设置页推进来时不再包一层 NavigationStack，也不显示「完成」
+    /// 从设置页推进来时不再包一层 DDNavStack，也不显示「完成」
     var embedded = false
-    @Environment(\.dismiss) private var dismiss
+    // DismissAction 直接调用是 iOS 16+ 写法；iOS 15 用 presentationMode 关闭，行为一致
+    @Environment(\.presentationMode) private var presentationMode
     @AppStorage(DYHashtagFilter.storageKey) private var rawValue = ""
     @State private var input = ""
     @State private var feedback: String?
     private var filter: DYHashtagFilter { DYHashtagFilter(rawValue: rawValue) }
 
     var body: some View {
-        if embedded { form } else { NavigationStack { form } }
+        if embedded { form } else { DDNavStack { form } }
     }
 
     private var form: some View {
@@ -63,7 +64,7 @@ struct DYHashtagFilterScreen: View {
                                 }
                             }
                         }
-                        .scrollIndicators(.hidden)
+                        .ddScrollIndicators(.hidden)
                         .accessibilityIdentifier("douyin.hashtags.current")
                         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                         .listRowBackground(Color.clear)
@@ -99,7 +100,7 @@ struct DYHashtagFilterScreen: View {
             .toolbar {
                 if !embedded {
                     ToolbarItem(placement: .confirmationAction) {
-                        Button("完成") { dismiss() }
+                        Button("完成") { presentationMode.wrappedValue.dismiss() }
                             .accessibilityIdentifier("douyin.hashtags.done")
                     }
                 }

@@ -704,7 +704,7 @@ enum DYNoticeGroup: Int, CaseIterable, Identifiable {
 
 /// 网页版 notice/count 下发的 interactive_group（[{type:"26", group:N}]）：推荐等动态分组号。存 UserDefaults，下次启动直接可用
 enum DYNoticeGroupMap {
-    private static let key = "douyixia_notice_group_map_v1"
+    private static let key = DDBrand.key("notice_group_map_v1")
     static func group(forType t: String) -> Int? {
         (UserDefaults.standard.dictionary(forKey: key) as? [String: Int])?[t]
     }
@@ -781,6 +781,43 @@ enum DYNoticeKind {
 struct DYChatAuthorTarget: Identifiable {
     let id = UUID()
     let author: DYAweme.Author
+}
+
+/// 消息页工具栏分流：iOS 27.1+ 简洁/极简下返回/分类/更多/我的全在自绘右侧栏，
+/// 只在分栏分类页保留系统工具栏返回；经典模式返回/分类/更多进系统竖栏。
+/// #available 放在 ViewBuilder 层分流，ToolbarContentBuilder 里只留普通 if，旧编译器能推断。
+private struct DYMessagesToolbar<RootBack: View, DetailBack: View, ChatOptions: View>: ViewModifier {
+    let showsSplitDetailBack: Bool
+    let showsRootBack: Bool
+    let showsDetailBack: Bool
+    let showsChatOptions: Bool
+    @ViewBuilder var rootBack: () -> RootBack
+    @ViewBuilder var detailBack: () -> DetailBack
+    @ViewBuilder var chatOptions: () -> ChatOptions
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 27.1, *) {
+            content.toolbar {
+                if showsSplitDetailBack {
+                    ToolbarItem(placement: .primaryAction) { detailBack() }
+                        .axisBehavior(.verticalPreferred)
+                        .visibilityPriority(.high)
+                }
+            }
+        } else {
+            content.toolbar {
+                if showsRootBack {
+                    ToolbarItem(placement: .cancellationAction) { rootBack() }
+                }
+                if showsDetailBack {
+                    ToolbarItem(placement: .cancellationAction) { detailBack() }
+                }
+                if showsChatOptions {
+                    ToolbarItem(placement: .primaryAction) { chatOptions() }
+                }
+            }
+        }
+    }
 }
 
 struct DYMessagesScreen: View {
@@ -938,16 +975,16 @@ struct DYMessagesScreen: View {
 
     var body: some View {
         let _ = DYMessageOpenProbe.built()
-        NavigationStack {
+        DDNavStack {
             GeometryReader { _ in
                 messageContent
-                                        .onAppear { if startsOnMine, mineContent != nil { showingMine = true } }
+                    .onAppear { if startsOnMine, mineContent != nil { showingMine = true } }
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("douyin.messages.root")
                     // 卡片布局（bottomContentInset>0）底栏是悬浮胶囊盖在内容上，
                     // 列表已用 contentMargins 留白避让；再走经典底栏的
                     // safeAreaPadding(100) 会把整页截短 100pt：底部露出白带、
-                    // 扇形最下颗被 root 裁掉（洋洋 2026-12-21 截图）。
+                    // 扇形最下颗被 root 裁掉。
                     // 只有经典入口（bottomContentInset==0）才预留那 100pt。
                     .modifier(DYSystemTabBar(hidden: !sidebarVisible && navigation.hasDetail && !keepsSharedChatDock,
                                              owner: onClose == nil && bottomContentInset == 0 ? .messages : nil))
@@ -990,37 +1027,20 @@ struct DYMessagesScreen: View {
                             }
                         }
                     }
-                    .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
+                    .ddToolbarBackgroundVisibility(.hidden, for: .navigationBar)
                     // 单栏详情页去掉右上角重复返回后，导航栏整行收起，标题/内容上拉到状态栏下
-                    .toolbarVisibility(!sidebarVisible ? .hidden : .visible, for: .navigationBar) // 单栏常驻隐藏空导航栏：列表布局与进聊天那一瞬一致，不再先被顶下去再跳上来
-                    .scrollEdgeEffectHidden(true, for: .all)
-                    .toolbar {
-                        // iOS 27.1+ 简洁/极简：返回 / 分类 / 更多 / 我的 全在自绘右侧栏（messageRail），样式和位置跟视频页右侧栏一致。
-                        // 经典模式：系统竖栏本身有 我的/消息/首页 Tab，再画一根栏会叠在同一列 →
-                        // 返回、分类、更多改成系统竖栏里的项，由系统跟 Tab 一起排（同视频页经典模式），「我的」用系统 Tab 那个。
-                        if #available(iOS 27.1, *) {
-                            // 手机单栏：分类/聊天左上角已有返回键，右上角不再重复挂一颗；
-                            // 只在分栏分类页（左上角没有返回键）保留系统工具栏返回。
-                            if sidebarVisible, navigation.category != nil, !navigation.isChat {
-                                ToolbarItem(placement: .primaryAction) { detailBackButton }
-                                    .axisBehavior(.verticalPreferred)
-                                    .visibilityPriority(.high)
-                            }
-                        }
-                        if #unavailable(iOS 27.1) {
-                            if !navigation.hasDetail && onClose != nil {
-                                ToolbarItem(placement: .cancellationAction) { rootBackButton }
-                            }
-                            if navigation.hasDetail {
-                                ToolbarItem(placement: .cancellationAction) { detailBackButton }
-                            }
-                        }
-                        if navigation.isChat {
-                            if #unavailable(iOS 27.1) {
-                                ToolbarItem(placement: .primaryAction) { chatOptionsButton }
-                            }
-                        }
-                    }
+                    .ddToolbarVisibility(!sidebarVisible ? .hidden : .visible, for: .navigationBar) // 单栏常驻隐藏空导航栏：列表布局与进聊天那一瞬一致，不再先被顶下去再跳上来
+                    .ddScrollEdgeEffectHidden(true, for: .all)
+                    // 工具栏单独走 DYMessagesToolbar：#available/#unavailable 混在 ToolbarContentBuilder
+                    // 里旧编译器推不出 buildBlock（报 iOS 27 才有），分流挪到 View 层
+                    .modifier(DYMessagesToolbar(
+                        showsSplitDetailBack: sidebarVisible && navigation.category != nil && !navigation.isChat,
+                        showsRootBack: !navigation.hasDetail && onClose != nil,
+                        showsDetailBack: navigation.hasDetail,
+                        showsChatOptions: navigation.isChat,
+                        rootBack: { rootBackButton },
+                        detailBack: { detailBackButton },
+                        chatOptions: { chatOptionsButton }))
             }
             .ignoresSafeArea(.keyboard)   // 键盘不给这一层减高度：右侧栏是贴底排的，减高度就整列上移
 
@@ -1076,10 +1096,10 @@ struct DYMessagesScreen: View {
                         updateConversation(row)
                     }
                 }
-                do { try await Task.sleep(for: .seconds(composer.isEditing ? 2 : 1)) } catch { return }
+                do { try await ddSleep(seconds: Double(composer.isEditing ? 2 : 1)) } catch { return }
             }
         }
-        .onChange(of: navigation.chatID) { _, id in
+        .ddOnChange(of: navigation.chatID) { _, id in
             if id == nil {
                 if !nativeChat.conversationID.isEmpty { markChatRead("conversation:" + nativeChat.conversationID, fallbackLast: nil) }
                 composer.disconnect(); nativeChat.close(); composerAttach?.cancel(); composerAttach = nil; composerAttachFailed = nil
@@ -1090,7 +1110,7 @@ struct DYMessagesScreen: View {
                 guard DYNativeChat.enabled, let nativeChat else { return }
                 nativeChat.appendLocal(text)
                 nativeChat.bumpPolling()
-                Task { try? await Task.sleep(for: .milliseconds(600)); await nativeChat.refreshLatest() }
+                Task { try? await ddSleep(milliseconds: Double(600)); await nativeChat.refreshLatest() }
             }
             composer.onNativeStart = { [weak nativeChat] text, clientID in
                 guard DYNativeChat.enabled, let nativeChat else { return }
@@ -1101,26 +1121,26 @@ struct DYMessagesScreen: View {
                 nativeChat.markLocal(clientID, conversation: conv, outcome: outcome)
                 if outcome == .sent {
                     nativeChat.bumpPolling()
-                    Task { try? await Task.sleep(for: .milliseconds(600)); await nativeChat.refreshLatest() }
+                    Task { try? await ddSleep(milliseconds: Double(600)); await nativeChat.refreshLatest() }
                 }
             }
             composer.onImageSent = { [weak nativeChat] in
                 guard DYNativeChat.enabled, let nativeChat else { return }
                 nativeChat.bumpPolling()
                 Task {
-                    try? await Task.sleep(for: .seconds(1))
+                    try? await ddSleep(seconds: Double(1))
                     await nativeChat.refreshLatest()
-                    try? await Task.sleep(for: .seconds(2))
+                    try? await ddSleep(seconds: Double(2))
                     await nativeChat.refreshLatest()
                 }
             }
         }
-        .onChange(of: cache.accountScope) { _, scope in composer.setAccountScope(scope) }
+        .ddOnChange(of: cache.accountScope) { _, scope in composer.setAccountScope(scope) }
         .onAppear {
             if let row = selectedChat { navigation.openChat(row.id, from: navigation.category) }
             else if navigation.isChat { _ = navigation.back() }
         }
-        .onChange(of: cache.directRouteID) { _, id in
+        .ddOnChange(of: cache.directRouteID) { _, id in
             if let id {
                 navigation.openChat(id, from: nil)
             } else if navigation.isChat, cache.selectedChat == nil {
@@ -1179,7 +1199,7 @@ struct DYMessagesScreen: View {
                             DYLiveModel.log("DDMSGVIDEO detail fail \(id): \(error.localizedDescription)")
                             let tip = "视频暂时打不开，请稍后再试"
                             self.videoTip = tip
-                            try? await Task.sleep(for: .seconds(2))
+                            try? await ddSleep(seconds: Double(2))
                             if self.videoTip == tip { self.videoTip = nil }
                         }
                     }
@@ -1216,7 +1236,7 @@ struct DYMessagesScreen: View {
             }
         }
         .sheet(item: $chatAuthor) { target in
-            NavigationStack {
+            DDNavStack {
                 // 私信 = 关掉主页回到正在聊的会话
                 DYAuthorScreen(bridge: bridge, author: target.author, onWeb: onWeb, onMessage: { chatAuthor = nil })
             }
@@ -1237,7 +1257,7 @@ struct DYMessagesScreen: View {
                 onQuitGroup: {
                     groupInfoRow = nil
                     Task {
-                        try? await Task.sleep(for: .milliseconds(400))
+                        try? await ddSleep(milliseconds: Double(400))
                         await changeConversation(row, action: .quitGroup)
                     }
                 })
@@ -1254,10 +1274,10 @@ struct DYMessagesScreen: View {
                     }
                 }
                 // 3 秒一轮足够（原生同步本身 8 秒节流）；2 秒轮询只多做数组比对和桥调用
-                do { try await Task.sleep(for: .seconds(3)) } catch { return }
+                do { try await ddSleep(seconds: Double(3)) } catch { return }
             }
         }
-        .onChange(of: navigation.detail) { old, current in
+        .ddOnChange(of: navigation.detail) { old, current in
             // 只有真正退出分类才标已读；打开视频/作者弹层不算退出分类。
             guard old != current, case .category(let route) = old else { return }
             let seen = viewedGroups.removeValue(forKey: route) ?? []
@@ -1271,8 +1291,8 @@ struct DYMessagesScreen: View {
             }
         }
         .onAppear { chatSurfaceActive = true; reportChatOpen() }
-        .onChange(of: navigation.isChat) { _, _ in reportChatOpen() }
-        .onChange(of: navigation.hasDetail) { _, _ in reportChatOpen() }
+        .ddOnChange(of: navigation.isChat) { _, _ in reportChatOpen() }
+        .ddOnChange(of: navigation.hasDetail) { _, _ in reportChatOpen() }
         .onDisappear {
             chatSurfaceActive = false
             // 离开消息页：底栏恢复显示（聊天状态回来时 onAppear 再上报）
@@ -1298,7 +1318,7 @@ struct DYMessagesScreen: View {
                 if showingMine || mineMounted, let mineContent {
                     mineContent
                         .environment(\.dyMineVisible, showingMine)
-                        .safeAreaPadding(.top, messageTopInset)
+                        .ddSafeAreaPadding(.top, messageTopInset)
                         .opacity(showingMine ? 1 : 0)
                         .allowsHitTesting(showingMine)
                         .accessibilityHidden(!showingMine)
@@ -1345,7 +1365,7 @@ struct DYMessagesScreen: View {
                         .allowsHitTesting(!navigation.hasDetail || split)
                         .accessibilityHidden(navigation.hasDetail && !split)
                     if split && !navigation.hasDetail {
-                        ContentUnavailableView("选择一条消息", systemImage: "bubble.left.and.bubble.right",
+                        DDContentUnavailableView("选择一条消息", systemImage: "bubble.left.and.bubble.right",
                             description: Text("在左侧选择会话，继续聊天。"))
                             .frame(width: detailWidth, height: geo.size.height)
                             .padding(.leading, listWidth)
@@ -1373,9 +1393,9 @@ struct DYMessagesScreen: View {
                     }
                 }
                 .clipped()
-                .onChange(of: split, initial: true) { _, value in sidebarVisible = value }
-                .onChange(of: listWidth, initial: true) { _, value in sidebarWidth = value }
-                .onChange(of: geo.size, initial: true) { _, size in
+                .ddOnChange(of: split, initial: true) { _, value in sidebarVisible = value }
+                .ddOnChange(of: listWidth, initial: true) { _, value in sidebarWidth = value }
+                .ddOnChange(of: geo.size, initial: true) { _, size in
                     messageSize = size
                 }
                 .onHingeChange { _, context in isHalfFolded = context.hinge?.status == .partiallyOpen }
@@ -1400,7 +1420,7 @@ struct DYMessagesScreen: View {
                     .accessibilityHidden(!navigation.hasDetail)
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
-            .onChange(of: geo.size, initial: true) { _, value in
+            .ddOnChange(of: geo.size, initial: true) { _, value in
                 messageSize = value
                 // 记住真实尺寸：下次关闭信息页时网页按这个尺寸留在后台，回来不用整页重排
                 DYChatWebSession.shared.noteMessagesSize(value)
@@ -1594,7 +1614,7 @@ struct DYMessagesScreen: View {
                 if action == .quitGroup {
                     videoTip = "已退出群聊"
                     Task {
-                        try? await Task.sleep(for: .seconds(2))
+                        try? await ddSleep(seconds: Double(2))
                         if videoTip == "已退出群聊" { videoTip = nil }
                     }
                 }
@@ -1633,10 +1653,10 @@ struct DYMessagesScreen: View {
                         onLocate: { key in chatHighlightKey = key; chatLocateTick += 1 }) {
                         Task { await readConversations() }
                     }
-                    .presentationCompactAdaptation(.popover)
+                    .ddPresentationCompactAdaptationPopover()
                 }
             }
-            .onChange(of: showChatOptions) { _, showing in
+            .ddOnChange(of: showChatOptions) { _, showing in
                 if !showing, let web = chatModel.web, let id = navigation.chatID {
                     Task { await DYChatWebBridge.closeOptions(web, id: id) }
                 }
@@ -1660,7 +1680,7 @@ struct DYMessagesScreen: View {
         while steps < maxSteps, !Task.isCancelled, cache.accountScope == account, !navigation.isChat {
             steps += 1
             let r = (try? await web.callAsyncJavaScript(Self.scrollConversationsJS, arguments: [:], contentWorld: .page)) as? String ?? "none"
-            try? await Task.sleep(for: .milliseconds(450))
+            try? await ddSleep(milliseconds: Double(450))
             let before = conversations.count
             await readConversations()
             if r == "none" { break }
@@ -1668,7 +1688,7 @@ struct DYMessagesScreen: View {
                 // 到底先等懒加载：抖音网页滚到底才去拉下一页会话
                 if conversations.count == before { stalls += 1 } else { stalls = 0 }
                 if stalls >= 4 { bottom = true; break }
-                try? await Task.sleep(for: .milliseconds(600))
+                try? await ddSleep(milliseconds: Double(600))
             } else { stalls = 0 }
             if friendConversations.count - startFriends >= minNewFriends { break }
         }
@@ -1728,7 +1748,7 @@ struct DYMessagesScreen: View {
                 DYLiveModel.log("DDMSGVIDEO detail fail \(id): \(error.localizedDescription)")
                 let tip = "视频暂时打不开，请稍后再试"
                 videoTip = tip
-                try? await Task.sleep(for: .seconds(2))
+                try? await ddSleep(seconds: Double(2))
                 if videoTip == tip { videoTip = nil }
             }
         }
@@ -1800,7 +1820,7 @@ struct DYMessagesScreen: View {
             }
             DYLiveModel.log("DDNATIVECHAT attach notReady \(diag) → reload chat page")
             web.load(URLRequest(url: URL(string: "https://www.douyin.com/chat")!))
-            try? await Task.sleep(for: .seconds(3))
+            try? await ddSleep(seconds: Double(3))
             guard !Task.isCancelled, navigation.chatID == row.id else { return }
             result = await DYChatOpener.open(row, web: web)
         }
@@ -1812,9 +1832,9 @@ struct DYMessagesScreen: View {
             // 回归：DOUYIXIA_CHATSEND=<文字> → 进会话后填进原生输入框并走正常发送（同手点「发送」）
             if let t = ProcessInfo.processInfo.environment["DOUYIXIA_CHATSEND"], !t.isEmpty, !Self.debugSent {
                 Self.debugSent = true
-                try? await Task.sleep(for: .seconds(2))
+                try? await ddSleep(seconds: Double(2))
                 composer.edit(text: t, selection: NSRange(location: (t as NSString).length, length: 0))
-                try? await Task.sleep(for: .milliseconds(300))
+                try? await ddSleep(milliseconds: Double(300))
                 await composer.perform(.send)
                 DYLiveModel.log("DDNATIVECHAT debug-send done err=\(composer.error ?? "-")")
             }
@@ -1851,7 +1871,7 @@ struct DYMessagesScreen: View {
         navigation.openChat(row.id, from: nil)
         var result = await DYChatOpener.open(row, web: web)
         if case .notReady = result {
-            try? await Task.sleep(for: .milliseconds(1200))
+            try? await ddSleep(milliseconds: Double(1200))
             result = await DYChatOpener.open(row, web: web)
         }
         switch result {
@@ -1871,7 +1891,7 @@ struct DYMessagesScreen: View {
             chatPlaceholder = nil
             // 第一次进这条会话（没有快照）：停稳一会儿（等头像/图片加载）就截一张，下次进来直接有画面
             Task { [weak web] in
-                try? await Task.sleep(for: .milliseconds(900))
+                try? await ddSleep(milliseconds: Double(900))
                 guard let web, navigation.chatID == row.id, chatDOMReady else { return }
                 await captureChatSnapshot(row.id, web: web)
             }
@@ -1936,7 +1956,7 @@ struct DYMessagesScreen: View {
                 }
                 break
             }
-            do { try await Task.sleep(for: .milliseconds(250)) } catch { return }
+            do { try await ddSleep(milliseconds: Double(250)) } catch { return }
         }
         shareOpenFailed = true
     }
@@ -2170,7 +2190,7 @@ struct DYMessagesScreen: View {
             }
             if composer.isConnected(to: navigation.chatID) {
                 DYChatComposer(model: composer, active: navigation.isChat && openingChat == nil, bridge: bridge)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerBarHeight = $0 }
+                    .ddOnGeometryChange(for: CGFloat.self) { $0.size.height } action: { composerBarHeight = $0 }
                     .padding(.horizontal, 12).padding(.bottom, composer.bottomInset + chatKeyboardOverlap)
             }
         }
@@ -2182,7 +2202,7 @@ struct DYMessagesScreen: View {
                     .allowsHitTesting(false)
             }
         }
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { chatPaneFrame = $0 }
+        .ddOnGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { chatPaneFrame = $0 }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { noteKeyboard($0) }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { noteKeyboard($0, hidden: true) }
         .accessibilityElement(children: .contain)
@@ -2353,10 +2373,10 @@ struct DYMessagesScreen: View {
             }
             .listStyle(.plain)
             // 右下圆钮 + 主底栏盖在列表上，底部留白让最后一条能滚出来
-            .contentMargins(.bottom, floatingCategories ? bottomContentInset + 68 : 0, for: .scrollContent)
-            .scrollEdgeEffectHidden(true, for: .all)
-            .scrollContentBackground(.hidden)
-            .scrollIndicators(.hidden)
+            .ddContentMargins(.bottom, floatingCategories ? bottomContentInset + 68 : 0, for: .scrollContent)
+            .ddScrollEdgeEffectHidden(true, for: .all)
+            .ddScrollContentBackgroundHidden()
+            .ddScrollIndicators(.hidden)
             .accessibilityIdentifier("douyin.messages.list")
             .transformAnchorPreference(key: DYMessageRowBoundsKey.self, value: .bounds) { bounds, viewport in
                 bounds["viewport"] = viewport
@@ -2372,10 +2392,10 @@ struct DYMessagesScreen: View {
             }
         }
         // 扇形展开期间底部上滑也不许把胶囊唤出来压住最下颗
-        .onChange(of: DYBottomBarReveal.shared.shown) { _, shown in
+        .onReceive(DYBottomBarReveal.shared.$shown) { shown in
             if shown && showCategoryFan { DYBottomBarReveal.shared.hide() }
         }
-        .onChange(of: navigation.isChat) { _, isChat in
+        .ddOnChange(of: navigation.isChat) { _, isChat in
             if isChat {
                 collapseCategoryFan()
                 showMessageSearch = false
@@ -2384,13 +2404,13 @@ struct DYMessagesScreen: View {
                 messageSearchTask?.cancel()
             }
         }
-        .onChange(of: messageSearchText) { _, text in
+        .ddOnChange(of: messageSearchText) { _, text in
             messageSearchTask?.cancel()
             if text.isEmpty {
                 appliedMessageSearchText = ""
             } else {
                 messageSearchTask = Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(180))
+                    try? await ddSleep(milliseconds: Double(180))
                     guard !Task.isCancelled else { return }
                     appliedMessageSearchText = text
                 }
@@ -2412,14 +2432,13 @@ struct DYMessagesScreen: View {
     private var fanExpandsLeft: Bool { true }
     private var fanExpandsUp: Bool { true }
 
-    /// 第二十轮追加：展开态轻点内圈 = 回收扇形；收起态轻点 = 搜索（开/关会话搜索框）。
-    /// 打开搜索时不做无意义的收起动画，聚焦延后到入场动画后，避免与整列重排/键盘抢帧。
+    /// 内圈轻点 = 展开/回收扇形（搜索已移到标题行右上角，不再占内圈轻点）。
     private func fanMainTap() {
         if showCategoryFan { collapseCategoryFan() }
         else { fanScrubBegan() }
     }
 
-    /// 标题同行搜索（1.3.9 真机反馈重影未修复后重做）：
+    /// 标题同行搜索（真机反馈重影未修复后重做）：
     /// 上一版虽是单容器单图标，但仍在用弹簧动画半透明玻璃胶囊的宽度——
     /// ddSystemGlassStatic 是 0.34 半透明底衬 + glassEffect + 三层折射描边，
     /// 宽度动画时左缘描边横扫、图标从右向左横移整行、输入框占位符
@@ -2486,7 +2505,7 @@ struct DYMessagesScreen: View {
         withTransaction(tx) { showMessageSearch = true }
         messageSearchFocusTask?.cancel()
         messageSearchFocusTask = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(120))
+            try? await ddSleep(milliseconds: Double(120))
             guard !Task.isCancelled, showMessageSearch else { return }
             messageSearchFocused = true
         }
@@ -2511,8 +2530,8 @@ struct DYMessagesScreen: View {
     // 中心搜索 58、外圈 46、半径 74、角度/动效/高亮/牵引与视频一致。
     private static let fanAngles: [Double] = [90, 150, 210, 270]
     private static let fanRadius: CGFloat = 74
-    private static let fanExpandMotion = Animation.spring(response: 0.20, dampingFraction: 0.88)
-    private static let fanCollapseMotion = Animation.spring(response: 0.15, dampingFraction: 0.94)
+    private static let fanExpandMotion = Animation.spring(response: 0.30, dampingFraction: 0.84)
+    private static let fanCollapseMotion = Animation.spring(response: 0.24, dampingFraction: 0.90)
 
     private func fanScrubBegan() {
         // 扇形最下颗落进底栏胶囊区：展开时先收胶囊，两者不叠（功能不动）
@@ -2524,7 +2543,7 @@ struct DYMessagesScreen: View {
     }
 
     private func fanScrubChanged(_ offset: CGSize) {
-        var tx = Transaction(); tx.disablesAnimations = true; withTransaction(tx) { fanScrubOffset = offset }
+        withAnimation(.spring(response: 0.20, dampingFraction: 0.82)) { fanScrubOffset = offset }
         let hit = Self.fanHitIndex(offset)
         guard hit != fanHighlightIndex else { return }
         fanHighlightIndex = hit
@@ -2618,8 +2637,8 @@ struct DYMessagesScreen: View {
         withAnimation(Self.fanCollapseMotion) { showCategoryFan = false }
     }
 
-    /// 默认态搜索圆钮：扇形展开/搜索框打开时变 ×。
-    /// 轻点搜索、按住跟手滑选、短按拖动由整簇的 DYDraggableSearchButton 接管，这里只画样子
+    /// 内圈 = 我的头像：轻点展开/回收扇形、按住跟手滑选、短按拖动
+    /// 由整簇的 DYDraggableSearchButton 接管，这里只画样子
     private var fanMainButton: some View {
             Group {
                 if let ownAvatarURL {
@@ -2681,14 +2700,14 @@ struct DYMessagesScreen: View {
             VStack(spacing: 0) {
                 Image(systemName: icon)
                     .font(.system(size: 19, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(DDPalette.textPrimary)
                 Text(title)
                     .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(DDPalette.textPrimary)
                     .lineLimit(1).minimumScaleFactor(0.7)
             }
             .frame(width: 46, height: 46)
-            .ddMenuGlassCircle(light: !showCategoryFan)
+            .ddLiquidGlassCircle()
             .contentShape(Circle())
             .overlay {
                 // 与视频页一致：只有跟手滑选高亮（accent 3pt），无选中态彩色描边
@@ -2716,7 +2735,7 @@ struct DYMessagesScreen: View {
                                     total: 4, highlighted: fanHighlightIndex == index,
                                     burstToken: fanBurstIndex == index ? fanBurstToken : 0,
                                     pullOffset: fanHighlightIndex == index ? fanPullTowardFinger(index) : .zero,
-                                    stagger: 0.006, highlightScale: 1.12,
+                                    stagger: 0.012, highlightScale: 1.12,
                                     expandAnimation: Self.fanExpandMotion,
                                     collapseAnimation: Self.fanCollapseMotion))
         .accessibilityLabel(label ?? title)
@@ -2755,7 +2774,7 @@ struct DYMessagesScreen: View {
                 .padding(.vertical, 10)
             }
             // 横向 ScrollView 默认会铺进安全区（Duo 侧栏下面），裁回内容框
-            .scrollClipDisabled(false)
+            .ddScrollClipDisabled(false)
             .clipped()
         }
     }
@@ -2826,7 +2845,7 @@ struct DYMessagesScreen: View {
                     .foregroundStyle(navigation.category == route ? theme.accent.color(for: scheme) : .primary)
             }
             .frame(maxWidth: .infinity, minHeight: 50)
-            .contentShape(.rect)
+            .contentShape(Rectangle())
         }
         .accessibilityIdentifier("douyin.messages.\(route)")
         .accessibilityValue(badge > 0 ? "\(badge) 条未读" : "")
@@ -3104,16 +3123,16 @@ struct DYNoticeListScreen: View {
             #endif
         }
         .task(id: isActive) { if isActive { await emojiStore.load(bridge: bridge) } }
-        .onChange(of: isActive) { _, active in
+        .ddOnChange(of: isActive) { _, active in
             activationGeneration += 1
             if !active { replyFocused = false }
         }
         .sheet(item: $author) { a in
-            NavigationStack {
+            DDNavStack {
                 DYAuthorScreen(bridge: bridge, author: a, onWeb: onWeb, onMessage: { author = nil })
             }
-            .presentationDetents([.medium, .large])
-            .presentationBackground(Color.ddBackground)
+            .ddPresentationDetents([.medium, .large])
+            .ddPresentationBackground(Color.ddBackground)
         }
         .sheet(item: Binding(get: { diggList.map { DYMoveRequest(ids: [$0]) } }, set: { diggList = $0?.ids.first })) { r in
             DYDiggUsersScreen(bridge: bridge, awemeID: r.ids[0]) { a in diggList = nil; author = a }
@@ -3174,7 +3193,7 @@ struct DYNoticeListScreen: View {
             list
                 .navigationTitle(route.filterTitle(group))
                 .navigationBarTitleDisplayMode(.inline)
-                .toolbarTitleMenu { filterChoices }
+                .ddToolbarTitleMenu { filterChoices }
         }
     }
 
@@ -3218,16 +3237,16 @@ struct DYNoticeListScreen: View {
                     .onReceive(bridge.$signReady) { ok in
                         guard ok else { return }
                         replyErr = DYCommentPanel.signDoneText
-                        Task { @MainActor in try? await Task.sleep(for: .seconds(3)); if replyErr == DYCommentPanel.signDoneText { replyErr = nil } }
+                        Task { @MainActor in try? await ddSleep(seconds: Double(3)); if replyErr == DYCommentPanel.signDoneText { replyErr = nil } }
                     }
             } else if let e = replyErr {
                 Text(e).font(.caption2).foregroundStyle(e == DYCommentPanel.signDoneText ? .green : .red).accessibilityIdentifier("douyin.notice.reply.err")
             }
             HStack(spacing: 8) {
-                TextField("回复评论…", text: $replyDraft, axis: .vertical)
-                    .lineLimit(1...4)
+                TextField("回复评论…", text: $replyDraft)
+                    .lineLimit(4)
                     .focused($replyFocused)
-                    .onChange(of: replyFocused) { _, on in if on { DYCommentTiming.composeBegan() } }
+                    .ddOnChange(of: replyFocused) { _, on in if on { DYCommentTiming.composeBegan() } }
                     .padding(.horizontal, 12).padding(.vertical, 8)
                     .background(Capsule().fill(Color.primary.opacity(0.1)))
                     .accessibilityIdentifier("douyin.notice.reply.input")
@@ -3412,8 +3431,8 @@ struct DYNoticeListScreen: View {
                 .listRowBackground(Color.clear)
             }
             .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .scrollIndicators(.hidden)
+            .ddScrollContentBackgroundHidden()
+            .ddScrollIndicators(.hidden)
             .refreshable { await reload(reset: true) }
         }
     }
@@ -3521,7 +3540,7 @@ struct DYNoticeListScreen: View {
                             text.lineLimit(3).fixedSize(horizontal: false, vertical: true).hidden()
                                 .background(GeometryReader { cut in
                                     Color.clear.onAppear { markTruncated(n.id, full.size.height > cut.size.height + 1) }
-                                        .onChange(of: full.size.height) { _, h in markTruncated(n.id, h > cut.size.height + 1) }
+                                        .ddOnChange(of: full.size.height) { _, h in markTruncated(n.id, h > cut.size.height + 1) }
                                 })
                         })
                 }
@@ -3595,7 +3614,7 @@ struct DYNoticeListScreen: View {
             if truncated.contains(n.id) {
                 let open = expanded.contains(n.id)
                 Button {
-                    withAnimation(.snappy) { if open { expanded.remove(n.id) } else { expanded.insert(n.id) } }
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { if open { expanded.remove(n.id) } else { expanded.insert(n.id) } }
                 } label: {
                     Label(open ? "收起" : "展开", systemImage: open ? "chevron.up" : "chevron.down")
                         .labelStyle(.titleAndIcon)
@@ -3776,7 +3795,7 @@ enum DYChatOpener {
             // 页面加载中查到的 0 会被误判成「没有会话」
             // evaluateJavaScript 的数字回来是 NSNumber（可能桥成 Double），统一按 NSNumber 取
             if !web.isLoading, let n = (try? await web.evaluateJavaScript(probe)) as? NSNumber, n.intValue > 0 { return true }
-            do { try await Task.sleep(for: .milliseconds(50)) } catch { return false }
+            do { try await ddSleep(milliseconds: Double(50)) } catch { return false }
             waited += 50
         }
         return false
@@ -3788,7 +3807,7 @@ enum DYChatOpener {
         var waited = 0
         while waited < timeoutMS, !Task.isCancelled {
             if !web.isLoading, let n = (try? await web.evaluateJavaScript(probe)) as? NSNumber, n.intValue > 0 { return true }
-            do { try await Task.sleep(for: .milliseconds(100)) } catch { return false }
+            do { try await ddSleep(milliseconds: Double(100)) } catch { return false }
             waited += 100
         }
         return false
@@ -4130,7 +4149,7 @@ enum DYChatOpener {
               result != "closed" else { return }
         for _ in 0..<6 {
             if (try? await web.evaluateJavaScript(mainListReadyJS)) as? Bool == true { return }
-            do { try await Task.sleep(for: .milliseconds(25)) } catch { return }
+            do { try await ddSleep(milliseconds: Double(25)) } catch { return }
         }
     }
 
@@ -4291,8 +4310,8 @@ struct DYStrangerListScreen: View {
             .listRowSeparator(.hidden)
         }
         .listStyle(.plain)
-        .scrollContentBackground(.hidden)
-        .scrollIndicators(.hidden)
+        .ddScrollContentBackgroundHidden()
+        .ddScrollIndicators(.hidden)
         .alert("删除这条会话？", isPresented: Binding(get: { deletingRow != nil }, set: { if !$0 { deletingRow = nil } })) {
             Button("删除", role: .destructive) {
                 if let row = deletingRow { deleteRow(row) }
@@ -4597,7 +4616,7 @@ struct DYForwardScreen: View {
             .onPreferenceChange(DYForwardBubbleHeightKey.self) { bubbleHeight = $0 }
         }
         .onAppear { withAnimation(.spring(response: 0.34, dampingFraction: 0.55)) { bubbleShown = true } }
-        .sensoryFeedback(.impact(weight: .medium, intensity: 0.8), trigger: bubbleShown) { _, open in open }
+        .ddSensoryFeedback(.impact(weight: .medium, intensity: 0.8), trigger: bubbleShown) { _, open in open }
     }
     private func close() {
         guard let onBubbleClose else { dismiss(); return }
@@ -4611,11 +4630,11 @@ struct DYForwardScreen: View {
         }
         .task(id: copiedLink) {
             guard copiedLink else { return }
-            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            do { try await ddSleep(seconds: Double(3)) } catch { return }
             copiedLink = false
         }
         .sheet(isPresented: $showContacts) {
-            NavigationStack {
+            DDNavStack {
                 VStack(spacing: 0) {
                 // 自己画的搜索框（不用 .searchable）：转发面板是全屏层里再弹的表单，后面还挂着隐藏网页，
                 // 系统搜索栏在这里点了不出键盘。整条可点，点了直接给输入框焦点。
@@ -4729,7 +4748,7 @@ struct DYForwardScreen: View {
                 .padding(.bottom, WuWeiDesign.Spacing.xs)
                 .task(id: pickQuery) {
                     guard pickSearched || !pickQuery.isEmpty else { return }
-                    try? await Task.sleep(for: .milliseconds(350))
+                    try? await ddSleep(milliseconds: Double(350))
                     guard !Task.isCancelled else { return }
                     pickSearched = true
                     model.searchPicker(pickQuery)
@@ -4772,7 +4791,7 @@ struct DYForwardScreen: View {
             }
         }
         .onAppear { model.pickerStyle = pickerStyle(avatar: avatar, height: height); model.applyPicker() }
-        .onChange(of: scheme) { model.pickerStyle = pickerStyle(avatar: avatar, height: height); model.applyPicker() })
+        .ddOnChange(of: scheme) { _, _ in model.pickerStyle = pickerStyle(avatar: avatar, height: height); model.applyPicker() })
     }
     private func pickerStyle(avatar: CGFloat, height: CGFloat) -> [String: Any] {
         let traits = UITraitCollection(userInterfaceStyle: scheme == .dark ? .dark : .light)
@@ -4886,7 +4905,7 @@ struct DYForwardOfficialScreen: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model = DYForwardWebModel()
     var body: some View {
-        NavigationStack {
+        DDNavStack {
             VStack(spacing: 0) {
                 HStack {
                     if model.loading { ProgressView() }
@@ -4967,7 +4986,7 @@ struct DYForwardOfficialScreen: View {
     func scheduleWebRelease() {
         webReleaseTask?.cancel()
         webReleaseTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(45))
+            try? await ddSleep(seconds: Double(45))
             guard let self, !Task.isCancelled else { return }
             if self.presented { return }
             if self.sending { self.scheduleWebRelease(); return }
@@ -5149,7 +5168,7 @@ struct DYForwardOfficialScreen: View {
             defer { sending = false; dispatched = false }
             let delay = ProcessInfo.processInfo.environment["DOUYIXIA_SHARE_DELAY"]
             dispatched = delay == "dispatched"
-            try? await Task.sleep(for: .milliseconds(delay == nil ? 350 : 5000))
+            try? await ddSleep(milliseconds: Double(delay == nil ? 350 : 5000))
             guard !preparationCancelled, !Task.isCancelled else { return nil }
             dispatched = true
             return DYForwardReceipt(state: "sent", source: "callback", contact: contact,
@@ -5180,7 +5199,7 @@ struct DYForwardOfficialScreen: View {
         }
         while web == nil && Date() < deadline {
             guard !Task.isCancelled, !preparationCancelled, accountScope == account else { return nil }
-            try? await Task.sleep(for: .milliseconds(100))
+            try? await ddSleep(milliseconds: Double(100))
         }
         guard let web, accountScope == account else { return nil }
         // A navigation to this work may already be in flight. Do not restart it.
@@ -5192,7 +5211,7 @@ struct DYForwardOfficialScreen: View {
         }
         while !readyForSend && Date() < deadline && !loginRequired && !bridgeFailed {
             guard !Task.isCancelled, !preparationCancelled, accountScope == account, expectedID == target else { return nil }
-            try? await Task.sleep(for: .milliseconds(100))
+            try? await ddSleep(milliseconds: Double(100))
         }
         guard !Task.isCancelled, !preparationCancelled, accountScope == account, expectedID == target else { return nil }
         guard readyForSend else { message = loginRequired ? "请先登录抖音，尚未发送" : "转发组件尚未就绪，尚未发送，请稍后重试"; return nil }
@@ -5372,7 +5391,7 @@ struct DYForwardOfficialScreen: View {
                 }
                 if round == 0 || state != "rehover" { DYLiveModel.log("DDPICK revive attempt=\(attempt) round=\(round) state=\(state)") }
                 // 悬停后给官网一点时间把朋友填回来，再看
-                try? await Task.sleep(for: .milliseconds(round % 4 == 0 ? 600 : 250))
+                try? await ddSleep(milliseconds: Double(round % 4 == 0 ? 600 : 250))
             }
             DYLiveModel.log("DDPICK revive fail attempt=\(attempt)")
         }
@@ -5403,7 +5422,7 @@ struct DYForwardOfficialScreen: View {
                       self.expectedID == work, web.url?.lastPathComponent == work else { return }
                 if n > 0 || attempt == maxAttempts - 1 { DYLiveModel.log("DDPICK apply n=\(n) attempt=\(attempt)") }
                 if n > 0 { self.pickerReady = true; return }
-                try? await Task.sleep(for: .milliseconds(300))
+                try? await ddSleep(milliseconds: Double(300))
             }
         }
     }
@@ -5429,7 +5448,7 @@ struct DYForwardOfficialScreen: View {
             pickPending = (contact, token)
             pickStatus = "正在发送给\(contact.name)…"
             Task { [weak self] in
-                try? await Task.sleep(for: .seconds(12))
+                try? await ddSleep(seconds: Double(12))
                 guard let self, self.pickPending?.id == token else { return }
                 self.pickPending = nil
                 self.pickStatus = "已点发送，暂未收到抖音的结果"
@@ -5602,7 +5621,7 @@ struct DYForwardOfficialScreen: View {
                         return
                     }
                 }
-                try? await Task.sleep(for: .milliseconds(350))
+                try? await ddSleep(milliseconds: Double(350))
             }
             guard !Task.isCancelled, let self, self.navigationGeneration == generation, self.accountScope == account, self.expectedID == work else { return }
             if let diag2 = try? await self.web?.evaluateJavaScript("JSON.stringify({ready:document.readyState,title:document.title.slice(0,30),n:document.querySelectorAll('[data-e2e]').length,scripts:document.scripts.length,bodyLen:document.body?document.body.innerHTML.length:-1,text:document.body?document.body.innerText.slice(0,120):'',vw:innerWidth,vh:innerHeight,vis:document.visibilityState})") as? String {
@@ -6103,7 +6122,7 @@ private struct DYChatWorkPlayer: View {
     let bridge: DouyinBridge
     let play: DYMessagePlay
     @ObservedObject var chat: DYNativeChatModel
-    @State private var playback: DYListPlayback
+    @StateObject private var playback: DYListPlayback
     @State private var resolved: Set<String>
     @State private var failed: Set<String> = []
     @State private var toast: String?
@@ -6112,7 +6131,7 @@ private struct DYChatWorkPlayer: View {
         self.bridge = bridge
         self.play = play
         self.chat = chat
-        _playback = State(initialValue: DYListPlayback(items: play.items, start: play.start))
+        _playback = StateObject(wrappedValue: DYListPlayback(items: play.items, start: play.start))
         _resolved = State(initialValue: Set(play.items.filter { $0.play != nil || !$0.images.isEmpty }.map(\.id)))
     }
 
@@ -6129,7 +6148,7 @@ private struct DYChatWorkPlayer: View {
                     .allowsHitTesting(false)
             }
         }
-        .onChange(of: playback.currentID) { _, new in
+        .ddOnChange(of: playback.currentID) { _, new in
             if let new { resolveAround(new) }
         }
         .onAppear { if let id = playback.currentID { resolveAround(id) } }
@@ -6169,7 +6188,7 @@ private struct DYChatWorkPlayer: View {
     @MainActor private func showToast(_ text: String) {
         toast = text
         Task {
-            try? await Task.sleep(for: .seconds(2))
+            try? await ddSleep(seconds: Double(2))
             if toast == text { toast = nil }
         }
     }
@@ -6234,9 +6253,9 @@ struct DYForwardPresentation: ViewModifier {
     @State private var showing = false
     func body(content: Content) -> some View {
         content.environment(\.dyForwardAction, { showing = true })
-            .onChange(of: showing) { _, visible in onVisibilityChanged?(visible) }
+            .ddOnChange(of: showing) { _, visible in onVisibilityChanged?(visible) }
             .fullScreenCover(isPresented: $showing) {
-                DYForwardScreen(item: item, fromOfflineLibrary: fromOfflineLibrary).presentationBackground(.clear)
+                DYForwardScreen(item: item, fromOfflineLibrary: fromOfflineLibrary).ddPresentationBackground(.clear)
             }
     }
 }

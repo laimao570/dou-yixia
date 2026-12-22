@@ -19,7 +19,7 @@ final class DYSeenHistory: @unchecked Sendable {
     private var set: Set<String> = []
     private var dirty = false
     private var saveScheduled = false
-    private let io = DispatchQueue(label: "douyixia.seen-history", qos: .utility)
+    private let io = DispatchQueue(label: "\(DDBrand.id).seen-history", qos: .utility)
 
     private init() {}
 
@@ -31,7 +31,7 @@ final class DYSeenHistory: @unchecked Sendable {
     }
 
     private static func currentScope() -> String {
-        let uid = UserDefaults.standard.string(forKey: "douyixia_account_current_v1") ?? ""
+        let uid = UserDefaults.standard.string(forKey: DDBrand.key("account_current_v1")) ?? ""
         return uid.isEmpty ? "guest" : uid.filter { $0.isLetter || $0.isNumber }
     }
 

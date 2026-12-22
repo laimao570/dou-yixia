@@ -44,7 +44,7 @@ private struct DYCommentRecoveryScreen: View {
     @State private var message = "抖音拦下了这次评论（要求验证或暂时受限），不等于整个登录已过期。原登录与草稿已保留，不会自动重发。可先打开网页版看看有没有验证提示，或歇几分钟再发。"
 
     var body: some View {
-        NavigationStack {
+        DDNavStack {
             Form {
                 Section {
                     Text(message)

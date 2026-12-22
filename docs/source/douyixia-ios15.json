@@ -1,0 +1,27 @@
+{
+  "name": "dou 一下 for iOS15 软件源",
+  "identifier": "com.douliangxia.source",
+  "sourceURL": "https://raw.githubusercontent.com/laimao570/dou-yixia/main/docs/source/douyixia-ios15.json",
+  "sourceicon": "https://raw.githubusercontent.com/laimao570/dou-yixia/main/dou-yixia/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
+  "message": "欢迎使用dou 一下 for iOS15 软件源。安装包来自本仓库 Releases，为未签名 IPA，需要自备证书签名后安装。非抖音官方，仅供个人学习交流。",
+  "payURL": "",
+  "unlockURL": "",
+  "apps": [
+    {
+      "name": "dou 一下 for iOS15",
+      "bundleIdentifier": "com.douliangxia.app",
+      "type": "1",
+      "version": "1.4.4",
+      "versionDate": "2026-12-22T00:00:00+00:00",
+      "versionDescription": "dou一下 1.4.4\n修复：直播间卡顿（进房停后台抓帧、预加载降档、一卡先降档、断流自动重连）；直播间键盘卡顿；设置页右侧按钮被遮挡；直播间上下滑换台修复。\n优化：直播列表真实帧限流抓取（封面垫底、抓到即替换）；设置页滑动提速。\n新增：一套代码双包，iOS 26 包「dou一下」与 iOS 15 包「dou 一下 for iOS15」同号发布；商城探针（默认关）；海报液态玻璃过渡带；直播间小黄车；大海报随机横屏视频（全池随机、点一下换一个、画面完整不裁剪），壁纸海报移除。\n未签名 IPA，需要自行签名安装。非抖音官方，仅供个人学习交流。",
+      "subtitle": "多种方式刷抖音 · 兼容 iOS 15",
+      "localizedDescription": "dou 一下 for iOS15：多种方式刷抖音。Netflix、Bilibili、YouTube 三种首页布局，真实官方数据，兼容 iOS 15 起（原 dou 两下改名，覆盖安装数据不丢）。安装包为未签名 IPA，需要用自己的证书签名后安装。非抖音官方，仅供个人学习交流。",
+      "lock": "0",
+      "downloadURL": "https://github.com/laimao570/dou-yixia/releases/download/v1.4.4/dou-yixia-ios15-1.4.4-unsigned.ipa",
+      "isLanZouCloud": "0",
+      "iconURL": "https://raw.githubusercontent.com/laimao570/dou-yixia/main/dou-yixia/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
+      "tintColor": "1677FF",
+      "size": "0"
+    }
+  ]
+}

@@ -31,7 +31,7 @@ struct DYVideoOptionsPanel: View {
                 }
             }
             .padding(.horizontal, 12)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
+            .ddOnGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
             .contentShape(Rectangle())
             .modifier(DYPanelDismissGesture(onClose: { dismiss() }))
             ScrollView {
@@ -122,8 +122,8 @@ struct DYVideoOptionsPanel: View {
                     }
                 }
             }
-            .scrollBounceBehavior(.basedOnSize)
-            .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top <= 1 } action: { _, atTop in listAtTop = atTop }
+            .ddScrollBounceBehavior(.basedOnSize)
+            .modifier(DYOptionsScrollTopObserver(atTop: $listAtTop))
             .modifier(DYPanelDismissGesture(isAtTop: listAtTop, onClose: { dismiss() }))
             .accessibilityIdentifier("douyin.options.list")
         }
@@ -157,5 +157,19 @@ struct DYVideoOptionsPanel: View {
 private extension View {
     func optionGroup() -> some View {
         ddSystemGlassStatic(in: RoundedRectangle(cornerRadius: 24))
+    }
+}
+
+
+/// onScrollGeometryChange 是 iOS 18+；旧系统不测滚动位置（与 DYScrollTopObserver 同口径：
+/// 无可靠数据时不让列表滚动误关面板）。
+private struct DYOptionsScrollTopObserver: ViewModifier {
+    @Binding var atTop: Bool
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top <= 1 } action: { _, top in atTop = top }
+        } else {
+            content.onAppear { atTop = false }
+        }
     }
 }

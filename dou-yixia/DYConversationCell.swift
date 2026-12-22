@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct DYConversationCell: View, Equatable {
     /// 行内容不变就不重绘：列表每 8 秒同步一轮，绝大多数行没变，
@@ -95,10 +96,11 @@ struct DYConversationCell: View, Equatable {
         .frame(maxWidth: .infinity)
         .frame(height: 76)
         .overlay(alignment: .bottom) {
-            Rectangle().fill(.separator).frame(height: 0.5)
+            // ShapeStyle.separator 是 iOS 17+；UIColor.separator 是同一系统分隔色（跟随浅/深色），iOS 13+ 可用
+            Rectangle().fill(Color(uiColor: .separator)).frame(height: 0.5)
                 .padding(.leading, compact ? 8 : 80).padding(.trailing, compact ? 8 : 14)
         }
-        .contentShape(.rect)
+        .contentShape(Rectangle())
     }
 
     private var avatar: some View {

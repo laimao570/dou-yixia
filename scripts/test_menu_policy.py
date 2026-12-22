@@ -206,7 +206,7 @@ protocol ObservableObject {}
 @propertyWrapper struct Published<Value> {
     var wrappedValue: Value
 }
-let suiteName = "dou-yixia.MenuPolicyRegression." + UUID().uuidString
+let suiteName = "dou-liangxia.MenuPolicyRegression." + UUID().uuidString
 let preferences = UserDefaults(suiteName: suiteName)!
 @propertyWrapper struct AppStorage<Value> {
     let key: String

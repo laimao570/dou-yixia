@@ -56,8 +56,9 @@ struct DYCoverBackdrop: View {
     var dim: Double = 0.22
     @State private var art: DYCoverArt?
 
-    init(url: URL?) {
+    init(url: URL?, dim: Double = 0.22) {
         self.url = url
+        self.dim = dim
         _art = State(initialValue: DYCoverArt.cached(url))
     }
 

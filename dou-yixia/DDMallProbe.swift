@@ -186,14 +186,14 @@ final class DDMallProbeStore: ObservableObject {
     /// 导出脱敏文本（可直接发回排查）
     func exportFile() -> URL? {
         let fmt = DateFormatter(); fmt.dateFormat = "HH:mm:ss"
-        var lines = ["dou一下 商城探针日志（脱敏：仅域名/路径/参数名/状态码/字段名）",
+        var lines = ["\(DDBrand.displayName) 商城探针日志（脱敏：仅域名/路径/参数名/状态码/字段名）",
                      "共 \(entries.count) 条", ""]
         for e in entries {
             lines.append("[\(fmt.string(from: e.ts))] \(e.source) \(e.method) \(e.status) \(e.host)\(e.path)")
             if !e.queryNames.isEmpty { lines.append("  参数名: \(e.queryNames.joined(separator: ","))") }
             if !e.fields.isEmpty { lines.append("  字段名: \(e.fields.joined(separator: ","))") }
         }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("douyixia-mall-probe.txt")
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(DDBrand.id)-mall-probe.txt")
         do { try lines.joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8); return url }
         catch { return nil }
     }
@@ -210,9 +210,9 @@ struct DDMallProbeScreen: View {
             Section {
                 Toggle("开启商城探针", isOn: $enabled)
                     .accessibilityIdentifier("settings.mallProbe.toggle")
-                LabeledContent("已记录", value: "\(store.entries.count) 条")
+                HStack { Text("已记录"); Spacer(); Text("\(store.entries.count) 条").foregroundStyle(.secondary) }
                 if let exportURL {
-                    ShareLink(item: exportURL) { Label("导出探针日志", systemImage: "square.and.arrow.up") }
+                    DDShareLink(item: exportURL) { Label("导出探针日志", systemImage: "square.and.arrow.up") }
                 }
                 Button("清空记录", role: .destructive) { store.clear(); exportURL = nil }
             } footer: {
@@ -235,6 +235,6 @@ struct DDMallProbeScreen: View {
         }
         .navigationTitle("商城探针")
         .onAppear { exportURL = store.exportFile() }
-        .onChange(of: store.entries.count) { _, _ in exportURL = store.exportFile() }
+        .ddOnChange(of: store.entries.count) { _, _ in exportURL = store.exportFile() }
     }
 }

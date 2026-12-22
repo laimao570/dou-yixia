@@ -31,7 +31,7 @@ struct DYAppLoginScreen: View {
     enum Field { case phone, code }
 
     var body: some View {
-        NavigationStack {
+        DDNavStack {
             ZStack {
                 // 网页一直在下面跑；要人机验证时把它露出来
                 DYLoginWebHost(page: page)
@@ -57,8 +57,8 @@ struct DYAppLoginScreen: View {
                 }
             }
         }
-        .onChange(of: page.loggedIn) { _, ok in if ok { dismiss() } }
-        .onChange(of: nativeLogin.phase) { _, ph in if ph == .done { dismiss() } }
+        .ddOnChange(of: page.loggedIn) { _, ok in if ok { dismiss() } }
+        .ddOnChange(of: nativeLogin.phase) { _, ph in if ph == .done { dismiss() } }
 
         // 登录页里换 cookie 是预期内的，登录守护别弹
         .onAppear {
@@ -107,7 +107,7 @@ struct DYAppLoginScreen: View {
             .frame(maxWidth: 460)
             .frame(maxWidth: .infinity)
         }
-        .onChange(of: mode) { _, m in
+        .ddOnChange(of: mode) { _, m in
             // 切到手机号：扫码轮询停掉（两套登录会话不能同时进行）；切回扫码重新取码
             // （手机号的会话准备放到点「获取验证码」时再做：只是切过来看一眼不该清掉现有登录）
             nativeLogin.cancel()
@@ -477,7 +477,7 @@ final class DYLoginPage: NSObject, ObservableObject, WKNavigationDelegate {
         var ok = await hasNewSession()
         // 网页跳走时 cookie 可能晚一点才写进来：再等几轮
         if !ok, web.url?.path.hasPrefix("/login_page") != true {
-            for _ in 0..<3 where !ok { try? await Task.sleep(for: .seconds(1)); ok = await hasNewSession() }
+            for _ in 0..<3 where !ok { try? await ddSleep(seconds: Double(1)); ok = await hasNewSession() }
         }
         guard !loggedIn else { return }
         DYLiveModel.log("DDAPPLOGIN confirm newSession=\(ok) path=\(web.url?.path ?? "-")")

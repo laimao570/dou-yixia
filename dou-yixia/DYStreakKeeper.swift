@@ -29,14 +29,14 @@ final class DYStreakKeeper: ObservableObject {
     static let shared = DYStreakKeeper()
 
     private enum Keys {
-        static let enabled = "douyixia_streak_auto_v2"
-        static let text = "douyixia_streak_text_v2"
-        static let targets = "douyixia_streak_targets_v2"
-        static let target = "douyixia_streak_target_v2"
-        static let done = "douyixia_streak_done_v2"
+        static let enabled = DDBrand.key("streak_auto_v2")
+        static let text = DDBrand.key("streak_text_v2")
+        static let targets = DDBrand.key("streak_targets_v2")
+        static let target = DDBrand.key("streak_target_v2")
+        static let done = DDBrand.key("streak_done_v2")
         // 2.2.0 的键：只读一次做迁移，之后不再写
-        static let legacyTargets = "douyixia_streak_targets_v1"
-        static let legacyText = "douyixia_streak_text_v1"
+        static let legacyTargets = DDBrand.key("streak_targets_v1")
+        static let legacyText = DDBrand.key("streak_text_v1")
     }
 
     static let defaultText = "打个卡"
@@ -157,7 +157,7 @@ final class DYStreakKeeper: ObservableObject {
                 let when = DateComponents(hour: 0, minute: 0, second: 3)
                 guard let next = Calendar.current.nextDate(after: now, matching: when,
                                                            matchingPolicy: .nextTime) else { return }
-                try? await Task.sleep(for: .seconds(max(1, next.timeIntervalSince(now))))
+                try? await ddSleep(seconds: Double(max(1, next.timeIntervalSince(now))))
                 guard !Task.isCancelled else { return }
                 await self.tick(reason: "midnight")
             }
@@ -176,7 +176,7 @@ final class DYStreakKeeper: ObservableObject {
         bootstrapped = true
         scheduleNextRun()
         // 等隐藏网页把票据/as_bogus 环境挂起来；等不到就由退避重试兜
-        try? await Task.sleep(for: .seconds(2))
+        try? await ddSleep(seconds: Double(2))
         await tick(reason: "launch")
     }
 
@@ -424,7 +424,7 @@ final class DYStreakKeeper: ObservableObject {
         DYLiveModel.log("DDSTREAK reason=fail conv=\(conv) why=\(why) attempt=\(failures) next=\(Int(delay))s")
         retryTask?.cancel()
         retryTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(for: .seconds(delay))
+            try? await ddSleep(seconds: Double(delay))
             guard let self, !Task.isCancelled else { return }
             self.retryAt = nil
             await self.tick(reason: "retry-\(self.failures)")

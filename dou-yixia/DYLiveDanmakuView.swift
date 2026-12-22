@@ -246,7 +246,7 @@ final class DYLiveDanmakuUIView: UIView {
 
 /// 直播间飘屏弹幕：位置与视频弹幕一致（避开顶栏，到屏幕上三分之一为止）
 enum DYLiveFloatDanmaku {
-    static let key = "douyixia_live_float_danmaku_v1"
+    static let key = DDBrand.key("live_float_danmaku_v1")
     static func region(size: CGSize, topInset: CGFloat) -> CGRect {
         let top = max(0, topInset) + 100
         let bottom = max(top + 64, size.height / 3)

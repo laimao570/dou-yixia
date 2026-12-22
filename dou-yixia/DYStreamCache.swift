@@ -23,8 +23,8 @@ enum DYVideoQuality: String, CaseIterable, Identifiable {
     case p720 = "720"
     case p540 = "540"
 
-    static let wifiKey = "douyixia_quality_wifi_v1"
-    static let cellularKey = "douyixia_quality_cellular_v1"
+    static let wifiKey = DDBrand.key("quality_wifi_v1")
+    static let cellularKey = DDBrand.key("quality_cellular_v1")
 
     var id: String { rawValue }
     var title: String {
@@ -160,7 +160,7 @@ final class DYNetPath: @unchecked Sendable {
             let cell = path.status == .satisfied && (path.isExpensive || path.usesInterfaceType(.cellular))
             self?.lock.lock(); self?._cellular = cell; self?.lock.unlock()
         }
-        monitor.start(queue: DispatchQueue(label: "douyixia.netpath"))
+        monitor.start(queue: DispatchQueue(label: "\(DDBrand.id).netpath"))
     }
 }
 
@@ -607,7 +607,7 @@ actor DYStreamGate {
 
 final class DYStreamLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable {
     static let shared = DYStreamLoader()
-    static let queue = DispatchQueue(label: "douyixia.stream.loader")
+    static let queue = DispatchQueue(label: "\(DDBrand.id).stream.loader")
 
     private static func makeSession() -> URLSession {
         let c = URLSessionConfiguration.default
@@ -677,7 +677,7 @@ final class DYStreamLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked 
         let start = gen
         let deadline = Date().addingTimeInterval(seconds)
         while gen == start, Date() < deadline {
-            try await Task.sleep(for: .milliseconds(150))
+            try await ddSleep(milliseconds: Double(150))
         }
     }
 
@@ -724,7 +724,7 @@ final class DYStreamLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked 
                 }
                 do { try await self.download(e, fetch, sink: nil) } catch {
                     e.lock.lock(); e.inflight.removeAll { $0 == fetch }; e.lock.unlock()
-                    if !DYChunkStream.isRevive(error) { try? await Task.sleep(for: .seconds(1)) }
+                    if !DYChunkStream.isRevive(error) { try? await ddSleep(seconds: Double(1)) }
                     continue
                 }
                 e.lock.lock(); e.inflight.removeAll { $0 == fetch }; e.lock.unlock()
@@ -750,7 +750,7 @@ final class DYStreamLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked 
             let fetch = need..<end
             if !busy { e.inflight.append(fetch) }
             e.lock.unlock()
-            if busy { try? await Task.sleep(for: .milliseconds(200)); continue }
+            if busy { try? await ddSleep(milliseconds: Double(200)); continue }
             defer { e.lock.lock(); e.inflight.removeAll { $0 == fetch }; e.lock.unlock() }
             do { try await download(e, fetch, sink: nil) } catch { return false }
         }
@@ -778,7 +778,7 @@ final class DYStreamLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked 
             if !busy { e.inflight.append(fetch) }
             e.lock.unlock()
             // 播放器（预热的那个）正在要这段：等它下完再看
-            if busy { try? await Task.sleep(for: .milliseconds(150)); continue }
+            if busy { try? await ddSleep(milliseconds: Double(150)); continue }
             defer { e.lock.lock(); e.inflight.removeAll { $0 == fetch }; e.lock.unlock() }
             do { try await download(e, fetch, sink: nil) } catch { return }
         }
@@ -919,7 +919,7 @@ final class DYStreamLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked 
                 if e.inflight.contains(where: { $0.contains(cursor) }) {
                     e.lock.unlock()
                     if waitInflightSince == nil { waitInflightSince = Date() }
-                    try await Task.sleep(for: .milliseconds(60))
+                    try await ddSleep(milliseconds: Double(60))
                     continue
                 }
                 if let since = waitInflightSince {
@@ -1050,7 +1050,7 @@ final class DYStreamLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked 
             let yieldT0 = Date()
             while Date().timeIntervalSince(yieldT0) < DYStreamPlan.preloadYieldMax,
                   !DYStreamStore.shared.isCurrent(e.id), DYStreamStore.shared.currentNeedsBandwidth() {
-                try await Task.sleep(for: .milliseconds(200))
+                try await ddSleep(milliseconds: Double(200))
             }
             let held = Date().timeIntervalSince(yieldT0)
             if held > 1 { DYLiveModel.log("DDSTREAMYIELD \(e.id.suffix(6)) 让当前条 \(Int(held * 1000))ms") }
@@ -1060,7 +1060,7 @@ final class DYStreamLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked 
         if level < 0.5 {
             while !(await DYStreamGate.shared.tryAcquirePreload()) {
                 if DYStreamStore.shared.isCurrent(e.id) { level = 1; break }
-                try await Task.sleep(for: .milliseconds(100))
+                try await ddSleep(milliseconds: Double(100))
             }
             gated = level < 0.5
         }
@@ -1179,7 +1179,7 @@ enum DYNetThrottle {
         next = start.addingTimeInterval(Double(bytes) / (kbps * 1024))
         let wait = next.timeIntervalSince(now)
         lock.unlock()
-        if wait > 0 { try await Task.sleep(for: .seconds(wait)) }
+        if wait > 0 { try await ddSleep(seconds: Double(wait)) }
     }
 }
 #endif

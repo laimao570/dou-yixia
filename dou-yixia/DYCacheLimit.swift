@@ -1,11 +1,10 @@
 import Foundation
-import Synchronization
 import WebKit
 
 /// 缓存上限：视频缓存 + 图片 / 消息预览 + 网页数据（即「清理缓存」会清掉的那部分）合计不超过设定值。
 /// 不含离线视频（用户主动保存的）和诊断日志。超出时依次回收：看过 / 最早的视频缓存 → 其余可再生的图片和网页缓存。
 enum DYCacheLimit {
-    static let key = "douyixia_cache_limit_mb_v1"
+    static let key = DDBrand.key("cache_limit_mb_v1")
     /// 单位 MB，0 = 不限制。512 MB 档给空间紧的手机：超大的长视频边下边播会被提前回收，重看时要重下
     static let options = [512, 1024, 2048, 5120, 10240, 0]
     static let defaultMB = 1024
@@ -40,7 +39,7 @@ enum DYCacheLimit {
         return max(0, used - limit)
     }
 
-    private static let running = Mutex(false)
+    private static let running = DDMutex(false)
 
     /// 超限就回收到上限以内。重复调用安全：同一时间只跑一个。
     @MainActor
@@ -103,9 +102,9 @@ enum DYCacheLimit {
     /// 先等退出动画落定再收；网页缓存每小时最多清一次，不必每次退出都清。
     @MainActor
     static func trimOnBackground() async {
-        try? await Task.sleep(for: .seconds(1.2))
+        try? await ddSleep(seconds: Double(1.2))
         guard !Task.isCancelled else { return }
-        let lastKey = "douyixia_webcache_trim_at_v1"
+        let lastKey = DDBrand.key("webcache_trim_at_v1")
         let last = UserDefaults.standard.double(forKey: lastKey)
         if Date().timeIntervalSince1970 - last > 3600 {
             UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: lastKey)
@@ -119,10 +118,10 @@ enum DYCacheLimit {
     @MainActor
     static func startMonitoring() {
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(60))
+            try? await ddSleep(seconds: Double(60))
             while !Task.isCancelled {
                 await enforce()
-                try? await Task.sleep(for: .seconds(interval))
+                try? await ddSleep(seconds: Double(interval))
             }
         }
     }

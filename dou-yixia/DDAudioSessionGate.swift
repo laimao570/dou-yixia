@@ -31,9 +31,10 @@ import os
         ]
     }()
 
-    private static let queue = DispatchQueue(label: "douyixia.keepalive", qos: .userInitiated)
+    private static let queue = DispatchQueue(label: "\(DDBrand.id).keepalive", qos: .userInitiated)
     private static var starting = false
-    private nonisolated static let generation = OSAllocatedUnfairLock(initialState: 0)
+    // OSAllocatedUnfairLock 是 iOS 16+；DDMutex（DDCompatA，NSLock 封装）withLock 语义一致，iOS 15 可用
+    private nonisolated static let generation = DDMutex(0)
 
     private static var canRun: Bool {
         wanted && UIApplication.shared.applicationState != .background && hasBluetoothOutput

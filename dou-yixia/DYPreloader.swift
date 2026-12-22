@@ -1,4 +1,4 @@
-// dou一下预热池：从 DouyinFeedView.swift 拆出（借鉴 Moumusic 拆文件/状态隔离），行为不变。
+// dou一下双包预热池：从 DouyinFeedView.swift 拆出（借鉴 Moumusic 拆文件/状态隔离），行为不变。
 import AVFoundation
 import Foundation
 
@@ -17,7 +17,8 @@ final class DYPreloader {
     static var ahead: Int {
         // 对照用：DOUYIXIA_PRELOAD=<条数> 临时改预热条数；没设时行为不变
         if let n = ProcessInfo.processInfo.environment["DOUYIXIA_PRELOAD"].flatMap(Int.init), n >= 0 { return min(maxPlayers, n) }
-        return min(maxPlayers, DYNetPolicy.current.preload)
+        // iOS 15 性能降级：旧系统最多预热 2 条、低内存 1 条（DDCompatPerf）
+        return DDCompatPerf.preloadCap(min(maxPlayers, DYNetPolicy.current.preload))
     }
     /// 最近几条做「预解码首帧 + preroll」（更远的只备播放器）；但**数据一到就登记可播**，
     /// 这样「下一条没加载好就滑不动」不会变成每次都要滑两次
@@ -78,7 +79,7 @@ final class DYPreloader {
         let leaving = players.filter { !ids.contains($0.key) }
         if !leaving.isEmpty {
             Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .milliseconds(400))
+                try? await ddSleep(milliseconds: Double(400))
                 guard let self else { return }
                 for (id, p) in leaving where self.window[id] == nil && self.players[id] === p {
                     self.release(id, p)
@@ -102,10 +103,10 @@ final class DYPreloader {
         guard !deferred.isEmpty else { return }
         Task { @MainActor [weak self] in
             for a in deferred {
-                try? await Task.sleep(for: .milliseconds(120))  // 错峰拉开：滑动动画期间不连建播放器抢帧
+                try? await ddSleep(milliseconds: Double(120))  // 错峰拉开：滑动动画期间不连建播放器抢帧
                 // 还在滑/收尾就继续等：建 AVPlayerItem 的 IO 与解码会话初始化不撞分页帧
                 while DDScrollGate.shared.paging {
-                    try? await Task.sleep(for: .milliseconds(150))
+                    try? await ddSleep(milliseconds: Double(150))
                     guard !Task.isCancelled else { return }
                 }
                 guard let self, self.prepGeneration == generation,

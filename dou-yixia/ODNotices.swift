@@ -1,6 +1,6 @@
-// 通知页（第十九轮起更新内容发布在这里；第二十轮 Kai：把不属于他的删掉，只留 dou一下 更新内容）。
+// 通知页（第十九轮起更新内容发布在这里；第二十轮 Kai：把不属于他的删掉，只留 dou一下双包 更新内容）。
 // 第二十轮起断开远程通知源：以前拉共享通知源、apps 为空的通知全 App 都发，
-// 其他 App 的卡片（如音多 2.0）混进通知页。现在只展示内置 dou一下 版本更新，
+// 其他 App 的卡片（如音多 2.0）混进通知页。现在只展示内置 dou一下双包 版本更新，
 // 不再联网拉通知，旧缓存一并清掉。新版本条目没读过亮红点，popup=false 不弹窗。
 // 只在屏幕上没有别的弹窗 / 全屏页时才弹（不打断更新提示、播放），这次没弹成下次打开再弹。
 import SwiftUI
@@ -17,7 +17,7 @@ struct ODNotice: Codable, Identifiable, Equatable {
     var action: String?
     /// 打开 App 弹一次（默认是）；false 只进列表、亮红点
     var popup: Bool?
-    /// 只发给哪些 App（douyixia / guoduo / oneduo / yinduo）；空 = 全部
+    /// 只发给哪些 App（douliangxia / guoduo / oneduo / yinduo）；空 = 全部
     var apps: [String]?
     /// 按 App 限版本，如 {"douyixia": "<2.3.0"}；没写 = 全部版本
     var versions: [String: String]?
@@ -33,18 +33,19 @@ struct ODNotice: Codable, Identifiable, Equatable {
 /// 新条目 id 没读过 → 通知入口亮红点；popup=false 不弹窗打扰。
 enum DDUpdateNotices {
     static let all: [ODNotice] = [
-        ODNotice(id: "update-1.4.3", title: "dou一下 1.4.3 更新",
+        ODNotice(id: "update-1.4.4", title: "\(DDBrand.displayName) 1.4.4 更新",
                  body: """
 本次更新：
 【修复】
 · 直播间卡顿：进房停后台抓帧、预加载降档、一卡先降档、断流自动重连
 · 直播间发消息拉起键盘卡顿：只挪底部输入栏，不再整页重排
 · 设置页右侧按钮被遮挡：开关/菜单/滑杆右缘完整显示
-· 海报换美女池后当天仍读旧缓存，现立即生效
+· 直播间无法上下滑动：进房保留整条列表换台
 【优化】
 · 直播列表真实帧限流抓取：低清慢抓、只抓看得见的卡、滚动与进房暂停，封面垫底抓到即替换
 · 设置页滑动提速：分组卡实底单描边，滚动不逐帧重算
 【新增】
+· 一套代码双包：iOS 26 包「dou一下」与 iOS 15 包「dou 一下 for iOS15」同号发布，功能一致
 · 设置新增「商城探针」（默认关）：脱敏日志排查商城接口
 · 海报与下方频道区之间加液态玻璃过渡带
 """, date: "2026-12-22", popup: false)
@@ -54,7 +55,7 @@ enum DDUpdateNotices {
 @MainActor
 final class ODNoticeStore: ObservableObject {
     static let shared = ODNoticeStore()
-    /// App 自己能打开的链接（dou一下：抖音视频 / 主页在dou一下里开），返回 false 再交给系统
+    /// App 自己能打开的链接（抖音视频 / 主页在本 App 里开），返回 false 再交给系统
     static var openInApp: ((URL) -> Bool)?
 
     @Published private(set) var items: [ODNotice] = []
@@ -85,7 +86,7 @@ final class ODNoticeStore: ObservableObject {
         }
     }
 
-    /// 只留 dou一下 内置版本更新，按日期新到旧。
+    /// 只留 dou一下双包 内置版本更新，按日期新到旧。
     /// remote 参数保留兼容旧调用，但一律忽略（第二十轮断开远程通知源）。
     static func merged(remote: [ODNotice]) -> [ODNotice] {
         _ = remote
@@ -182,17 +183,17 @@ struct ODNoticeHost: ViewModifier {
         content
             .task {
                 // 等首屏和更新提示先走，免得两个弹窗抢
-                try? await Task.sleep(for: .seconds(6))
+                try? await ddSleep(seconds: Double(6))
                 ready = true
                 await check(force: true)
             }
-            .onChange(of: phase) { _, p in
+            .ddOnChange(of: phase) { _, p in
                 if ready, p == .active { Task { await check(force: false) } }
             }
             .sheet(item: $store.popup) { n in
                 ODNoticePopup(notice: n, accent: accent)
-                    .presentationDetents([.medium, .large])
-                    .presentationDragIndicator(.visible)
+                    .ddPresentationDetents([.medium, .large])
+                    .ddPresentationDragIndicator(.visible)
             }
     }
 
@@ -272,7 +273,7 @@ struct ODNoticesScreen: View {
                     VStack(spacing: 10) {
                         Image(systemName: "bell.slash").font(.system(size: 30)).foregroundStyle(subtitleColor)
                         Text(loading ? "正在获取…" : "暂时没有通知").foregroundStyle(subtitleColor)
-                        Text("dou一下 的更新内容会在这里发").font(.footnote).foregroundStyle(subtitleColor.opacity(0.8))
+                        Text("\(DDBrand.displayName)的更新内容会在这里发").font(.footnote).foregroundStyle(subtitleColor.opacity(0.8))
                     }
                     .frame(maxWidth: .infinity).padding(.vertical, 36)
                 }

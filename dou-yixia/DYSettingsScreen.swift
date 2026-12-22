@@ -24,11 +24,11 @@ struct DYSettingsScreen: View {
 
     private var accent: Color { theme.accent.color(for: scheme) }
     var body: some View {
-        NavigationStack {
+        DDNavStack {
             ScrollView {
               LazyVStack(spacing: DDSettingsMetrics.sectionSpacing) {
                 DDGlassSection(title: "界面") {
-                    DDSettingSegmentedRow(icon: "circle.lefthalf.filled", tint: DDSettingTint.gray, title: "外观") {
+                    DDSettingSegmentedRow(icon: "circle.lefthalf.fill", tint: DDSettingTint.gray, title: "外观") {
                         Picker("外观", selection: $appearance) {
                             ForEach(DDAppearance.allCases) { mode in
                                 Text(mode.title).tag(mode.rawValue)
@@ -124,7 +124,7 @@ struct DYSettingsScreen: View {
                                            format: { "\(Int($0.rounded())) pt" },
                                            id: "douyin.danmaku.fontSize")
                         .padding(.leading, DDSettingsMetrics.subRowIndent)
-                        DDSettingSliderRow(icon: "circle.lefthalf.filled", tint: DDSettingTint.orange, title: "弹幕透明度",
+                        DDSettingSliderRow(icon: "circle.lefthalf.fill", tint: DDSettingTint.orange, title: "弹幕透明度",
                                            key: DYDanmakuStyle.opacityKey, defaultValue: DYDanmakuStyle.defaultOpacity,
                                            range: DYDanmakuStyle.opacityRange, step: 0.05,
                                            format: { "\(Int(($0 * 100).rounded()))%" },
@@ -186,7 +186,7 @@ struct DYSettingsScreen: View {
 
                 DDGlassSection(title: "推荐") {
                     DDSettingsHashtagRow()
-                    DDSettingToggleRow(icon: "rectangle.landscape.rotate", tint: DDSettingTint.blue, title: "横屏时只放横屏内容",
+                    DDSettingToggleRow(icon: "arrow.up.left.and.arrow.down.right", tint: DDSettingTint.blue, title: "横屏时只放横屏内容",
                                        subtitle: "横着拿或展开大屏时",
                                        key: "douyin_wide_landscape_v1", defaultValue: false,
                                        id: "douyin.landscape.only")
@@ -263,7 +263,7 @@ struct DYSettingsScreen: View {
 
                 DDGlassSection(title: "关于") {
                     NavigationLink { DDDeferredPage { DDAboutScreen() } } label: {
-                        DDSettingRow(icon: "info.circle.fill", tint: DDSettingTint.gray, title: "关于 dou一下",
+                        DDSettingRow(icon: "info.circle.fill", tint: DDSettingTint.gray, title: "关于 \(DDBrand.displayName)",
                                      subtitle: "laimao570 · GitHub", showsChevron: true) {
                             Text("v\(DDUpdateChecker.currentVersion)").font(.subheadline.monospacedDigit()).foregroundStyle(DDPalette.textSecondary)
                         }
@@ -582,8 +582,8 @@ struct DDSettingSegmentedRow<Content: View>: View {
     }
 }
 
-/// 开关正常比例 51×31：只锁 frame、不 fixedSize（fixedSize 按贪婪理想宽度撑开，
-/// 右半截被行尾遮挡，洋洋两次截图反馈）；行也不再 clipped，右侧控件 layoutPriority 优先。
+/// 开关正常比例 51×31：只锁 frame、不 fixedSize（fixedSize 按贪婪理想宽度
+/// 撑开，右半截被行尾遮挡，洋洋两次截图反馈）；行也不再 clipped，右侧控件 layoutPriority 优先。
 extension View {
     func ddNormalSwitch() -> some View {
         self.toggleStyle(.switch)
@@ -612,11 +612,11 @@ struct DDSettingToggleRow: View {
         _value = AppStorage(wrappedValue: defaultValue, key)
     }
     var body: some View {
-        DDSettingRow(icon: icon, tint: tint, title: title, subtitle: subtitle, expandableSubtitle: true) {
+        DDSettingRow(icon: icon, tint: tint, title: title) {
             Toggle(title, isOn: $value).labelsHidden().tint(Color(uiColor: .systemGreen)).ddNormalSwitch()
                 .accessibilityIdentifier(id)
         }
-        .onChange(of: value) { _, _ in onChange?() }
+        .ddOnChange(of: value) { _, _ in onChange?() }
     }
 }
 
@@ -744,7 +744,7 @@ private struct DDSettingsStorageRow: View {
         .accessibilityIdentifier("settings.storage")
         .task {
             // 缓存统计晚一点：别和用户首滑撞在一起
-            try? await Task.sleep(for: .milliseconds(900))
+            try? await ddSleep(milliseconds: Double(900))
             if let bytes = try? await DYStorageFiles.shared.settingsCacheBytes() {
                 cacheText = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
             }
@@ -759,7 +759,7 @@ private struct DDSettingsNoticesRow: View {
     var body: some View {
         NavigationLink { DDDeferredPage { ODNoticesScreen(accent: accent) } } label: {
             DDSettingRow(icon: "bell.badge.fill", tint: DDSettingTint.blue, title: "通知",
-                         subtitle: notices.unread > 0 ? "有 \(notices.unread) 条新通知" : "dou一下 更新内容",
+                         subtitle: notices.unread > 0 ? "有 \(notices.unread) 条新通知" : "\(DDBrand.displayName) 更新内容",
                          showsChevron: true) {
                 if notices.unread > 0 {
                     Text("\(notices.unread)").font(.caption.weight(.bold).monospacedDigit()).foregroundStyle(DDPalette.onMedia)
@@ -782,8 +782,15 @@ struct DYSettingsButton: View {
     }
 }
 
+private struct DyOpenSettingsKey: EnvironmentKey {
+    static let defaultValue: (() -> Void)? = nil
+}
+
 extension EnvironmentValues {
-    @Entry var dyOpenSettings: (() -> Void)? = nil
+    var dyOpenSettings: (() -> Void)? {
+        get { self[DyOpenSettingsKey.self] }
+        set { self[DyOpenSettingsKey.self] = newValue }
+    }
 }
 
 
@@ -848,8 +855,8 @@ struct DDAboutScreen: View {
                         .font(.system(size: 30, weight: .bold)).foregroundStyle(DDPalette.onMedia)
                         .frame(width: 72, height: 72)
                         .background(Color(red: 0.10, green: 0.43, blue: 0.88),
-                                    in: .rect(cornerRadius: 16, style: .continuous))
-                    Text("dou一下").font(.title2.weight(.bold))
+                                    in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    Text(DDBrand.displayName).font(.title2.weight(.bold))
                     Text("刷抖音也有很多种方式").font(.subheadline).foregroundStyle(DDPalette.textSecondary)
                     Text("版本 \(DDUpdateChecker.currentVersion)").font(.footnote.monospacedDigit()).foregroundStyle(.tertiary)
                 }
@@ -859,7 +866,7 @@ struct DDAboutScreen: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         DDHighlightCard(icon: "rectangle.grid.2x2.fill", title: "三种布局", subtitle: "Netflix · Bilibili · YouTube")
-                        DDHighlightCard(icon: "circle.lefthalf.filled", title: "透明玻璃", subtitle: "通透、字清")
+                        DDHighlightCard(icon: "circle.lefthalf.fill", title: "透明玻璃", subtitle: "通透、字清")
                         DDHighlightCard(icon: "bolt.fill", title: "流畅优先", subtitle: "高刷预加载")
                         DDHighlightCard(icon: "checkmark.seal.fill", title: "真实数据", subtitle: "官方接口")
                         DDHighlightCard(icon: "message.fill", title: "消息群聊", subtitle: "私信 · 群聊")
@@ -867,7 +874,7 @@ struct DDAboutScreen: View {
                     }
                     .padding(.vertical, 6)
                 }
-                .scrollClipDisabled()
+                .ddScrollClipDisabled()
             }
             DDGlassSection(title: "维护者") {
                 DDSettingRow(icon: "person.crop.circle.fill", tint: DDSettingTint.blue, title: "laimao570",
@@ -881,7 +888,7 @@ struct DDAboutScreen: View {
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("about.github.profile")
             }
-            DDGlassSection(title: "致谢", footer: "dou一下基于 DouDuo 修改，其余开源项目为参考。") {
+            DDGlassSection(title: "致谢", footer: "\(DDBrand.displayName)基于 DouDuo 修改，其余开源项目为参考。") {
                 DDSettingRow(icon: "heart.fill", tint: DDSettingTint.gray, title: "DouDuo",
                              subtitle: "基于此修改 / 二次开发") { EmptyView() }
                 DDSettingRow(icon: "heart.fill", tint: DDSettingTint.gray, title: "Amor5207/douyin-tv",
@@ -902,11 +909,11 @@ struct DDAboutScreen: View {
                              subtitle: "MIT（bloc97/Anime4K v4.0.1 着色器）") { EmptyView() }
             }
             DDGlassSection(title: "GitHub", footer: "开源免费 · 非官方。") {
-                DDSettingRow(icon: "play.rectangle.fill", tint: DDSettingTint.gray, title: "dou-yixia",
+                DDSettingRow(icon: "play.rectangle.fill", tint: DDSettingTint.gray, title: DDBrand.repoName,
                              subtitle: "刷抖音也有很多种方式") { EmptyView() }
                 Button { openURL(DDUpdateChecker.repoURL) } label: {
                     DDSettingRow(icon: "chevron.left.forwardslash.chevron.right", tint: DDSettingTint.gray,
-                                 title: "GitHub 项目主页", subtitle: "github.com/laimao570/dou-yixia") {
+                                 title: "GitHub 项目主页", subtitle: "github.com/\(DDBrand.repo)") {
                         Image(systemName: "arrow.up.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
                     }
                 }
@@ -919,7 +926,7 @@ struct DDAboutScreen: View {
           .padding(.bottom, 20)
         }
         .ddSettingsGlassBackdrop(scheme: scheme)
-        .navigationTitle("关于 dou一下")
+        .navigationTitle("关于 \(DDBrand.displayName)")
         .navigationBarTitleDisplayMode(.inline)
     }
 }

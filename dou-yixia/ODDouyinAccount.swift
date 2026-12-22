@@ -4,7 +4,7 @@ import UIKit
 // 关于页「关注我们」「我们的其他 App」等分组的内容从官网拉：https://oneduo.app/about/about.json
 // 后台改 about.json（加 App、去掉抖音、加新分组），App 下次打开关于页就显示新的，不用发版。
 // 拉不到时：先用上次存下的一份，再没有就用 ODAboutContent.builtin（和官网初始内容一样）。
-// dou一下 / 果多两个 App 用同一份文件，改了两边一起改。
+// dou一下双包 / 果多两个 App 用同一份文件，改了两边一起改。
 
 /// 官网上的关于页内容。字段基本都是可选的：网上多了不认识的字段不影响，少了就不显示那一块。
 struct ODAboutContent: Codable, Equatable {
@@ -31,7 +31,7 @@ struct ODAboutContent: Codable, Equatable {
         var hide: [String]?
         var douyin_id: String?    // 抖音卡：抖音号（长按复制）
         var uid: String?          // 抖音卡：拉起抖音 App 用
-        var sec_uid: String?      // 抖音卡：网页版 / dou一下里打开作者页用
+        var sec_uid: String?      // 抖音卡：网页版 / dou一下双包里打开作者页用
         var button: String?       // 抖音卡右边的按钮字，比如「去关注」
     }
 
@@ -68,7 +68,7 @@ struct ODAboutContent: Codable, Equatable {
         ]),
         Section(id: "family", title: "我们的其他 App", footer: nil, only: nil, hide: nil, items: [
             Item(id: "yinduo", kind: "app", title: "音多 YinDuo", subtitle: "音乐本无门户，多平台聚合（iPhone）", icon: "yinduo.png", url: "https://github.com/81199000/YinDuo"),
-            Item(id: "douyixia", kind: "app", title: "dou一下", subtitle: "第三方抖音客户端", icon: "douyixia.png", url: "https://github.com/laimao570/dou-yixia"),
+            Item(id: DDBrand.id, kind: "app", title: DDBrand.displayName, subtitle: "第三方抖音客户端", icon: "\(DDBrand.id).png", url: DDBrand.repoURL.absoluteString),
             Item(id: "guoduo", kind: "app", title: "果多 GuoDuo", subtitle: "红果短剧客户端", icon: "guoduo.png", url: "https://github.com/81199000/GuoDuo"),
             Item(id: "guoduo-tv", kind: "app", title: "果多 TV", subtitle: "安卓电视版", icon: "guoduo.png", url: "https://github.com/81199000/GuoDuo-TV"),
             Item(id: "oneduo", kind: "app", title: "一键签 OneDuo", subtitle: "电脑一键签名装机", icon: "oneduo.png", url: "https://github.com/81199000/OneDuo"),
@@ -140,9 +140,9 @@ final class ODAboutStore: ObservableObject {
     }
 }
 
-/// 抖音主页跳转：dou一下里接自己的作者页；其他 App 拉起抖音 App，没装就开网页版。
+/// 抖音主页跳转：dou一下双包里接自己的作者页；其他 App 拉起抖音 App，没装就开网页版。
 enum ODDouyinAccount {
-    /// App 自己能打开抖音主页时接这里（dou一下 = 在dou一下里打开作者页），参数是 sec_uid。
+    /// App 自己能打开抖音主页时接这里（dou一下双包 = 在 dou一下双包里打开作者页），参数是 sec_uid。
     @MainActor static var openInApp: ((String) -> Void)?
 
     @MainActor static func open(uid: String?, secUID: String?) {
@@ -245,6 +245,7 @@ struct ODLinkRow: View {
         switch item.icon {
         case "yinduo.png": "FamilyYinDuo"
         case "douyixia.png": "FamilyDouYixia"
+        case "douliangxia.png": "FamilyDouYixia"
         case "guoduo.png": "FamilyGuoDuo"
         case "oneduo.png": "FamilyOneDuo"
         default: nil

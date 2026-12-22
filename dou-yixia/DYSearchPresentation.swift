@@ -1,29 +1,30 @@
 import SwiftUI
+import Combine
 
 /// Owned by the video host so moving between displays keeps the query and results.
-@Observable @MainActor
-final class DYSearchSession: Identifiable {
+@MainActor
+final class DYSearchSession: ObservableObject, Identifiable {
     let id = UUID()
     let initialQuery: String
-    var keyword = ""
-    var suggestions: [DYSug] = []
-    var hot: [DYHot] = []
-    var model: DYPagedModel?
-    var lastRun = ""
-    var initialized = false
+    @Published var keyword = ""
+    @Published var suggestions: [DYSug] = []
+    @Published var hot: [DYHot] = []
+    @Published var model: DYPagedModel?
+    @Published var lastRun = ""
+    @Published var initialized = false
     // Keep the host suspended through the result player's dismissal animation.
-    var presentsVideo = false
+    @Published var presentsVideo = false
     /// 分类：当前选中的标签、细分词、各分类自己的分页（切分类不重拉已拉过的）
-    var tab: DYSearchTab = .general
-    var chip: String?
-    var guide: [String] = []
-    var generalUsers: [DYSearchUser] = []
-    var users: DYSearchPager<DYSearchUser>?
-    var lives: DYSearchPager<DYLiveRoom>?
-    var videos: DYPagedModel?
+    @Published var tab: DYSearchTab = .general
+    @Published var chip: String?
+    @Published var guide: [String] = []
+    @Published var generalUsers: [DYSearchUser] = []
+    @Published var users: DYSearchPager<DYSearchUser>?
+    @Published var lives: DYSearchPager<DYLiveRoom>?
+    @Published var videos: DYPagedModel?
     /// 点搜索时正在看的视频：拿它的「相关搜索」词当搜索框暗字，直接点搜索就搜这个词
     let context: DYAweme?
-    var hint: String?
+    @Published var hint: String?
 
     init(query: String = "", context: DYAweme? = nil) { initialQuery = query; self.context = context }
 
@@ -41,6 +42,9 @@ struct DYSearchPresentation: ViewModifier {
     var onOpen: () -> Void = {}
     @State private var allowsSplit = false
     @State private var measuredSplit = false
+    /// iOS 15 兼容：session 是可选 Binding 不能挂 @ObservedObject，
+    /// 靠订阅它的 objectWillChange 刷新 presentsVideo 相关的分栏 / 覆盖判断。
+    @State private var sessionTick = 0
 
     private var split: Bool { allowsSplit && session != nil }
     private var fullScreen: Binding<Bool> {
@@ -50,8 +54,10 @@ struct DYSearchPresentation: ViewModifier {
     }
 
     func body(content: Content) -> some View {
+        _ = sessionTick   // session 发布时重算 presentsVideo 相关判断（见 sessionTick）
         // Keep the video in the same position in the view tree while resizing.
-        GeometryReader { geometry in
+        // 显式 return：多语句函数体靠隐式返回时旧编译器会把首句推成 () 视图
+        return GeometryReader { geometry in
             HStack(spacing: 0) {
                 content
                     .frame(width: split ? geometry.size.width / 2 : geometry.size.width,
@@ -86,7 +92,7 @@ struct DYSearchPresentation: ViewModifier {
         .background {
             GeometryReader { proxy in
                 Color.clear
-                    .onGeometryChange(for: Bool.self) { geometry in
+                    .ddOnGeometryChange(for: Bool.self) { geometry in
                         DYDuoMetrics.isDuoHardware && geometry.size.width > geometry.size.height
                             && geometry.size.width >= 700 && geometry.size.height >= 600
                     } action: { measuredSplit = $0 }
@@ -96,17 +102,21 @@ struct DYSearchPresentation: ViewModifier {
         }
         // Moving search between its pane and cover would otherwise dismiss a
         // result player presented by that search view.
-        .onChange(of: measuredSplit, initial: true) { _, measured in
+        .ddOnChange(of: measuredSplit, initial: true) { _, measured in
             if session?.presentsVideo != true { allowsSplit = measured }
         }
-        .onChange(of: session?.presentsVideo == true) { _, playing in
+        .ddOnChange(of: session?.presentsVideo == true) { _, playing in
             if !playing { allowsSplit = measuredSplit }
         }
         // Publish the available layout before opening search, so the video does
         // not briefly deactivate/reactivate and lose a user's paused state.
-        .onChange(of: allowsSplit, initial: true) { _, value in isSplit = value }
+        .ddOnChange(of: allowsSplit, initial: true) { _, value in isSplit = value }
         .fullScreenCover(isPresented: fullScreen) {
             if let session { search(session) }
+        }
+        .onReceive(session?.objectWillChange.eraseToAnyPublisher()
+                   ?? Empty<Void, Never>().eraseToAnyPublisher()) { _ in
+            sessionTick &+= 1
         }
         #if DEBUG
         .overlay(alignment: .topLeading) { DYSearchPlaybackProbeView() }
@@ -128,12 +138,40 @@ struct DYSearchPresentation: ViewModifier {
     }
 }
 
+private struct DySearchCoversVideoKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+private struct DySearchPresentedKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+private struct DyOpenSearchKey: EnvironmentKey {
+    static let defaultValue: ((String) -> Void)? = nil
+}
+private struct DySearchInSplitPaneKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+private struct DyOpenLiveRoomKey: EnvironmentKey {
+    static let defaultValue: ((DYLiveRoom) -> Void)? = nil
+}
+
 extension EnvironmentValues {
-    @Entry var dySearchCoversVideo = false
-    @Entry var dySearchPresented = false
-    @Entry var dyOpenSearch: ((String) -> Void)? = nil
+    var dySearchCoversVideo: Bool {
+        get { self[DySearchCoversVideoKey.self] }
+        set { self[DySearchCoversVideoKey.self] = newValue }
+    }
+    var dySearchPresented: Bool {
+        get { self[DySearchPresentedKey.self] }
+        set { self[DySearchPresentedKey.self] = newValue }
+    }
+    var dyOpenSearch: ((String) -> Void)? {
+        get { self[DyOpenSearchKey.self] }
+        set { self[DyOpenSearchKey.self] = newValue }
+    }
     /// 搜索在 Duo 内屏左右分栏的右半屏：左缘是分界线，不做边缘返回
-    @Entry var dySearchInSplitPane = false
+    var dySearchInSplitPane: Bool {
+        get { self[DySearchInSplitPaneKey.self] }
+        set { self[DySearchInSplitPaneKey.self] = newValue }
+    }
 }
 
 struct DYHotSearchRow: View {
@@ -152,6 +190,16 @@ struct DYHotSearchRow: View {
         default: .secondary
         }
     }
+    /// Color.mix(with:by:) 是 iOS 18+；新系统走原 mix，iOS 15 用 accent 的 RGB 手动向白混 0.4
+    private var accentGradientStart: Color {
+        if #available(iOS 18, *) { return accent.mix(with: .white, by: 0.4) }
+        switch rank {
+        case 1: return Color(red: 1, green: 0.784, blue: 0.448)
+        case 2: return Color(red: 0.862, green: 0.868, blue: 0.904)
+        case 3: return Color(red: 0.922, green: 0.694, blue: 0.634)
+        default: return accent
+        }
+    }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -159,7 +207,7 @@ struct DYHotSearchRow: View {
                 if (1...3).contains(rank) {
                     Image(systemName: "hexagon.fill")
                         .resizable().scaledToFit()
-                        .foregroundStyle(LinearGradient(colors: [accent.mix(with: .white, by: 0.4), accent],
+                        .foregroundStyle(LinearGradient(colors: [accentGradientStart, accent],
                                                         startPoint: .topLeading, endPoint: .bottomTrailing))
                     Text(rank, format: .number).font(.footnote.bold().italic()).foregroundStyle(DDPalette.onMedia)
                 } else if rank <= 0 {
@@ -301,7 +349,7 @@ enum DYSearchGate {
                 let slot = max(Date(), nextSlot).addingTimeInterval(backoff)
                 nextSlot = slot.addingTimeInterval(spacing)
                 let wait = slot.timeIntervalSinceNow
-                if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+                if wait > 0 { try? await ddSleep(seconds: Double(wait)) }
                 last = try await op()
                 let status = (try? JSONSerialization.jsonObject(with: last) as? [String: Any])?["status"] as? Int
                 if !isThrottled(last), (status ?? 200) >= 0 {
@@ -341,24 +389,24 @@ extension DouyinBridge {
 
     static let searchGeneralJS = searchUserMap + #"""
     const r = await req('GET', '/aweme/v1/web/general/search/single/?' + sq('aweme_general'));
-    const d = parse(r.t) || {};
+    const rawD = parse(r.t); const d = (rawD && typeof rawD === 'object') ? rawD : { status_code: -999, status_msg: '搜索响应无法解析' };
     const data = Array.isArray(d.data) ? d.data : [];
     const items = data.filter(x => x && x.type === 1 && okA(x.aweme_info)).map(x => mapA(x.aweme_info));
     const users = data.filter(x => x && x.type === 4).flatMap(x => (x.user_list || []).map(u => uumap(u && u.user_info))).filter(Boolean);
     const guide = (d.guide_search_words || []).map(w => w && w.word).filter(w => typeof w === 'string' && w);
-    return JSON.stringify({ status: r.s, code: d.status_code ?? null, msg: d.status_msg || null, diag: diag(r, d), items, users, guide, cursor: nextCur(d), hasMore: !!d.has_more });
+    return ddStringify({ status: r.s, code: d.status_code ?? null, msg: d.status_msg || null, diag: diag(r, d), items, users, guide, cursor: nextCur(d), hasMore: !!d.has_more });
     """#
 
     static let searchUserJS = searchUserMap + #"""
     const r = await req('GET', '/aweme/v1/web/discover/search/?' + sq('aweme_user_web'));
-    const d = parse(r.t) || {};
+    const rawD = parse(r.t); const d = (rawD && typeof rawD === 'object') ? rawD : { status_code: -999, status_msg: '搜索响应无法解析' };
     const items = (d.user_list || []).map(u => uumap(u && u.user_info)).filter(Boolean);
-    return JSON.stringify({ status: r.s, code: d.status_code ?? null, msg: d.status_msg || null, diag: diag(r, d), items, cursor: nextCur(d), hasMore: !!d.has_more });
+    return ddStringify({ status: r.s, code: d.status_code ?? null, msg: d.status_msg || null, diag: diag(r, d), items, cursor: nextCur(d), hasMore: !!d.has_more });
     """#
 
     static let searchLiveJS = searchUserMap + #"""
     const r = await req('GET', '/aweme/v1/web/live/search/?' + sq('aweme_live'));
-    const d = parse(r.t) || {};
+    const rawD = parse(r.t); const d = (rawD && typeof rawD === 'object') ? rawD : { status_code: -999, status_msg: '搜索响应无法解析' };
     const items = (d.data || []).map(x => x && x.lives).filter(Boolean).map(l => {
       const room = typeof l.rawdata === 'string' ? parse(l.rawdata) : l.rawdata;
       if (!room) return null;
@@ -369,7 +417,7 @@ extension DouyinBridge {
         viewers: (room.stats && room.stats.user_count_str) || room.user_count_str || (room.user_count ? String(room.user_count) : ''),
         hls: su.hls_pull_url_map || {}, flv: compatibleLiveFLV(su), portrait: su.stream_orientation !== 2, def: su.default_resolution || null };
     }).filter(x => x && x.id && (Object.keys(x.hls).length || Object.keys(x.flv).length));
-    return JSON.stringify({ status: r.s, code: d.status_code ?? null, msg: d.status_msg || null, diag: diag(r, d), items, cursor: nextCur(d), hasMore: !!d.has_more });
+    return ddStringify({ status: r.s, code: d.status_code ?? null, msg: d.status_msg || null, diag: diag(r, d), items, cursor: nextCur(d), hasMore: !!d.has_more });
     """#
 
     private static func searchError(status: Int, code: Int?, msg: String?) -> Error? {
@@ -389,7 +437,7 @@ extension DouyinBridge {
             // 综合接口连接层失败时用官方视频搜索接口兜底出结果（用户卡/细分词这次没有，不编造）；
             // 未登录/验证类错误不兜底，照实报
             let loginOrVerify = p.code == 8 || p.code == 2483 || (p.msg ?? "").contains("未登录")
-            if allowFallback, !loginOrVerify, p.status < 0 || p.status != 200,
+            if allowFallback, !loginOrVerify, p.status < 0 || p.status != 200 || p.code == -999,
                let v = try? await search(kw, offset: offset) {
                 DYLiveModel.log("DDSEARCH general-fallback-video n=\(v.items.count)")
                 return (v.items, [], [], v.cursor, v.hasMore)
@@ -406,7 +454,7 @@ extension DouyinBridge {
         if let e = Self.searchError(status: p.status, code: p.code, msg: p.msg) {
             // 用户接口连接层失败时用综合搜索官方返回的用户卡兜底（第一页，hasMore=false 不假装能翻页）
             let loginOrVerify = p.code == 8 || p.code == 2483 || (p.msg ?? "").contains("未登录")
-            if !loginOrVerify, offset == "0", p.status < 0 || p.status != 200,
+            if !loginOrVerify, offset == "0", p.status < 0 || p.status != 200 || p.code == -999,
                let g = try? await searchGeneral(kw, offset: "0", allowFallback: false), !g.users.isEmpty {
                 DYLiveModel.log("DDSEARCH user-fallback-general n=\(g.users.count)")
                 return (g.users, "0", false)
@@ -435,7 +483,10 @@ extension DouyinBridge {
 
 extension EnvironmentValues {
     /// 搜索结果里点直播间：由推荐页宿主关掉搜索、切到直播频道进房。没有宿主（列表播放页）时不显示「直播」分类。
-    @Entry var dyOpenLiveRoom: ((DYLiveRoom) -> Void)? = nil
+    var dyOpenLiveRoom: ((DYLiveRoom) -> Void)? {
+        get { self[DyOpenLiveRoomKey.self] }
+        set { self[DyOpenLiveRoomKey.self] = newValue }
+    }
 }
 
 /// 分类标签栏（同官方：文字 + 选中下划线）
@@ -537,8 +588,8 @@ struct DYLoadOnScrollBottom: ViewModifier {
     @State private var userScrolled = false
     func body(content: Content) -> some View {
         content
-            .onScrollPhaseChange { _, phase in if phase == .interacting { userScrolled = true } }
-            .onChange(of: lastVisible && userScrolled) { _, ready in
+            .ddOnScrollInteracting { userScrolled = true }
+            .ddOnChange(of: lastVisible && userScrolled) { _, ready in
                 guard ready else { return }
                 userScrolled = false
                 load()
@@ -564,7 +615,7 @@ struct DYSearchUserList: View {
             }
         }
         .modifier(DYLoadOnScrollBottom(lastVisible: lastVisible) { Task { await pager.loadMore() } })
-        .onChange(of: pager.items.count) { _, _ in lastVisible = false }
+        .ddOnChange(of: pager.items.count) { _, _ in lastVisible = false }
         .task { if pager.items.isEmpty { await pager.loadMore() } }
     }
 }
@@ -589,7 +640,7 @@ struct DYSearchLiveList: View {
             DYSearchFooter(loading: pager.loading, error: pager.error, empty: pager.items.isEmpty)
         }
         .modifier(DYLoadOnScrollBottom(lastVisible: lastVisible) { Task { await pager.loadMore() } })
-        .onChange(of: pager.items.count) { _, _ in lastVisible = false }
+        .ddOnChange(of: pager.items.count) { _, _ in lastVisible = false }
         .task { if pager.items.isEmpty { await pager.loadMore() } }
     }
     private func cell(_ room: DYLiveRoom) -> some View {
@@ -603,7 +654,7 @@ struct DYSearchLiveList: View {
             }
             .overlay(alignment: .bottomLeading) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(room.title.isEmpty ? room.owner : room.title).font(.caption.weight(.semibold)).lineLimit(2, reservesSpace: true)
+                    Text(room.title.isEmpty ? room.owner : room.title).font(.caption.weight(.semibold)).ddLineLimitReserving(2)
                     Text(room.viewers.isEmpty ? room.owner : "\(room.owner) · \(room.viewers)人在看").font(.caption2).opacity(0.8).lineLimit(1)
                 }
                 .foregroundStyle(DDPalette.onMedia).padding(8)
@@ -614,8 +665,9 @@ struct DYSearchLiveList: View {
     }
 }
 
-/// 搜索直播网格封面：与主页网格同口径，抓真实直播流画面帧，
-/// 不用 room.cover 静态海报（与直播内容对不上）。
+
+/// 搜索直播网格封面：与主页网格同口径，官方封面仅占位垫底，
+/// 真实直播流画面帧抓到即替换（静态模式则直接用官方封面）。
 private struct DYSearchLiveCover: View {
     let room: DYLiveRoom
     @State private var image: UIImage?
@@ -632,7 +684,7 @@ private struct DYSearchLiveCover: View {
                     Image(uiImage: image).resizable().scaledToFill()
                         .frame(width: geo.size.width, height: geo.size.height).clipped()
                 }
-            } else {
+            } else if !DDLiveCoverMode.useStaticCover {
                 Text(failed ? "真实画面重试中" : "真实画面加载中")
                     .font(.caption2).foregroundStyle(.white.opacity(0.7))
             }
@@ -649,13 +701,13 @@ private struct DYSearchLiveCover: View {
             while !Task.isCancelled {
                 if let frame = await DDLiveFrameCover.shared.frame(for: live) {
                     image = frame; failed = false
-                    try? await Task.sleep(for: .seconds(DDLiveFrameCover.freshSeconds))
+                    try? await ddSleep(seconds: DDLiveFrameCover.freshSeconds)
                 } else {
                     if DDLiveFrameCover.shared.paused || DDLiveFrameCover.shared.scrollPaused {
-                        try? await Task.sleep(for: .seconds(1)); continue
+                        try? await ddSleep(seconds: 1); continue
                     }
                     if image == nil { failed = true }
-                    try? await Task.sleep(for: .seconds(DDLiveFrameCover.retrySeconds))
+                    try? await ddSleep(seconds: DDLiveFrameCover.retrySeconds)
                 }
             }
         }

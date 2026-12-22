@@ -1,15 +1,28 @@
 import SwiftUI
 import UIKit
 
+private struct DyExpandVideoCaptionKey: EnvironmentKey {
+    static let defaultValue: ((DYAweme) -> Void)? = nil
+}
+private struct DyExpandedCaptionIDKey: EnvironmentKey {
+    static let defaultValue: String? = nil
+}
+
 extension EnvironmentValues {
-    @Entry var dyExpandVideoCaption: ((DYAweme) -> Void)? = nil
-    @Entry var dyExpandedCaptionID: String? = nil
+    var dyExpandVideoCaption: ((DYAweme) -> Void)? {
+        get { self[DyExpandVideoCaptionKey.self] }
+        set { self[DyExpandVideoCaptionKey.self] = newValue }
+    }
+    var dyExpandedCaptionID: String? {
+        get { self[DyExpandedCaptionIDKey.self] }
+        set { self[DyExpandedCaptionIDKey.self] = newValue }
+    }
 }
 
 private enum DYCaptionText {
     static let basePointSize = 15.0
-    static let expandURL = URL(string: "douyixia://expand-caption")!
-    static let actionURL = URL(string: "douyixia://expand-caption?action=toggle")!
+    static let expandURL = URL(string: "\(DDBrand.urlScheme)://expand-caption")!
+    static let actionURL = URL(string: "\(DDBrand.urlScheme)://expand-caption?action=toggle")!
     static let expandSuffix = "\u{2060}…\u{00a0}展\u{2060}开"
 
     static func styled(_ text: String, hashtags: [String], foreground: Color, link: URL? = nil,
@@ -126,7 +139,7 @@ struct DYClassicExpandableTitle: View {
             .lineLimit(expanded ? nil : 2)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .ddOnGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .accessibilityIdentifier("douyin.description")
             .environment(\.openURL, OpenURLAction { url in
                 if url == DYCaptionText.expandURL || url == DYCaptionText.actionURL {
@@ -137,13 +150,13 @@ struct DYClassicExpandableTitle: View {
                 searchHashtag(name)
                 return .handled
             })
-            .onChange(of: previewLayout, initial: true) { old, layout in
+            .ddOnChange(of: previewLayout, initial: true) { old, layout in
                 if old.text != layout.text { expanded = false }
                 guard active else { return }
                 truncatedText = DYCaptionText.truncated(layout.text, hashtags: layout.hashtags,
                                                         width: layout.width, pointSize: layout.pointSize, maxLines: 2)
             }
-            .onChange(of: active) { _, now in
+            .ddOnChange(of: active) { _, now in
                 // 滑成当前页才补算截断点（邻页期间一直没算）
                 guard now, truncatedText == nil else { return }
                 truncatedText = DYCaptionText.truncated(text, hashtags: hashtagNames,
@@ -314,21 +327,21 @@ struct DYExpandableTitle: View {
                 .lineLimit(expanded ? nil : 1)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
+                .ddOnGeometryChange(for: CGFloat.self) { $0.size.height } action: { visibleHeight = $0 }
                 .background(alignment: .topLeading) {
                     if active {
                         Text(cap)
                             .fixedSize(horizontal: false, vertical: true)
-                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { fullHeight = $0 }
+                            .ddOnGeometryChange(for: CGFloat.self) { $0.size.height } action: { fullHeight = $0 }
                             .hidden().accessibilityHidden(true)
                     }
                 }
                 .accessibilityIdentifier("douyin.description")
                 .contentShape(Rectangle())
-                .onTapGesture { if canExpand { withAnimation(.snappy) { expanded.toggle() } } }
+                .onTapGesture { if canExpand { withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { expanded.toggle() } } }
             ZStack {
                 if canExpand {
-                    Button(expanded ? "收起" : "展开") { withAnimation(.snappy) { expanded.toggle() } }
+                    Button(expanded ? "收起" : "展开") { withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { expanded.toggle() } }
                         .font(.caption)
                         .foregroundStyle(secondary)
                         .fixedSize()
@@ -350,7 +363,7 @@ struct DYExpandableTitle: View {
             searchHashtag(name)
             return .handled
         })
-        .onChange(of: text) { expanded = false }
+        .ddOnChange(of: text) { _, _ in expanded = false }
     }
 }
 

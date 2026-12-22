@@ -1,4 +1,3 @@
-import PhotosUI
 import SwiftUI
 
 /// 聊天背景（按会话保存，本机）：预设渐变/纯色或相册图片。官方三项之一，纯本地不上传。
@@ -82,7 +81,6 @@ struct DYChatBackgroundView: View {
 struct DYChatBackgroundPicker: View {
     let conversationID: String
     @ObservedObject private var store = DYChatBackgroundStore.shared
-    @State private var picked: PhotosPickerItem?
     private let cols = [GridItem(.adaptive(minimum: 64), spacing: 10)]
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -91,7 +89,7 @@ struct DYChatBackgroundPicker: View {
                     Button { store.setPreset(p.id, for: conversationID) } label: {
                         VStack(spacing: 5) {
                             LinearGradient(colors: p.colors, startPoint: .top, endPoint: .bottom)
-                                .frame(height: 52).clipShape(.rect(cornerRadius: 10))
+                                .frame(height: 52).clipShape(RoundedRectangle(cornerRadius: 10))
                                 .overlay {
                                     if store.choice(conversationID) == p.id {
                                         Image(systemName: "checkmark.circle.fill").foregroundStyle(DDPalette.onMedia)
@@ -105,7 +103,9 @@ struct DYChatBackgroundPicker: View {
                     .accessibilityLabel("背景 \(p.name)")
                 }
             }
-            PhotosPicker(selection: $picked, matching: .images, photoLibrary: .shared()) {
+            DDPhotoPicker(onPick: { raw in
+                if let raw { store.setImage(raw, for: conversationID) }
+            }) {
                 Label("从相册选择", systemImage: "photo.on.rectangle")
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
@@ -115,15 +115,6 @@ struct DYChatBackgroundPicker: View {
             Text("只保存在本机这个会话里，不上传。").font(.footnote).foregroundStyle(DDPalette.textSecondary)
         }
         .padding(.horizontal, 18).padding(.vertical, 10)
-        .onChange(of: picked) { _, item in
-            guard let item else { return }
-            Task {
-                if let d = try? await item.loadTransferable(type: Data.self) {
-                    store.setImage(d, for: conversationID)
-                }
-                picked = nil
-            }
-        }
     }
 }
 
@@ -176,7 +167,7 @@ struct DYChatSearchPanel: View {
                                         .font(.caption2).foregroundStyle(DDPalette.textSecondary)
                                 }
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.vertical, 8).contentShape(.rect)
+                                .padding(.vertical, 8).contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             Divider()

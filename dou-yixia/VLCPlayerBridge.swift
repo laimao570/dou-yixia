@@ -203,7 +203,7 @@ final class VLCPlayerController: NSObject, VLCMediaPlayerDelegate, ObservableObj
         let epoch = callbackEpoch.current
         let limit = DYLivePlaybackGate.stopCompletionLimit
         stopWait = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(limit))
+            try? await ddSleep(seconds: Double(limit))
             guard interruptionRebuild, epoch == callbackEpoch.current else { return }
             interruptionRebuild = false
             stopInFlight = false
@@ -507,7 +507,7 @@ final class VLCPlayerController: NSObject, VLCMediaPlayerDelegate, ObservableObj
         stopWait?.cancel()
         let limit = DYLivePlaybackGate.stopCompletionLimit
         stopWait = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(limit))
+            try? await ddSleep(seconds: Double(limit))
             guard !Task.isCancelled else { return }
             let pending = replacement?.token == token
             guard DYLivePlaybackGate.shouldForceAssign(stopInFlight: stopInFlight, hasPending: pending, waited: limit) else { return }

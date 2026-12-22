@@ -59,9 +59,16 @@ struct DYTouchpadActionsKey: PreferenceKey {
     }
 }
 
+private struct DyTouchpadEngagedKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+
 extension EnvironmentValues {
     /// 半折叠下半屏正显示触控板：播放器不在画面上画弹幕，改推给触控板
-    @Entry var dyTouchpadEngaged = false
+    var dyTouchpadEngaged: Bool {
+        get { self[DyTouchpadEngagedKey.self] }
+        set { self[DyTouchpadEngagedKey.self] = newValue }
+    }
 }
 
 struct DYTouchpadPane: View {
@@ -145,7 +152,7 @@ struct DYTouchpadPane: View {
                     UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                     if dy > 0 { link.player?.lockBoost() } else { link.player?.unlockBoost() }
                 })
-            .onChange(of: holding) { _, on in
+            .ddOnChange(of: holding) { _, on in
                 if on {
                     guard !seeking else { return }
                     boostOn = true; lockDone = false

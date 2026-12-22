@@ -1,5 +1,4 @@
 import AVFoundation
-import PhotosUI
 import Speech
 import SwiftUI
 
@@ -12,7 +11,6 @@ struct DYChatComposer: View {
     @State private var plusOpen = false
     @State private var voiceMode = false
     @StateObject private var dictation = DYChatDictation()
-    @State private var pickedPhoto: PhotosPickerItem?
     @State private var photoDraft: DYCommentImageDraft?
     @State private var photoLoading = false
     @State private var photoError: String?
@@ -125,22 +123,18 @@ struct DYChatComposer: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("douyin.messages.composer")
         }
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { model.height = $0 }
+        .ddOnGeometryChange(for: CGFloat.self) { $0.size.height } action: { model.height = $0 }
         .animation(.easeOut(duration: 0.15), value: focused)
         .animation(.easeOut(duration: 0.2), value: emojiOpen)
         .animation(.easeOut(duration: 0.2), value: plusOpen)
         .animation(.easeOut(duration: 0.15), value: voiceMode)
-        .onChange(of: active) { _, active in if !active { focused = false; emojiOpen = false; plusOpen = false; dictation.cancel() } }
-        .onChange(of: focused) { _, focused in
+        .ddOnChange(of: active) { _, active in if !active { focused = false; emojiOpen = false; plusOpen = false; dictation.cancel() } }
+        .ddOnChange(of: focused) { _, focused in
             model.isEditing = focused
             if focused { emojiOpen = false; plusOpen = false }
         }
         .task(id: emojiOpen) {
             if emojiOpen, let bridge { await DYEmojiStore.shared.load(bridge: bridge) }
-        }
-        .onChange(of: pickedPhoto) { _, item in
-            guard let item else { return }
-            Task { await loadPhoto(item) }
         }
         .sheet(item: Binding(get: { photoDraft.map(DYChatPhotoConfirm.Item.init) }, set: { if $0 == nil { photoDraft = nil } })) { item in
             DYChatPhotoConfirm(image: item.draft.preview, sending: model.working,
@@ -152,8 +146,8 @@ struct DYChatComposer: View {
                         photoDraft = nil
                     }
                 })
-                .presentationDetents([.height(380)])
-                .presentationDragIndicator(.visible)
+                .ddPresentationDetents([.height(380)])
+                .ddPresentationDragIndicator(.visible)
                 .interactiveDismissDisabled(model.working)
         }
         .alert("图片不能发送", isPresented: Binding(get: { photoError != nil }, set: { if !$0 { photoError = nil } })) {
@@ -177,7 +171,7 @@ struct DYChatComposer: View {
     /// 加号面板：只放真能用的（相册发图 / 表情 / 语音转文字），不摆死按钮
     private var plusPanel: some View {
         HStack(spacing: 12) {
-            PhotosPicker(selection: $pickedPhoto, matching: .images, photoLibrary: .shared()) {
+            DDPhotoPicker(onPick: { raw in Task { await loadPhoto(raw) } }) {
                 plusItem("photo.on.rectangle", "相册")
             }
             .buttonStyle(.plain)
@@ -206,17 +200,19 @@ struct DYChatComposer: View {
         VStack(spacing: 6) {
             Image(systemName: icon).font(.system(size: 24, weight: .regular))
                 .frame(width: 56, height: 56)
-                .background(DDPalette.card, in: .rect(cornerRadius: 14))
+                .background(DDPalette.card, in: RoundedRectangle(cornerRadius: 14))
             Text(title).font(.caption).foregroundStyle(DDPalette.textSecondary)
         }
         .frame(width: 68)
-        .contentShape(.rect)
+        .contentShape(Rectangle())
     }
 
-    private func loadPhoto(_ item: PhotosPickerItem) async {
+    /// raw 是 DDPhotoPicker（PHPicker 桥接）回调的原始图片数据，
+    /// nil = 读取失败；用户取消选图不会走到这里。
+    private func loadPhoto(_ raw: Data?) async {
         photoLoading = true
-        defer { photoLoading = false; pickedPhoto = nil }
-        guard let raw = try? await item.loadTransferable(type: Data.self) else {
+        defer { photoLoading = false }
+        guard let raw else {
             photoError = "没能读取这张图片"
             return
         }
@@ -244,7 +240,7 @@ private struct DYChatEmojiPanel: View, Equatable {
                             Image(uiImage: img).resizable().scaledToFit()
                                 .frame(width: 30, height: 30)
                                 .frame(maxWidth: .infinity, minHeight: 40)
-                                .contentShape(.rect)
+                                .contentShape(Rectangle())
                         }
                     }
                     .buttonStyle(.plain)
@@ -259,7 +255,7 @@ private struct DYChatEmojiPanel: View, Equatable {
         .overlay(alignment: .bottomTrailing) {
             Button(action: onDelete) {
                 Image(systemName: "delete.left").font(.system(size: 18, weight: .regular))
-                    .frame(width: 52, height: 36).contentShape(.rect)
+                    .frame(width: 52, height: 36).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .ddLiquidGlassCapsule(interactive: false)
@@ -289,7 +285,7 @@ private struct DYChatPhotoConfirm: View {
             Image(uiImage: image)
                 .resizable().scaledToFit()
                 .frame(maxWidth: .infinity, maxHeight: 220)
-                .clipShape(.rect(cornerRadius: 12))
+                .clipShape(RoundedRectangle(cornerRadius: 12))
             HStack(spacing: 12) {
                 Button(role: .cancel, action: onCancel) { Text("取消").frame(maxWidth: .infinity) }
                     .ddGlassButton().controlSize(.large)
@@ -329,7 +325,8 @@ final class DYChatDictation: ObservableObject {
                     self.note = "语音识别没开权限，可在系统设置里打开"
                     return
                 }
-                AVAudioApplication.requestRecordPermission { [weak self] granted in
+                // AVAudioApplication 是 iOS 17+；iOS 15/16 用 AVAudioSession 的同名权限请求
+                let onPermission: @Sendable (Bool) -> Void = { [weak self] granted in
                     Task { @MainActor in
                         guard let self else { return }
                         guard granted else {
@@ -338,6 +335,11 @@ final class DYChatDictation: ObservableObject {
                         }
                         self.begin()
                     }
+                }
+                if #available(iOS 17.0, *) {
+                    AVAudioApplication.requestRecordPermission(completionHandler: onPermission)
+                } else {
+                    AVAudioSession.sharedInstance().requestRecordPermission(onPermission)
                 }
             }
         }
@@ -379,7 +381,7 @@ final class DYChatDictation: ObservableObject {
         teardown()
         // 识别结果常在松手后才补全最后一截：稍等再取
         Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(350))
+            try? await ddSleep(milliseconds: Double(350))
             let late = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
             done(late.isEmpty ? text : late)
             if late.isEmpty && text.isEmpty { note = "没听清，再试一次" }
