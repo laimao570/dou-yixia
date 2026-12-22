@@ -1168,11 +1168,19 @@ struct DYMessagesScreen: View {
                     guard let id = obj["id"] as? String, !id.isEmpty else { return }
                     Task { @MainActor in
                         do {
-                            let item = try await self.bridge.awemeDetail(id)
+                            // 网页聊天路径以前只走单条详情、失败只记日志没提示，看着就是点不开；
+                            // 与原生聊天同口径走多路兜底，失败给可见提示
+                            let card = self.nativeChat.sharedWorkCards.first(where: { $0.id == id })
+                            let item = try await self.bridge.awemeDetailShared(id: id, authorSec: card?.author.secUid,
+                                title: card?.desc ?? "", authorName: card?.author.name ?? "", authorUID: card?.author.uid)
                             self.videoPlay = DYMessagePlay(item: item)
-                            DYLiveModel.log("DDMSGVIDEO jump \(id) kind=\(item.images.isEmpty ? "video" : "gallery\(item.images.count)")")
+                            DYLiveModel.log("DDMSGVIDEO jump \(id) via=web kind=\(item.images.isEmpty ? "video" : "gallery\(item.images.count)")")
                         } catch {
                             DYLiveModel.log("DDMSGVIDEO detail fail \(id): \(error.localizedDescription)")
+                            let tip = "视频暂时打不开，请稍后再试"
+                            self.videoTip = tip
+                            try? await Task.sleep(for: .seconds(2))
+                            if self.videoTip == tip { self.videoTip = nil }
                         }
                     }
                 case "video-miss":
@@ -1707,7 +1715,7 @@ struct DYMessagesScreen: View {
         Task { @MainActor in
             do {
                 let card = nativeChat.sharedWorkCards.first(where: { $0.id == id })
-                let item = try await bridge.awemeDetailShared(id: id, authorSec: card?.author.secUid, title: card?.desc ?? "")
+                let item = try await bridge.awemeDetailShared(id: id, authorSec: card?.author.secUid, title: card?.desc ?? "", authorName: card?.author.name ?? "", authorUID: card?.author.uid)
                 var items = nativeChat.sharedWorkCards
                 if let i = items.firstIndex(where: { $0.id == id }) {
                     items[i] = item
@@ -2289,25 +2297,9 @@ struct DYMessagesScreen: View {
                 // 标题旁边同行，不再浮在列表中间挡会话。
                 Spacer(minLength: 0)
                 if floatingCategories {
-                    if showMessageSearch {
-                        messageSearchField
-                            .transition(.asymmetric(insertion: .scale(scale: 0.72, anchor: .trailing).combined(with: .opacity),
-                                                   removal: .scale(scale: 0.82, anchor: .trailing).combined(with: .opacity)))
-                    } else {
-                        Button { openMessageSearch() } label: {
-                            Image(systemName: "magnifyingglass")
-                                .font(.system(size: 17, weight: .semibold))
-                                .foregroundStyle(DDPalette.textPrimary)
-                                .frame(width: 40, height: 40).contentShape(Circle())
-                        }
-                        .buttonStyle(.plain).ddSystemGlassStatic(in: .circle)
-                        .transition(.scale(scale: 0.72, anchor: .trailing).combined(with: .opacity))
-                        .accessibilityLabel("搜索会话")
-                        .accessibilityIdentifier("douyin.messages.search.toggle")
-                    }
+                    messageSearchControl
                 }
             }
-            .animation(.spring(response: 0.28, dampingFraction: 0.86), value: showMessageSearch)
             .padding(.horizontal, 14)
             .frame(height: 52)
             .padding(.top, messageTopInset)
@@ -2420,33 +2412,51 @@ struct DYMessagesScreen: View {
         else { fanScrubBegan() }
     }
 
-    /// 标题同行搜索框（外圈同款静态玻璃，零采样不拖列表帧率；字高对比）。
-    private var messageSearchField: some View {
+    /// 标题同行搜索：单容器变形（外圈同款静态玻璃，零采样不拖列表帧率；字高对比）。
+    /// 旧写法圆钮与搜索框两个玻璃层、两个放大镜图标在右上角同时交叉淡入+缩放，
+    /// 半透明叠加成重影。改同一胶囊、同一图标只变宽度：收起 40 圆钮，
+    /// 展开撑满标题行，图标随左缘滑到框内，全程只有一份玻璃和一个图标。
+    private var messageSearchControl: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(DDPalette.textSecondary)
-            TextField("搜索会话", text: $messageSearchText)
-                .textFieldStyle(.plain).autocorrectionDisabled()
-                .focused($messageSearchFocused)
-                .submitLabel(.search)
-            if !messageSearchText.isEmpty {
-                Button { messageSearchText = "" } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundStyle(DDPalette.textSecondary)
-                }.buttonStyle(.plain).accessibilityLabel("清除搜索")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(showMessageSearch ? DDPalette.textSecondary : DDPalette.textPrimary)
+                .frame(width: showMessageSearch ? 20 : 40, height: 40)
+            if showMessageSearch {
+                TextField("搜索会话", text: $messageSearchText)
+                    .textFieldStyle(.plain).autocorrectionDisabled()
+                    .focused($messageSearchFocused)
+                    .submitLabel(.search)
+                    .transition(.opacity)
+                if !messageSearchText.isEmpty {
+                    Button { messageSearchText = "" } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(DDPalette.textSecondary)
+                    }.buttonStyle(.plain).accessibilityLabel("清除搜索")
+                }
+                Button { closeMessageSearch() } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(DDPalette.textPrimary)
+                        .frame(width: 26, height: 26).contentShape(Circle())
+                }.buttonStyle(.plain).accessibilityLabel("关闭搜索")
             }
-            Button { closeMessageSearch() } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(DDPalette.textPrimary)
-                    .frame(width: 26, height: 26).contentShape(Circle())
-            }.buttonStyle(.plain).accessibilityLabel("关闭搜索")
         }
-        .padding(.leading, 12).padding(.trailing, 5)
+        .padding(.leading, showMessageSearch ? 12 : 0)
+        .padding(.trailing, showMessageSearch ? 5 : 0)
         .frame(height: 40)
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: showMessageSearch ? .infinity : 40)
         .ddSystemGlassStatic(in: .capsule)
-        .accessibilityIdentifier("douyin.messages.search")
+        .overlay {
+            if !showMessageSearch {
+                Button { openMessageSearch() } label: {
+                    Color.clear.contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("搜索会话")
+                .accessibilityIdentifier("douyin.messages.search.toggle")
+            }
+        }
+        .accessibilityIdentifier(showMessageSearch ? "douyin.messages.search" : "douyin.messages.search.control")
     }
 
     private func openMessageSearch() {
@@ -2561,7 +2571,7 @@ struct DYMessagesScreen: View {
                 .modifier(DYDraggableSearchButton(storageKey: DYFloatingSearch.messagesKey, diameter: 58,
                                                   onTap: fanMainTap,
                                                   onDragStart: { collapseCategoryFan() },
-                                                  fanExpanded: showCategoryFan, holdDuration: 0.08,
+                                                  fanExpanded: showCategoryFan, holdDuration: 0.18, tapThroughScrub: true,
                                                   // 底栏胶囊顶距底 84，圆钮底边不拖进胶囊区
                                                   bottomClearance: bottomContentInset + 20,
                                                   onFanScrubBegan: fanScrubBegan,
@@ -6112,9 +6122,11 @@ private struct DYChatWorkPlayer: View {
     @MainActor private func resolve(_ id: String) {
         guard !resolved.contains(id), !failed.contains(id) else { return }
         resolved.insert(id)
+        let card = playback.items.first(where: { $0.id == id })
         Task {
             do {
-                let item = try await bridge.awemeDetail(id)
+                let item = try await bridge.awemeDetailShared(id: id, authorSec: card?.author.secUid,
+                    title: card?.desc ?? "", authorName: card?.author.name ?? "", authorUID: card?.author.uid)
                 if let i = playback.items.firstIndex(where: { $0.id == id }) { playback.items[i] = item }
             } catch {
                 resolved.remove(id)

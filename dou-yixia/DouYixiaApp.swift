@@ -170,6 +170,8 @@ struct DouYixiaApp: App {
     @AppStorage(DDAppearance.key) private var appearance = DDAppearance.system.rawValue
     /// 进直播间 / 沉浸模式隐藏时间 / 信号：只能挂在根上才生效（页面嵌在分页容器里，它自己的 statusBarHidden 传不到窗口）
     @ObservedObject private var statusBar = DDStatusBarPolicy.shared
+    /// 冷启动开屏只播一次；回前台不重播，首页在开屏底下照常加载。
+    @State private var showLaunchSplash = DDLaunchSplash.shouldShow
 
     init() {
         // 1.2.6 全改名迁移最先跑，早于任何设置 / 账号读取
@@ -264,6 +266,10 @@ struct DouYixiaApp: App {
             // 只挂 onChange 等于没有「启动补发」——2.2.0 真机就是不发的这个现象。bootstrap 内部只跑一次。
             .task {
                 await DYStreakKeeper.shared.bootstrap()
+            }
+            if showLaunchSplash {
+                DDLaunchSplash { showLaunchSplash = false }
+                    .zIndex(10)
             }
             }
         }

@@ -415,6 +415,11 @@ struct DYDraggableSearchButton: ViewModifier {
     var fanExpanded: Bool = false
     /// 长按进入扇形滑选的等待时长（视频菜单传更短值，减少点按迟滞感）
     var holdDuration: TimeInterval = 0.22
+    /// 轻点本身就是展开扇形的界面（消息页头像内圈）：长按判定再快，
+    /// 正常点按（80~300ms）也会先被判进滑选、松手又回收，看着像点不动。
+    /// 打开后：滑选态在 0.35 秒内于内圈松手按轻点算，展开保持；
+    /// 真长按（>0.35 秒）滑选松手回收口径不变。
+    var tapThroughScrub = false
     /// 按钮底边距屏幕底的最小留白：消息页圆钮在内容层、底栏胶囊盖在
     /// 上面，拖进胶囊区会被盖住点不动，钳住不让拖进去（旧存位也钳回）
     var bottomClearance: CGFloat = 0
@@ -439,6 +444,7 @@ struct DYDraggableSearchButton: ViewModifier {
          onDragStart: @escaping () -> Void = {},
          fanExpanded: Bool = false,
          holdDuration: TimeInterval = 0.22,
+         tapThroughScrub: Bool = false,
          bottomClearance: CGFloat = 0,
          onFanScrubBegan: (() -> Void)? = nil,
          onFanScrubChanged: ((CGSize) -> Void)? = nil,
@@ -451,6 +457,7 @@ struct DYDraggableSearchButton: ViewModifier {
         self.onDragStart = onDragStart
         self.fanExpanded = fanExpanded
         self.holdDuration = holdDuration
+        self.tapThroughScrub = tapThroughScrub
         self.bottomClearance = bottomClearance
         self.onFanScrubBegan = onFanScrubBegan
         self.onFanScrubChanged = onFanScrubChanged
@@ -506,7 +513,7 @@ struct DYDraggableSearchButton: ViewModifier {
                         dragTranslation = .zero
                         dragging = false
                     },
-                    fanExpanded: fanExpanded, holdDuration: holdDuration,
+                    fanExpanded: fanExpanded, holdDuration: holdDuration, tapThroughScrub: tapThroughScrub,
                     onFanScrubBegan: onFanScrubBegan.map { began in
                         { scrubbingVisual = true; began() }
                     },
@@ -571,6 +578,7 @@ private struct DYSearchGestureOverlay: UIViewRepresentable {
     var onDragEnded: () -> Void
     var fanExpanded: Bool = false
     var holdDuration: TimeInterval = 0.22
+    var tapThroughScrub = false
     var onFanScrubBegan: (() -> Void)? = nil
     var onFanScrubChanged: ((CGSize) -> Void)? = nil
     var onFanScrubEnded: ((CGSize) -> Void)? = nil
@@ -596,6 +604,7 @@ private struct DYSearchGestureOverlay: UIViewRepresentable {
         v.onDragEnded = onDragEnded
         v.fanExpanded = fanExpanded
         v.holdDuration = holdDuration
+        v.tapThroughScrub = tapThroughScrub
         v.onFanScrubBegan = onFanScrubBegan
         v.onFanScrubChanged = onFanScrubChanged
         v.onFanScrubEnded = onFanScrubEnded
@@ -613,6 +622,7 @@ private final class DYSearchGestureView: UIView, UIGestureRecognizerDelegate {
     var onDragEnded: () -> Void = {}
     var fanExpanded: Bool = false
     var holdDuration: TimeInterval = 0.22
+    var tapThroughScrub = false
     var onFanScrubBegan: (() -> Void)? = nil
     var onFanScrubChanged: ((CGSize) -> Void)? = nil
     var onFanScrubEnded: ((CGSize) -> Void)? = nil
@@ -746,7 +756,14 @@ private final class DYSearchGestureView: UIView, UIGestureRecognizerDelegate {
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 onDragEnded()
             case .scrub:
-                if onFanScrubBegan != nil { onFanScrubEnded?(scrubOffset) }
+                // 消息页头像内圈：0.35 秒内在内圈松手是轻点不是长按滑选，
+                // 先回收滑选态再走轻点展开，展开保持不闪退；再点内圈回收。
+                if tapThroughScrub,
+                   Date().timeIntervalSince(startTime) < 0.35,
+                   hypot(scrubOffset.width, scrubOffset.height) <= diameter / 2 + 10 {
+                    onFanScrubCancelled?()
+                    onTap()
+                } else if onFanScrubBegan != nil { onFanScrubEnded?(scrubOffset) }
             }
             mode = .undecided
             scrubOffset = .zero
@@ -1142,10 +1159,11 @@ struct DYBottomBarItem: View, Equatable {
                 Text(title).font(.caption2.weight(selected ? .semibold : .regular))
             }
             .foregroundStyle(selected ? ink : subInk)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 7)
+            // 点按区撑满胶囊全高（原只有中间约 42pt，点胶囊上下沿无反应）；
+            // 选中内胶囊仍上下内缩，观感不变
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
-                if selected { Capsule().fill(DDPalette.glassSelected).padding(.horizontal, 2) }
+                if selected { Capsule().fill(DDPalette.glassSelected).padding(.horizontal, 2).padding(.vertical, 7) }
             }
             .contentShape(.rect)
         }

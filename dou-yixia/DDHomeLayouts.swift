@@ -93,12 +93,18 @@ struct DDLayoutModeButton: View {
     @AppStorage(DDHomeLayout.key) private var raw = DDHomeLayout.douyin.rawValue
     @AppStorage(DDHomeLayout.switchEnabledKey) private var switchEnabled = true
     @State private var open = false
+    /// 菜单刚被系统点外关闭的时刻：点锚点时系统先关菜单、按钮动作后到，
+    /// 这一下不能又把菜单打开（再次点击不退回的根因之一）
+    @State private var lastDismissedAt = Date.distantPast
     private var current: DDHomeLayout { DDHomeLayout(rawValue: raw) ?? .douyin }
 
     var body: some View {
         // 开关关闭：左上角不显示（此时已固定抖音，不需要返回入口）
         if switchEnabled {
-            Button { open = true } label: {
+            Button {
+                if open { open = false }
+                else if Date().timeIntervalSince(lastDismissedAt) > 0.25 { open = true }
+            } label: {
                 if dock {
                     VStack(spacing: 3) {
                         Image(systemName: current.symbol)
@@ -106,8 +112,7 @@ struct DDLayoutModeButton: View {
                         Text("布局").font(.caption2)
                     }
                     .foregroundStyle(DDPalette.textSecondary)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 7)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(.rect)
                 } else {
                     Image(systemName: current.symbol)
@@ -125,6 +130,7 @@ struct DDLayoutModeButton: View {
                 menu.presentationCompactAdaptation(.popover)
             }
             .onChange(of: open) { _, isOpen in
+                if !isOpen { lastDismissedAt = Date() }
                 guard dock else { return }
                 if isOpen { DYBottomBarReveal.shared.hold() } else { DYBottomBarReveal.shared.releaseHold() }
             }
@@ -432,13 +438,11 @@ struct DDLayoutHomeView: View {
     @State private var channel: DDHomeChannel = .recommend
     /// Netflix 海报下当前页签，默认全部（与原「全部推荐」落点一致）
     @State private var homeSection: DDHomeSection = .recommend
-    /// Netflix 顶部热搜轮播：官方热搜词全量 + 每词官方搜索首条可播视频
-    @State private var hotWords: [DYHot] = []
-    @State private var hotItems: [String: DYAweme] = [:]
-    @State private var hotResolving: Set<String> = []
-    @State private var hotTapLoading: String? = nil
-    @State private var hotLoading = false
-    @State private var hotLoaded = false
+    /// Netflix 顶部海报：每日随机 40 张横屏壁纸（洋洋 2026-12-22，
+    /// 热搜海报去掉、文字去掉，其他不动）
+    @State private var wallpapers: [DDWallpaper] = []
+    @State private var wallpaperLoading = false
+    @State private var wallpaperLoaded = false
     @AppStorage(DDHomeLayout.switchEnabledKey) private var layoutSwitchEnabled = true
     /// 「推荐里插入直播间」开关（默认关）：关时推荐网格不含直播，拨动立即重算
     @AppStorage(DYFeedExtras.liveKey) private var feedLiveOn = false
@@ -552,7 +556,7 @@ struct DDLayoutHomeView: View {
             ZStack {
                 VStack(spacing: 0) {
                     // 洋洋大改：布局按钮下放底栏；Bilibili/YouTube 顶部
-                    // 与 Netflix 海报下同口径页签行，Netflix 热搜顶到头
+                    // 与 Netflix 海报下同口径页签行，Netflix 壁纸海报顶到头
                     if layout != .douyin && mainTab == .home { topBar }
                     content
                 }
@@ -770,7 +774,7 @@ struct DDLayoutHomeView: View {
             }
             prefetchCovers()
             feed.showToast("已刷新")
-            if layout == .douyin { Task { await loadHot(force: true) } }
+            if layout == .douyin { Task { await loadWallpapers() } }
         case .follow:
             let m = followHolder.model(bridge)
             let before = m.items.first?.id
@@ -875,9 +879,7 @@ struct DDLayoutHomeView: View {
     private func prefetchCovers() {
         // 与展示同尺寸才命中同一缓存键；只预取首屏附近，不整表抢解码
         let heroURLs = layout == .douyin
-            ? hotWords.prefix(6).compactMap { hot in
-                hot.cover.flatMap(URL.init(string:)) ?? hotItems[hot.word]?.coverURLs.first
-              }
+            ? wallpapers.prefix(6).compactMap { URL(string: $0.imageURL) }
             : []
         // 时间线大图按 900 预取（与 DDTimelineRow 同缓存键），以前只预取
         // 420 缩略图，滚到时还要重下大图；头像 144 一并预取。
@@ -1346,8 +1348,8 @@ struct DDLayoutHomeView: View {
             if !homeAppeared {
                 withAnimation(.spring(response: 0.55, dampingFraction: 0.85)) { homeAppeared = true }
             }
-            // 顶部热搜静态海报：首次露面后台拉官方热搜，不挡首帧
-            if !hotLoaded { Task { await loadHot() } }
+            // 顶部壁纸海报：首次露面后台拉当日 40 张，不挡首帧
+            if !wallpaperLoaded { Task { await loadWallpapers() } }
         }
     }
 
@@ -1573,267 +1575,73 @@ struct DDLayoutHomeView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// 顶部热搜静态海报（洋洋 2026-12-21 明确改静态，以本次为准）：
-    /// 官方热搜全部显示，海报内不播视频、不预拉起播；静态封面优先
-    /// 官方热搜词自带封面（word_cover），没有才用对应条封面，
-    /// 都没有深色垫底不空白，封面与热搜词始终对应。
-    /// 对应条只解析元数据（副标题/无词封面时补封面/点开进全屏）：
-    /// 优先官方代表作品（group_id 详情），没有才逐词官方搜索且
-    /// 必须通过对应校验，不拿无关视频凑、不串到别的词。
-    /// 左右滑/自动轮播切换，显示原排名 + 热度 + 热搜词 + 副标题。
-    private var hotPosters: [(rank: Int, hot: DYHot, item: DYAweme?)] {
-        hotWords.enumerated().map { index, hot in
-            let item = hotItems[hot.word].flatMap { candidate -> DYAweme? in
-                guard candidate.live == nil,
-                      DDNetflixPreviewPlayer.url(for: candidate) != nil,
-                      candidate.id == hot.groupID
-                        || Self.hotMatches(word: hot.word, item: candidate)
-                else { return nil }
-                return candidate
-            }
-            return (rank: index, hot: hot, item: item)
-        }
+    /// 顶部壁纸海报（洋洋 2026-12-22）：每日随机 40 张横屏壁纸，
+    /// 每 6 秒一张循环，手动左右滑重置计时；热搜与全部叠加文字
+    /// （标题/热度/页码）去掉，只留画面。海报框尺寸、切割铺满、
+    /// 下方页签与网格全部原样不动。
+    private func loadWallpapers() async {
+        if wallpaperLoading { return }
+        if wallpaperLoaded, !wallpapers.isEmpty { return }
+        wallpaperLoading = true
+        defer { wallpaperLoading = false }
+        let items = await DDWallpaperPoster.dailyWallpapers()
+        guard !items.isEmpty else { return }
+        wallpapers = items
+        wallpaperLoaded = true
+        if heroIndex >= items.count { heroIndex = 0; heroScrollID = 0 }
+        prefetchWallpaper(around: heroIndex)
     }
 
-    /// 热搜词与视频对应校验：标题/话题归一化后包含整词，或词中过半
-    /// 有效字都出现在标题/话题里（热搜词常是标题的缩写，如「2027考研开考」
-    /// 对「2027考研今日开考…」）。官方搜索偶尔把无关热门视频排前面，
-    /// 这类不对应的直接跳过，不拿来凑海报。
-    static func hotMatches(word: String, item: DYAweme) -> Bool {
-        func norm(_ t: String) -> String {
-            String(t.lowercased().unicodeScalars.filter {
-                CharacterSet.alphanumerics.contains($0)
-            }.map(Character.init))
-        }
-        let w = norm(word)
-        guard w.count >= 2 else { return false }
-        let hay = norm(item.desc + " " + (item.hashtagNames ?? []).joined(separator: " "))
-        if hay.contains(w) { return true }
-        // 不再用两字片段+40%放宽：会把只沾边的话题视频当对应，海报封面与内容不匹配。
-        let chars = Set(w)
-        guard !chars.isEmpty else { return false }
-        let hit = chars.filter { hay.contains($0) }.count
-        return Double(hit) / Double(chars.count) >= 0.6
-    }
-
-    /// 热度千分位完整显示（如 9,245,152），不缩写、不截断。
-    static func hotHeatText(_ value: Int) -> String {
-        let digits = String(abs(value))
-        var out = ""
-        for (i, ch) in digits.enumerated() {
-            if i > 0, (digits.count - i) % 3 == 0 { out += "," }
-            out.append(ch)
-        }
-        return (value < 0 ? "-" : "") + out
-    }
-
-    private func loadHot(force: Bool = false) async {
-        if hotLoading { return }
-        if hotLoaded, !force { return }
-        hotLoading = true
-        defer { hotLoading = false }
-        let words = await bridge.hotSearch()
-        guard !words.isEmpty else {
-            // 热搜拉不到就保留旧轮播数据，不把海报清空
-            if hotWords.isEmpty { hotLoaded = true }
-            return
-        }
-        hotWords = words
-        hotLoaded = true
-        if heroIndex >= words.count { heroIndex = 0; heroScrollID = 0 }
-        // 全部热搜立刻上静态海报（官方词封面）；只给当前页+下一页
-        // 解析对应条元数据，不再逐词串行搜索 50 次抢桥接拖慢首屏。
-        prefetchCovers()
-        await ensureHotPosterMeta()
-    }
-
-    /// 给指定热搜词解析对应条（只取元数据，不起播）：官方代表作品
-    /// 详情优先；无代表作品才官方搜索，并只选标题/话题与词对应的条目。
-    @discardableResult
-    private func ensureHotItem(_ hot: DYHot) async -> DYAweme? {
-        if let cached = hotItems[hot.word], cached.live == nil,
-           DDNetflixPreviewPlayer.url(for: cached) != nil,
-           cached.id == hot.groupID || Self.hotMatches(word: hot.word, item: cached) {
-            return cached
-        }
-        guard !hotResolving.contains(hot.word) else { return nil }
-        hotResolving.insert(hot.word)
-        defer { hotResolving.remove(hot.word) }
-        if let groupID = hot.groupID, !groupID.isEmpty,
-           let detail = try? await bridge.awemeDetail(groupID),
-           detail.live == nil, DDNetflixPreviewPlayer.url(for: detail) != nil {
-            hotItems[hot.word] = detail
-            return detail
-        }
-        var offset = "0"
-        for _ in 0..<2 {
-            guard let r = try? await bridge.search(hot.word, offset: offset) else { break }
-            if let first = r.items.first(where: {
-                $0.live == nil && DDNetflixPreviewPlayer.url(for: $0) != nil
-                    && Self.hotMatches(word: hot.word, item: $0)
-            }) {
-                hotItems[hot.word] = first
-                return first
-            }
-            guard r.hasMore, !r.cursor.isEmpty, r.cursor != offset else { break }
-            offset = r.cursor
-        }
-        return nil
-    }
-
-    /// 只给当前页+下一页并行解析对应条元数据（副标题/补封面/点开
-    /// 即进对应视频），海报本身静态、不建播放器、不拉视频流。
-    /// 1/51 置顶词常无 word_cover，靠对应条封面打底不再空白只有标题。
-    private func ensureHotPosterMeta() async {
-        let posters = hotPosters
-        guard posters.indices.contains(heroIndex) else { return }
-        let wanted = [heroIndex, heroIndex + 1]
-            .filter { posters.indices.contains($0) }
-        await withTaskGroup(of: Void.self) { group in
-            for i in wanted {
-                let hot = posters[i].hot
-                group.addTask { @MainActor in
-                    _ = await self.ensureHotItem(hot)
-                }
-            }
+    /// 只预取当前张 + 下一张，与展示同像素命中同一缓存键。
+    private func prefetchWallpaper(around index: Int) {
+        let urls = [index, index + 1]
+            .filter { wallpapers.indices.contains($0) }
+            .compactMap { URL(string: wallpapers[$0].imageURL) }
+        guard !urls.isEmpty else { return }
+        Task.detached(priority: .userInitiated) {
+            for u in urls { _ = await ImageCache.shared.loadThumb(u, maxPixel: 828) }
         }
     }
 
     private var heroCarousel: some View {
-        // 热搜全部显示静态海报：官方词封面优先、对应条封面兜底，
-        // 海报内不播视频；点按才进对应条全屏（洋洋 2026-12-21）。
-        let posters = hotPosters
-        // 页宽页高写死为容器实测宽：此前只给 maxWidth/aspectRatio，
-        // 封面原图尺寸把整页撑得比屏宽/比轮播框高，左下文字被推到
-        // 右边缘切掉、或沉到框外看不见（5/51、9/51 无热度标题）。
+        // 页宽页高写死为容器实测宽（同原热搜海报框，不动尺寸）：
+        // 壁纸等比切割铺满整页框，无留白、不拉伸变形。
         let heroH = min(max(contentWidth * 0.78, 260), 420)
         return ZStack(alignment: .bottomLeading) {
-            if !posters.isEmpty {
+            if wallpapers.isEmpty {
+                // 拉取中/无网无缓存：同高深色垫底，版式不跳、不放文字
+                LinearGradient(colors: [Color.black.opacity(0.85), Color.black.opacity(0.55)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                    .frame(width: contentWidth, height: heroH)
+                    .clipped()
+            } else {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: 0) {
-                        ForEach(Array(posters.enumerated()), id: \.element.hot.id) { index, poster in
-                            let hot = poster.hot
-                            let item = poster.item
-                            Button {
-                                guard hotTapLoading == nil else { return }
-                                hotTapLoading = hot.word
-                                Task {
-                                    defer { hotTapLoading = nil }
-                                    // 视频还没按需拉到就先拉对应条，拉到再进全屏
-                                    var resolvedItem = item
-                                    if resolvedItem == nil {
-                                        resolvedItem = await ensureHotItem(hot)
-                                    }
-                                    guard let item = resolvedItem else {
-                                        // 拉不到对应视频不再死等弹提示：
-                                        // 直接打开该热搜词的官方搜索页，点海报必有响应
-                                        DYSearchSession.transition {
-                                            searchSession = DYSearchSession(query: hot.word)
-                                        }
-                                        return
-                                    }
-                                    // 热搜视频不在当前页签流里：插推荐流首并按推荐频道进沉浸定位
-                                    DDRecommendRanker.shared.recordClick(item)
-                                    if !feed.items.contains(where: { $0.id == item.id }) {
-                                        feed.items.insert(item, at: 0)
-                                    }
-                                    lastPlayedID = item.id
-                                    onImmersive("recommend", item.id)
-                                }
-                            } label: {
-                                ZStack(alignment: .bottomLeading) {
-                                    // 静态封面：官方 word_cover 优先（与热搜词天然对应），
-                                    // 没有才用对应条自己的封面；都没有/加载失败深色垫底，
-                                    // 不空白、不拿别的词的图凑（洋洋 2026-12-21）。
-                                    // 切割铺满（洋洋 2026-12-22）：scaledToFill
-                                    // 等比放大裁切铺满整页框，无留白、不拉伸变形；
-                                    // 页框写死实测宽高，裁切只在框内，左下标题与
-                                    // 右下热搜在上层完整显示，不随封面尺寸漂移。
-                                    CachedAsyncImage(url: hot.cover.flatMap(URL.init(string:))
-                                                            ?? item?.coverURLs.first,
-                                                     thumbnailMaxPixel: 828) { image in
-                                        image.resizable().scaledToFill()
-                                            .frame(width: contentWidth, height: heroH)
-                                            .clipped()
-                                    } placeholder: {
-                                        LinearGradient(colors: [Color.black.opacity(0.85), Color.black.opacity(0.55)],
-                                                       startPoint: .topLeading, endPoint: .bottomTrailing)
-                                    }
-                                    .frame(width: contentWidth, height: heroH)
-                                    .clipped()
-                                    // 不做视差/缩放：翻页时整页平移，
-                                    // 标题完整跟随页面，不被切掉首字/半截。
-                                    LinearGradient(stops: [.init(color: .clear, location: 0.45),
-                                                           .init(color: .black.opacity(0.62), location: 0.86),
-                                                           .init(color: bg, location: 1)],
-                                                   startPoint: .top, endPoint: .bottom)
+                        ForEach(Array(wallpapers.enumerated()), id: \.element.id) { index, wallpaper in
+                            ZStack(alignment: .bottomLeading) {
+                                CachedAsyncImage(url: URL(string: wallpaper.imageURL),
+                                                 thumbnailMaxPixel: 828) { image in
+                                    image.resizable().scaledToFill()
                                         .frame(width: contentWidth, height: heroH)
-                                    VStack(spacing: 0) {
-                                        Spacer(minLength: 0)
-                                        HStack(alignment: .bottom, spacing: 12) {
-                                        VStack(alignment: .leading, spacing: 6) {
-                                        Text(hot.word)
-                                            .font(.title2.weight(.bold)).foregroundStyle(DDPalette.onMedia)
-                                            .multilineTextAlignment(.leading)
-                                            .lineLimit(2)
-                                            // 左右各留 2pt 字面安全边，首字字形不贴边被切；
-                                            // 强制按可用宽换行，不横向溢出（同缩略标题口径）。
-                                            .padding(.horizontal, 2)
-                                            .fixedSize(horizontal: false, vertical: true)
-                                            .frame(maxWidth: contentWidth * 0.58, alignment: .leading)
-                                            .shadow(color: .black.opacity(0.5), radius: 4)
-                                        // 副标题常占一行高：对应条解析到才显字，
-                                        // 没解析到留空行，标题块高度不跳、页码不压字。
-                                        Text(item?.cardTitle ?? " ")
-                                            .font(.subheadline).foregroundStyle(DDPalette.onMedia.opacity(0.85))
-                                            .multilineTextAlignment(.leading)
-                                            .lineLimit(1)
-                                            .padding(.horizontal, 2)
-                                            .fixedSize(horizontal: false, vertical: true)
-                                            .frame(maxWidth: contentWidth * 0.58, alignment: .leading)
-                                            .opacity(item == nil ? 0 : 1)
-                                            .accessibilityHidden(item == nil)
-                                        }
-                                        Spacer(minLength: 0)
-                                        // 右下方热搜字样保留（洋洋 2026-12-22）：
-                                        // 热搜排名+热度固定右下，页码在其下方。
-                                        VStack(alignment: .trailing, spacing: 6) {
-                                            Text(hot.pos == nil ? "热搜 · 置顶" : "热搜 \(poster.rank + 1)")
-                                                .font(.caption.weight(.bold)).foregroundStyle(DDPalette.onMedia)
-                                                .lineLimit(1).fixedSize(horizontal: true, vertical: false)
-                                                .padding(.horizontal, 10).padding(.vertical, 4)
-                                                .background(Capsule().fill(Color.red))
-                                            if hot.hot > 0 {
-                                                Text(Self.hotHeatText(hot.hot))
-                                                    .font(.caption.weight(.semibold)).foregroundStyle(DDPalette.onMedia)
-                                                    .lineLimit(1).fixedSize(horizontal: true, vertical: false)
-                                                    .padding(.horizontal, 8).padding(.vertical, 4)
-                                                    .background(Capsule().fill(Color.black.opacity(0.35)))
-                                            }
-                                        }
-                                        }
-                                    }
-                                    // 左下标题完整、右下热搜完整：左右 20，
-                                    // 底部 36 给页码留位，整块在页框内。
-                                    .padding(.horizontal, 20)
-                                    .padding(.bottom, 36)
-                                    .frame(width: contentWidth, height: heroH)
+                                        .clipped()
+                                } placeholder: {
+                                    LinearGradient(colors: [Color.black.opacity(0.85), Color.black.opacity(0.55)],
+                                                   startPoint: .topLeading, endPoint: .bottomTrailing)
                                 }
                                 .frame(width: contentWidth, height: heroH)
                                 .clipped()
-                                .overlay {
-                                    if hotTapLoading == hot.word {
-                                        ProgressView().tint(.white)
-                                            .padding(14)
-                                            .background(Circle().fill(Color.black.opacity(0.4)))
-                                    }
-                                }
-                                .contentShape(.rect)
+                                // 底部渐变融进页面底色（原海报同款），无文字
+                                LinearGradient(stops: [.init(color: .clear, location: 0.45),
+                                                       .init(color: .black.opacity(0.62), location: 0.86),
+                                                       .init(color: bg, location: 1)],
+                                               startPoint: .top, endPoint: .bottom)
+                                    .frame(width: contentWidth, height: heroH)
                             }
-                            .buttonStyle(.plain)
                             .frame(width: contentWidth, height: heroH)
+                            .clipped()
+                            .contentShape(.rect)
                             .id(index)
-                            .accessibilityLabel("热搜第\(poster.rank + 1)，\(hot.word)")
+                            .accessibilityLabel("壁纸")
                         }
                     }
                     .scrollTargetLayout()
@@ -1841,40 +1649,29 @@ struct DDLayoutHomeView: View {
                 .scrollTargetBehavior(.paging)
                 .scrollPosition(id: $heroScrollID)
                 .frame(width: contentWidth, height: heroH)
-                // 入场透明度只罩 ScrollView 会出现「只有页码、其余全空」
-                // （洋洋 2026-12-21 1/51 空白），海报区不再做入场淡入位移。
-                // 页码：热搜条数多，指示点只显示当前/总数，不铺一排点
-                Text("\(min(heroIndex + 1, posters.count)) / \(posters.count)")
-                    .font(.caption2.weight(.semibold)).foregroundStyle(DDPalette.onMedia)
-                    .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(Capsule().fill(Color.black.opacity(0.35)))
-                    .padding(.trailing, 16)
-                    .padding(.bottom, 10)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
         .onChange(of: heroScrollID) { _, id in
             if let id, id != heroIndex { heroIndex = id }
         }
-        .onChange(of: heroIndex) { _, _ in Task { await ensureHotPosterMeta() } }
-        .onChange(of: posters.count) { _, count in
+        .onChange(of: heroIndex) { _, index in prefetchWallpaper(around: index) }
+        .onChange(of: wallpapers.count) { _, count in
             if heroIndex >= count { heroIndex = 0; heroScrollID = 0 }
         }
-        // 自动轮播：停留 5 秒翻下一条；手动滑动重置计时；预览选中/切 tab 时停。
-        .task(id: "\(heroIndex)-\(mainTab)-\(posters.count)-\(selectedPreviewID == nil)") {
-            guard posters.count > 1, mainTab == .home, selectedPreviewID == nil else { return }
-            try? await Task.sleep(for: .seconds(5))
+        // 自动轮播：每 6 秒一张，40 张放完循环；手动滑动重置计时；
+        // 预览选中/切 tab 时停（同原海报口径，只改间隔）。
+        .task(id: "\(heroIndex)-\(mainTab)-\(wallpapers.count)-\(selectedPreviewID == nil)") {
+            guard wallpapers.count > 1, mainTab == .home, selectedPreviewID == nil else { return }
+            try? await Task.sleep(for: .seconds(6))
             guard !Task.isCancelled else { return }
-            if heroIndex + 1 >= posters.count {
+            if heroIndex + 1 >= wallpapers.count {
                 heroScrollID = 0 // 回绕直接跳，不带动画倒滚过全部页撕裂闪白
             } else {
-                // 无过冲缓动：spring 过冲会把整页推过头，左下文字被切
                 withAnimation(.easeInOut(duration: 0.45)) {
                     heroScrollID = heroIndex + 1
                 }
             }
         }
-        .onAppear { Task { await ensureHotPosterMeta() } }
         .accessibilityIdentifier("douyin.home.hero")
     }
 
@@ -2103,12 +1900,13 @@ struct DDLayoutHomeView: View {
                 Text(title).font(.caption2.weight(selected ? .semibold : .regular))
             }
             .foregroundStyle(selected ? fg : subFg)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 7)
+            // 点按区撑满胶囊全高（原只有中间约 42pt，点胶囊上下沿无反应）；
+            // 选中内胶囊仍上下内缩，观感不变
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background {
                 if selected {
                     Capsule().fill(DDPalette.glassSelected)
-                        .padding(.horizontal, 2)
+                        .padding(.horizontal, 2).padding(.vertical, 7)
                 }
             }
             .contentShape(.rect)

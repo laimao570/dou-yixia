@@ -11,3 +11,10 @@ assert 'awemeDetailShared' in more and 'author-fallback' in more
 assert 'awemeDetailShared' in msg
 assert 'douyin.mine.upload' not in ex and 'douyin.author.publish' not in ex
 print('ok')
+# 深挖轮：多路兜底 + 转义 ID + 网页路径同口径
+assert 'multiDetailJS' in more and 'multi/aweme/detail' in more
+assert 'resolveAuthorSec' in more and 'search-fallback' in more and 'author-fallback' in more
+assert 'play_addr_h264' in feed and 'download_addr' in feed
+assert 'NSRegularExpression' in im and '15...25' in im
+assert msg.count('awemeDetailShared') >= 3 and 'via=web' in msg
+print('deep ok')

@@ -1098,7 +1098,13 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
     };
     const mapA = a => {
       const v = a.video || {}; let urls = (v.play_addr && v.play_addr.url_list) || [];
-      if (!urls.length && v.play_addr && v.play_addr.uri) urls = ['https://www.douyin.com/aweme/v1/play/?video_id=' + encodeURIComponent(v.play_addr.uri) + '&ratio=720p&line=0'];
+      // 详情偶尔只给 play_addr_h264 / download_addr，或各档只有 uri 没有 url_list：逐级兜底拼官方重定向地址
+      if (!urls.length) urls = (v.play_addr_h264 && v.play_addr_h264.url_list) || (v.download_addr && v.download_addr.url_list) || [];
+      if (!urls.length) {
+        const uri = (v.play_addr && v.play_addr.uri) || (v.play_addr_h264 && v.play_addr_h264.uri)
+          || ((v.bit_rate || []).map(r => r && r.play_addr && r.play_addr.uri).find(Boolean));
+        if (uri) urls = ['https://www.douyin.com/aweme/v1/play/?video_id=' + encodeURIComponent(uri) + '&ratio=720p&line=0'];
+      }
       const st = a.statistics || {};
       const allURLs = [...urls, ...((v.bit_rate || []).filter(withAudio).flatMap(r => (r.play_addr && r.play_addr.url_list) || []))];
       const def = pickPlay(urls), br = bestRate(v), best = br ? pickPlay(br.play_addr.url_list) : null;

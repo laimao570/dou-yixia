@@ -250,20 +250,52 @@ extension DouyinBridge {
         }
     }
 
-    /// 分享卡兜底：详情被拦时按作者作品列表找同一条（id或标题匹配且可播）
-    func awemeDetailShared(id: String, authorSec: String?, title: String) async throws -> DYAweme {
+    /// 分享卡兜底（好友聊天视频仍打不开深挖）：详情单条接口被拦/空包时依次换路——
+    /// ① 批量详情接口 ② 作者作品列表（卡片常只带作者 uid 没带 sec，先按昵称+uid 补 sec）
+    /// ③ 按标题搜索核对作者。任一路拿到可播的同一条就开，绝不拿别的视频冒充。
+    func awemeDetailShared(id: String, authorSec: String?, title: String,
+                           authorName: String = "", authorUID: String? = nil) async throws -> DYAweme {
         do { return try await awemeDetail(id) } catch let first {
-            guard let sec = authorSec, !sec.isEmpty else { throw first }
-            var cursor = "0"
-            for _ in 0..<4 {
-                guard let page = try? await userPosts(sec, cursor: cursor) else { break }
-                if let hit = page.items.first(where: { ($0.id == id || (!title.isEmpty && $0.desc == title)) && ($0.play != nil || !$0.images.isEmpty) }) {
-                    DYLiveModel.log("DDDETAIL author-fallback ok id=\(id)")
-                    return hit
-                }
-                guard page.hasMore, page.cursor != cursor else { break }
-                cursor = page.cursor
+            // ① 批量详情
+            if let d = try? await call(Self.multiDetailJS, args: ["id": id], attempts: 1),
+               let item = try? parseDetail(d, id: id) {
+                DYLiveModel.log("DDDETAIL multi-fallback ok id=\(id)")
+                return item
             }
+            let cleanTitle = title.hasPrefix("评论：") ? String(title.dropFirst(3)) : title
+            func titleHit(_ desc: String) -> Bool {
+                guard cleanTitle.count >= 4, !desc.isEmpty else { return false }
+                return desc == cleanTitle || desc.contains(cleanTitle) || cleanTitle.contains(desc)
+            }
+            // ② 作者作品列表
+            var sec = authorSec ?? ""
+            if sec.isEmpty, let uid = authorUID, !uid.isEmpty, !authorName.isEmpty,
+               let resolved = await resolveAuthorSec(.init(name: authorName, avatar: nil, secUid: nil, uid: uid)) {
+                sec = resolved.secUid ?? ""
+            }
+            if !sec.isEmpty {
+                var cursor = "0"
+                for _ in 0..<4 {
+                    guard let page = try? await userPosts(sec, cursor: cursor) else { break }
+                    if let hit = page.items.first(where: { ($0.id == id || titleHit($0.desc)) && ($0.play != nil || !$0.images.isEmpty) }) {
+                        DYLiveModel.log("DDDETAIL author-fallback ok id=\(id)")
+                        return hit
+                    }
+                    guard page.hasMore, page.cursor != cursor else { break }
+                    cursor = page.cursor
+                }
+            }
+            // ③ 标题搜索（必须标题命中且作者对得上，或标题完全一致）
+            if cleanTitle.count >= 4,
+               let page = try? await searchGeneral(cleanTitle, offset: "0"),
+               let hit = page.items.first(where: {
+                   ($0.play != nil || !$0.images.isEmpty) && titleHit($0.desc)
+                       && (authorName.isEmpty || $0.author.name == authorName || $0.desc == cleanTitle)
+               }) {
+                DYLiveModel.log("DDDETAIL search-fallback ok id=\(id)")
+                return hit
+            }
+            DYLiveModel.log("DDDETAIL shared all-routes fail id=\(id) sec=\(!sec.isEmpty) title=\(cleanTitle.count)")
             throw first
         }
     }
@@ -508,7 +540,7 @@ extension DouyinBridge {
     private static let detailJS = #"""
     const r = await req('GET', '/aweme/v1/web/aweme/detail/?' + q({ aweme_id: id }));
     const d = parse(r.t) || {};
-    const a = d.aweme_detail || d.aweme || null;
+    const a = d.aweme_detail || d.aweme || (d.aweme_details && d.aweme_details[0]) || (d.data && d.data.aweme_detail) || null;
     // 诊断：记下作品类型和图文相关字段，看网页接口怎么给「文字」帖
     let shape = null;
     if (a) {
@@ -520,6 +552,15 @@ extension DouyinBridge {
         keys: Object.keys(a).filter(k => /text|note|slide|graphic|image|clip|media/i.test(k)).join('|') };
     }
     return JSON.stringify({ status: r.s, code: d.status_code ?? null, item: (a && (a.video || a.images)) ? mapA(a) : null, msg: d.status_msg || null, shape });
+    """#
+
+    private static let multiDetailJS = #"""
+    if (typeof sdkReady === 'function') await sdkReady(6000);
+    const body = new URLSearchParams({ aweme_ids: JSON.stringify([id]), request_source: '200', origin_type: 'pc_web' }).toString();
+    const r = await req('POST', '/aweme/v1/web/multi/aweme/detail/?' + q({}), body);
+    const d = parse(r.t) || {};
+    const a = (d.aweme_details && d.aweme_details[0]) || d.aweme_detail || d.aweme || null;
+    return JSON.stringify({ status: r.s, code: d.status_code ?? null, item: (a && (a.video || a.images)) ? mapA(a) : null, msg: d.status_msg || null, shape: null });
     """#
 
     private static let authorPostJS = #"""

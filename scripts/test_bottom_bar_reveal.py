@@ -45,6 +45,11 @@ ck("classic root swipe fallback gated", "DYBottomRevealSwipe(enabled: !(cleanScr
 
 ck("paging swipe does not summon bar", dock.count("!DDScrollGate.shared.paging") == 2)
 ck("layout menu holds bar", "func hold()" in dock and "holdCount == 0" in dock)
+
+ck("bottom items full-height hit area", dock.count("maxHeight: .infinity") >= 1 and home.count("maxHeight: .infinity") >= 2)
+ck("layout menu second tap retracts", "if open { open = false }" in home and "lastDismissedAt" in home)
+ck("messages fan tap not swallowed by hold", "holdDuration: 0.18, tapThroughScrub: true" in read("dou-yixia/DouyinMessages.swift")
+   and "tapThroughScrub" in dock and "< 0.35" in dock)
 failed = [n for n, ok in checks if not ok]
 for n, ok in checks:
     print(("PASS " if ok else "FAIL ") + n)

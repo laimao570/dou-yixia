@@ -175,7 +175,7 @@ struct DYIMMessage: Equatable, Identifiable {
     }
     var body: Body {
         let o = json
-        let awe = (o["aweType"] as? NSNumber)?.intValue ?? 0
+        let awe = (o["aweType"] as? NSNumber)?.intValue ?? Int(o["aweType"] as? String ?? "") ?? 0
         func url(_ key: String) -> URL? {
             let d = o[key] as? [String: Any]
             return ((d?["url_list"] as? [String])?.first).flatMap(URL.init(string:))
@@ -256,13 +256,20 @@ struct DYIMMessage: Equatable, Identifiable {
     }
     /// 19位作品ID若JSON里是数字，NSNumber会丢精度；从原文按字符串提取
     static func rawID(_ content: String, keys: [String]) -> String {
+        // 内容可能是转义过的嵌套 JSON（\"itemId\":\"123…\"），引号前带反斜杠也要认；
+        // 同名字段可能先出现占位值（0/短 id），逐个匹配挑 15~25 位的真作品 id，不被第一个短值截胡
+        var fallback = ""
         for k in keys {
-            if let r = content.range(of: "\"\\(k)\"\\s*:\\s*\"?(\\d{6,})", options: .regularExpression) {
-                let m = String(content[r]); let digits = m.filter(\.isNumber)
-                if digits.count >= 6 { return digits }
+            let pattern = "\\\\?\"\\(k)\\\\?\"\\s*:\\s*\\\\?\"?(\\d{6,25})"
+            guard let re = try? NSRegularExpression(pattern: pattern) else { continue }
+            let ns = content as NSString
+            for m in re.matches(in: content, range: NSRange(location: 0, length: ns.length)) where m.numberOfRanges > 1 {
+                let digits = ns.substring(with: m.range(at: 1))
+                if (15...25).contains(digits.count) { return digits }
+                if fallback.isEmpty { fallback = digits }
             }
         }
-        return ""
+        return fallback
     }
     static func hasPlaceholder(_ t: String) -> Bool {
         t.range(of: "\\{\\{?\\d+\\}\\}?", options: .regularExpression) != nil
@@ -324,15 +331,22 @@ struct DYIMMessage: Equatable, Identifiable {
 
     /// 分享卡片里带的作者标识：作品被作者隐藏、详情拿不到时，仍可用它打开作者主页
     var sharedAuthorIDs: (sec: String, uid: String) {
-        let o = json
-        func str(_ keys: [String]) -> String {
-            for k in keys {
-                if let v = o[k] as? String, !v.isEmpty { return v }
-                if let v = (o[k] as? NSNumber)?.stringValue, !v.isEmpty, v != "0" { return v }
+        // 作者标识不一定在顶层：11054/11055 卡在 aweme_info 里，作者对象在 author/user_info 里，递归找
+        func find(_ any: Any, _ keys: [String], _ depth: Int) -> String {
+            guard depth < 5 else { return "" }
+            if let d = any as? [String: Any] {
+                for k in keys {
+                    if let v = d[k] as? String, !v.isEmpty, v != "0" { return v }
+                    if let v = (d[k] as? NSNumber)?.stringValue, !v.isEmpty, v != "0" { return v }
+                }
+                for v in d.values { let hit = find(v, keys, depth + 1); if !hit.isEmpty { return hit } }
+            } else if let a = any as? [Any] {
+                for v in a { let hit = find(v, keys, depth + 1); if !hit.isEmpty { return hit } }
             }
             return ""
         }
-        return (str(["sec_uid", "secUid", "sec_user_id", "author_sec_uid"]), str(["uid", "user_id", "author_id", "author_user_id"]))
+        return (find(json, ["sec_uid", "secUid", "sec_user_id", "author_sec_uid"], 0),
+                find(json, ["uid", "user_id", "author_id", "author_user_id"], 0))
     }
     /// 会话列表里的一行预览
     var preview: String {
