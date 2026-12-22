@@ -44,6 +44,7 @@ iPhone / iPad 原生第三方抖音客户端 · iOS 26+ · 开源免费 · 非�
 ### 新增
 
 - 设置新增「商城探针」（默认关）：只记接口域名与字段名的脱敏日志，可导出排查商城接口
+- 海报与下方频道区之间加液态玻璃过渡带：清透折射、不遮挡频道文字
 
 ---
 
@@ -193,7 +194,7 @@ open dou-yixia.xcodeproj
 <table width="100%">
 <colgroup><col width="14%"><col width="86%"></colgroup>
 <tr><th align="left" nowrap>版本</th><th align="left" nowrap>内容</th></tr>
-<tr><td valign="top" nowrap>v1.4.3</td><td valign="top" nowrap><b>修复</b>：直播间卡顿、直播键盘卡顿、设置右侧按钮遮挡、海报缓存；<b>优化</b>：直播真实帧限流抓取、设置滑动提速；<b>新增</b>：商城探针（默认关）</td></tr>
+<tr><td valign="top" nowrap>v1.4.3</td><td valign="top" nowrap><b>修复</b>：直播间卡顿、直播键盘卡顿、设置右侧按钮遮挡、海报缓存；<b>优化</b>：直播真实帧限流抓取、设置滑动提速；<b>新增</b>：商城探针（默认关）、海报液态玻璃过渡带</td></tr>
 </table>
 
 ---

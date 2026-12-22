@@ -1715,6 +1715,28 @@ struct DDLayoutHomeView: View {
         }
     }
 
+    /// 海报底部液态玻璃过渡带：清透折射液面，深浅色同配方。
+    private var posterGlassTransition: some View {
+        let shape = UnevenRoundedRectangle(topLeadingRadius: 18, topTrailingRadius: 18,
+                                           bottomLeadingRadius: 0, bottomTrailingRadius: 0,
+                                           style: .continuous)
+        return shape
+            .fill(Color.white.opacity(0.06))
+            .glassEffect(.clear, in: shape)
+            .overlay {
+                // 液面顶缘高光 + 底缘 distinct outline，折射感靠描边不靠雾面
+                shape.stroke(LinearGradient(colors: [Color.white.opacity(0.75),
+                                                     DDPalette.glassStroke,
+                                                     Color.white.opacity(0.35)],
+                                            startPoint: .top, endPoint: .bottom),
+                             lineWidth: 1)
+                    .allowsHitTesting(false)
+            }
+            .frame(width: contentWidth, height: 26)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
     private var heroCarousel: some View {
         // 页宽页高写死为容器实测宽（同原热搜海报框，不动尺寸）：
         // 壁纸等比切割铺满整页框，无留白、不拉伸变形。
@@ -1766,6 +1788,11 @@ struct DDLayoutHomeView: View {
                 .frame(width: contentWidth, height: heroH)
             }
         }
+        // 海报与下方频道区液态玻璃过渡带（洋洋 2026-12-22）：海报底部
+        // 26pt 清透玻璃液面，顶部圆角+折射描边+底缘 distinct outline，
+        // 海报画面透过玻璃渐入下方，不用白/黑雾渐变；不挡左右滑与长按，
+        // 不压频道文字。只此一条带真采样，滚动成本可控。
+        .overlay(alignment: .bottom) { posterGlassTransition }
         .onChange(of: heroScrollID) { _, id in
             if let id, id != heroIndex { heroIndex = id }
         }
