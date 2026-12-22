@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """直播间双击点赞：接口、节流、手势层位置必须满足的约束（静态检查，真机行为另测）。"""
 import pathlib, re, sys
-root = pathlib.Path(__file__).resolve().parent.parent / 'dou-yixia'
+root = pathlib.Path(__file__).resolve().parent.parent / 'maodou'
 api = (root / 'DYNativeAPI.swift').read_text(encoding='utf-8')
 chat = (root / 'DouyinLiveChat.swift').read_text(encoding='utf-8')
 room = (root / 'DouyinLiveRoom.swift').read_text(encoding='utf-8')

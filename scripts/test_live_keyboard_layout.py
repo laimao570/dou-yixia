@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = (ROOT / "dou-yixia/DouyinLiveRoom.swift").read_text()
+SOURCE = (ROOT / "maodou/DouyinLiveRoom.swift").read_text()
 START = "// MARK: - live-keyboard-layout\n"
 END = "// MARK: - live-keyboard-layout-end\n"
 

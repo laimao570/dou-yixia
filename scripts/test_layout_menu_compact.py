@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """左上角界面模式菜单紧凑化：宽148/行高42/小字号，逻辑不变。"""
 import pathlib, sys
-s = pathlib.Path(__file__).resolve().parent.parent.joinpath('dou-yixia/DDHomeLayouts.swift').read_text()
+s = pathlib.Path(__file__).resolve().parent.parent.joinpath('maodou/DDHomeLayouts.swift').read_text()
 menu = s[s.index('private var menu'):s.index('/// 频道')]
 checks = [
     ('菜单宽148', '.frame(width: 148)' in menu),

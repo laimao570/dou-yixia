@@ -4,7 +4,7 @@ from pathlib import Path
 import os, re, subprocess
 
 root = Path(__file__).resolve().parents[1]
-room = (root / "dou-yixia/DouyinLiveRoom.swift").read_text()
+room = (root / "maodou/DouyinLiveRoom.swift").read_text()
 feed = room.split("struct DYLiveFeed: View", 1)[1].split("private struct DYLiveRoomPage", 1)[0]
 host = feed.split("DYLiveVideoHost(", 1)
 before, after = host[0], host[1].split("if model.rooms.isEmpty", 1)[0]
@@ -13,8 +13,8 @@ assert ".frame(width: hostSize.width, height: hostSize.height)" in after, "DYLiv
 assert ".frame(width: videoFrame.width, height: videoFrame.height)" not in after, "DYLiveVideoHost 不能再铺满整格"
 
 # 真跑几何：合屏左贴边后，画面层右边缘必须等于画面右边缘（不留黑条），左边缘贴住窗格
-layout = (root / "dou-yixia/DouyinDuoLayout.swift").read_text()
-fit = (root / "dou-yixia/DYVideoFit.swift").read_text()
+layout = (root / "maodou/DouyinDuoLayout.swift").read_text()
+fit = (root / "maodou/DYVideoFit.swift").read_text()
 off = re.search(r"    static func closedPortraitVideoOffset\(.*?\n    }", layout, re.S).group()
 cs = re.search(r"    static func contentSize\(.*?\n    }", fit, re.S).group()
 pres = re.search(r"    static func presentation\(.*?\n    }", fit, re.S).group()

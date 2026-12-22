@@ -2,7 +2,7 @@
 """热搜海报对应回归：词与视频必须对应，无内容/未拉到的词不上海报。"""
 import pathlib, re
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-home = (ROOT / 'dou-yixia/DDHomeLayouts.swift').read_text()
+home = (ROOT / 'maodou/DDHomeLayouts.swift').read_text()
 hero = home[home.index('private var hotPosters'):home.index('// MARK: 底栏')]
 checks = []
 def ck(name, cond): checks.append((name, bool(cond)))

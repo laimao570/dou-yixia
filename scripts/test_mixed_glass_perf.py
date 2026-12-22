@@ -2,7 +2,7 @@
 """混合玻璃全场景卡顿修复：真采样预算只给 hero 面，其余静态零采样。"""
 import pathlib,sys
 root=pathlib.Path(__file__).resolve().parent.parent
-theme=(root/"dou-yixia/Theme.swift").read_text()
+theme=(root/"maodou/Theme.swift").read_text()
 fails=[]
 def ck(n,c):
     print(("PASS " if c else "FAIL ")+n)
@@ -10,7 +10,7 @@ def ck(n,c):
 ck("hero预算开关", "var hero: Bool = false" in theme)
 ck("只有hero真采样", "let on = hero && sampling" in theme)
 ck("底部胶囊hero", "hero: true" in theme)
-ck("扇形展开才hero", "hero: expanded" in theme)
+ck("扇形展开也静态(轻哩收紧)", "hero: expanded" not in theme and theme.count("hero: true")==1)
 ck("静态面分档底衬", all(x in theme for x in ["glassClearFill","glassRegularFill","glassFrost"]))
 ck("透明档底衬加深保通透", "glassClearFill = dyn(rgb(1, 1, 1, 0.26), rgb(0, 0, 0, 0.26))" in theme)
 ck("常规档雾面更实", "glassRegularFill = dyn(rgb(1, 1, 1, 0.58)" in theme)

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """"""
 import pathlib, sys
-R = pathlib.Path(__file__).resolve().parent.parent / "dou-yixia"
+R = pathlib.Path(__file__).resolve().parent.parent / "maodou"
 login = (R / "DYNativeLogin.swift").read_text()
 pp = (R / "DYPassport.swift").read_text()
 ui = (R / "DYAppLogin.swift").read_text()

@@ -7,12 +7,12 @@ import subprocess
 import tempfile
 
 root = pathlib.Path(__file__).resolve().parents[1]
-feed = (root / "dou-yixia/DouyinFeedView.swift").read_text()
-extras = (root / "dou-yixia/DouyinExtras.swift").read_text()
-native_js = (root / "dou-yixia/DYNativeJS.swift").read_text()
-messages = (root / "dou-yixia/DouyinMessages.swift").read_text()
-library = (root / "dou-yixia/DouyinBridge+Library.swift").read_text()
-feed_host = (root / "dou-yixia/DYRecommendFeedHost.swift").read_text()
+feed = (root / "maodou/DouyinFeedView.swift").read_text()
+extras = (root / "maodou/DouyinExtras.swift").read_text()
+native_js = (root / "maodou/DYNativeJS.swift").read_text()
+messages = (root / "maodou/DouyinMessages.swift").read_text()
+library = (root / "maodou/DouyinBridge+Library.swift").read_text()
+feed_host = (root / "maodou/DYRecommendFeedHost.swift").read_text()
 
 
 def section(src: str, begin: str, end: str, inclusive_begin: bool = True) -> str:

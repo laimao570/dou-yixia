@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 
 root = pathlib.Path(__file__).resolve().parents[1]
-source = (root / 'dou-yixia/DouyinMessages.swift').read_text()
+source = (root / 'maodou/DouyinMessages.swift').read_text()
 model = source[source.index('struct DYConversationRow:'):source.index('enum DYNoticeGroup:')]
 snapshot = source[source.index('    struct Snapshot:'):source.index('    var snapshot =')]
 tests = r'''

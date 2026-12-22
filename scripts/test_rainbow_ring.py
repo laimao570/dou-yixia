@@ -2,9 +2,9 @@
 """删底部进度条，右下悬浮菜单外加一圈彩虹进度（像 DouDuo 胶囊外圈）。"""
 import pathlib, sys
 root = pathlib.Path(__file__).resolve().parent.parent
-player = (root / "dou-yixia/ShortVideoPlayer.swift").read_text()
-feed = (root / "dou-yixia/DouyinFeedView.swift").read_text()
-fit = (root / "dou-yixia/DYVideoFit.swift").read_text()
+player = (root / "maodou/ShortVideoPlayer.swift").read_text()
+feed = (root / "maodou/DouyinFeedView.swift").read_text()
+fit = (root / "maodou/DYVideoFit.swift").read_text()
 checks = []
 def ck(name, cond): checks.append((name, cond))
 

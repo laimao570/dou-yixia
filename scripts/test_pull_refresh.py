@@ -2,8 +2,8 @@
 """下拉刷新真拉新数据回归：Netflix 海报/网格替换、失败提示。"""
 import pathlib
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-home = (ROOT / 'dou-yixia/DDHomeLayouts.swift').read_text()
-feed = (ROOT / 'dou-yixia/DouyinFeedView.swift').read_text()
+home = (ROOT / 'maodou/DDHomeLayouts.swift').read_text()
+feed = (ROOT / 'maodou/DouyinFeedView.swift').read_text()
 
 # prepareRefresh 按 want 真拉，排除当前后不够继续拉官方下一批
 prep = feed[feed.index('func prepareRefresh'):feed.index('func replaceRecommendations')]

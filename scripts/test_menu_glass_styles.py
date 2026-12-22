@@ -1,6 +1,6 @@
 import pathlib
 root=pathlib.Path(__file__).parent.parent
-t=(root/'dou-yixia/Theme.swift').read_text(); m=(root/'dou-yixia/DouyinMessages.swift').read_text(); v=(root/'dou-yixia/DouyinFeedView.swift').read_text()
+t=(root/'maodou/Theme.swift').read_text(); m=(root/'maodou/DouyinMessages.swift').read_text(); v=(root/'maodou/DouyinFeedView.swift').read_text()
 fan=m[m.index('private var floatingCategoryFan'):m.index('private var friendStrip')]
 cluster=v[v.index('DYVideoInteractionCluster'):v.index('enum DYFormat')]
 checks=[

@@ -9,12 +9,12 @@ from pathlib import Path
 import re, sys
 
 root = Path(__file__).resolve().parents[1]
-src = (root / "dou-yixia/ShortVideoPlayer.swift").read_text()
-pip = (root / "dou-yixia/DYAutoPiP.swift").read_text()
-ctl = (root / "dou-yixia/DYPictureInPicture.swift").read_text()
-chain = (root / "dou-yixia/DYPiPChain.swift").read_text()
-feed = (root / "dou-yixia/DouyinFeedView.swift").read_text()
-host = (root / "dou-yixia/DYRecommendFeedHost.swift").read_text()
+src = (root / "maodou/ShortVideoPlayer.swift").read_text()
+pip = (root / "maodou/DYAutoPiP.swift").read_text()
+ctl = (root / "maodou/DYPictureInPicture.swift").read_text()
+chain = (root / "maodou/DYPiPChain.swift").read_text()
+feed = (root / "maodou/DouyinFeedView.swift").read_text()
+host = (root / "maodou/DYRecommendFeedHost.swift").read_text()
 fail = 0
 def check(ok, msg):
     global fail

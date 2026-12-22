@@ -3,11 +3,11 @@
 import pathlib, re, unittest
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-APP = (ROOT / "dou-yixia" / "DouYixiaApp.swift").read_text()
-LAND = (ROOT / "dou-yixia" / "DYLiveLandscape.swift").read_text()
-FEED = (ROOT / "dou-yixia" / "DouyinFeedView.swift").read_text()
-CHROME = (ROOT / "dou-yixia" / "DYConceptChrome.swift").read_text()
-SETTINGS = (ROOT / "dou-yixia" / "DYSettingsScreen.swift").read_text()
+APP = (ROOT / "maodou" / "MaodouApp.swift").read_text()
+LAND = (ROOT / "maodou" / "DYLiveLandscape.swift").read_text()
+FEED = (ROOT / "maodou" / "DouyinFeedView.swift").read_text()
+CHROME = (ROOT / "maodou" / "DYConceptChrome.swift").read_text()
+SETTINGS = (ROOT / "maodou" / "DYSettingsScreen.swift").read_text()
 
 
 class OrientationLock(unittest.TestCase):

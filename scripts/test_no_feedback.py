@@ -5,10 +5,10 @@ root = pathlib.Path(__file__).resolve().parent.parent
 checks = []
 def check(name, ok): checks.append((name, ok))
 for f in ["FCFeedback.swift","FCFeedbackApp.swift","FCDeviceNames.swift","FCVideoCompressor.swift"]:
-    check(f"{f} 已删", not (root/"dou-yixia"/f).exists())
-settings = (root/"dou-yixia/DYSettingsScreen.swift").read_text()
-app = (root/"dou-yixia/DouYixiaApp.swift").read_text()
-pbx = (root/"dou-yixia.xcodeproj/project.pbxproj").read_text()
+    check(f"{f} 已删", not (root/"maodou"/f).exists())
+settings = (root/"maodou/DYSettingsScreen.swift").read_text()
+app = (root/"maodou/MaodouApp.swift").read_text()
+pbx = (root/"maodou.xcodeproj/project.pbxproj").read_text()
 for token in ["问题反馈","我的反馈","FCFeedback","settings.feedback","settings.myFeedback"]:
     check(f"设置无 {token}", token not in settings)
 check("分组改通知", 'DDGlassSection(title: "通知")' in settings)

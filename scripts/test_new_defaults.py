@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """新版默认：概念界面 + 封面模糊只切一次并提示可在设置里换；直板机横屏收起概念导航胶囊。"""
 import pathlib, sys
-R = pathlib.Path(__file__).resolve().parent.parent / "dou-yixia"
+R = pathlib.Path(__file__).resolve().parent.parent / "maodou"
 feed = (R / "DouyinFeedView.swift").read_text()
-app = (R / "DouYixiaApp.swift").read_text()
+app = (R / "MaodouApp.swift").read_text()
 fails = []
 def check(ok, msg):
     print(("PASS " if ok else "FAIL ") + msg)

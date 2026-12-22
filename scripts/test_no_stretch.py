@@ -1,5 +1,5 @@
 import pathlib,re
-src={p.name:p.read_text() for p in pathlib.Path('dou-yixia').glob('*.swift')}
+src={p.name:p.read_text() for p in pathlib.Path('maodou').glob('*.swift')}
 allv='\n'.join(src.values())
 assert '.resize\n' not in allv and 'videoGravity = .resize' not in allv.replace('.resizeAspect','').replace('.resizeAspectFill',''), 'stretch gravity found'
 assert 'scaleToFill' not in allv

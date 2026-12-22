@@ -11,14 +11,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class PublicationRegionTests(unittest.TestCase):
     def test_production_region_mapping_and_client(self):
-        with tempfile.TemporaryDirectory(prefix='douliangxia-region-') as tmp:
+        with tempfile.TemporaryDirectory(prefix='maodouios15-region-') as tmp:
             tmp = Path(tmp)
             exe = tmp / 'RegionTests'
-            shutil.copy2(ROOT/'dou-yixia/DouyinPublicationRegions.json', tmp/'DouyinPublicationRegions.json')
+            shutil.copy2(ROOT/'maodou/DouyinPublicationRegions.json', tmp/'DouyinPublicationRegions.json')
             subprocess.run(['swiftc', '-swift-version', '5', '-parse-as-library',
-                str(ROOT/'dou-yixia/DYPublicationRegion.swift'), str(ROOT/'dou-yixia/DYPublicationRegionClient.swift'),
+                str(ROOT/'maodou/DYPublicationRegion.swift'), str(ROOT/'maodou/DYPublicationRegionClient.swift'),
                 str(ROOT/'scripts/fixtures/publication-region-tests.swift'), '-o', str(exe)], check=True, timeout=120)
-            subprocess.run([str(exe), str(ROOT/'dou-yixia/DouyinPublicationRegions.json'), str(tmp/'cache.json')], check=True, timeout=60)
+            subprocess.run([str(exe), str(ROOT/'maodou/DouyinPublicationRegions.json'), str(tmp/'cache.json')], check=True, timeout=60)
 
     def test_shared_mapper_and_legacy_model(self):
         raw = dict(aweme_id='123', desc='公开作品', video={}, author={'nickname':'sample'}, statistics={},
@@ -44,27 +44,27 @@ precondition(old.publishedAt == 1700000000)
 print("PASS old sessions preserve metadata and decode missing regions")
 '''
         missing.pop('publicationCityCode'); missing.pop('publicationCountry')
-        with tempfile.TemporaryDirectory(prefix='douliangxia-region-model-') as tmp:
+        with tempfile.TemporaryDirectory(prefix='maodouios15-region-model-') as tmp:
             tmp = Path(tmp); (tmp/'main.swift').write_text(harness)
             (tmp/'item.json').write_text(json.dumps(missing))
             subprocess.run(['swiftc',str(tmp/'main.swift'),'-o',str(tmp/'test')],check=True,timeout=120)
             subprocess.run([str(tmp/'test'),str(tmp/'item.json')],check=True,timeout=30)
 
     def test_default_display_and_upstream_integration(self):
-        settings = (ROOT/'dou-yixia/DYSettingsScreen.swift').read_text()
+        settings = (ROOT/'maodou/DYSettingsScreen.swift').read_text()
         self.assertNotIn('显示国内发布地', settings)
-        view = (ROOT/'dou-yixia/DYWorkMetadataText.swift').read_text()
+        view = (ROOT/'maodou/DYWorkMetadataText.swift').read_text()
         self.assertIn('guard place == nil',view)
         self.assertNotIn('@AppStorage',view)
         self.assertIn('DYPublicationRegionClient.shared.cached(item.id)',view)
         self.assertIn('guard !Task.isCancelled',view)
         self.assertIn('recovered?.id == item.id',view)
         self.assertIn('resolved: stored != nil || cached != nil',view)
-        host = (ROOT/'dou-yixia/DYRecommendFeedHost.swift').read_text()
+        host = (ROOT/'maodou/DYRecommendFeedHost.swift').read_text()
         self.assertIn('ahead.prefix(2)',host)
         self.assertIn('DYPublicationRegionClient.shared.prefetch(regionIDs)',host)
         self.assertEqual(SOURCE.read_text().count('DYWorkMetadataText(item: item, active: isCurrent)'),2)
-        self.assertIn('DYWorkMetadataText(item: aweme, active: true)',(ROOT/'dou-yixia/DouyinExpandableTitle.swift').read_text())
+        self.assertIn('DYWorkMetadataText(item: aweme, active: true)',(ROOT/'maodou/DouyinExpandableTitle.swift').read_text())
         # 只确认版本号键存在且是 x.y 或 x.y.z（带不带引号都行），不写死某个版本，升版本时不用再改这条
         import re
         self.assertRegex((ROOT/'project.yml').read_text(), r'MARKETING_VERSION:\s*"?\d+\.\d+(\.\d+)?"?')

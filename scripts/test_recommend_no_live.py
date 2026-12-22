@@ -3,10 +3,10 @@
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-feed = (ROOT / "dou-yixia/DouyinFeedView.swift").read_text()
-home = (ROOT / "dou-yixia/DDHomeLayouts.swift").read_text()
-settings = (ROOT / "dou-yixia/DYSettingsScreen.swift").read_text()
-extras = (ROOT / "dou-yixia/DYFeedLivePage.swift").read_text()
+feed = (ROOT / "maodou/DouyinFeedView.swift").read_text()
+home = (ROOT / "maodou/DDHomeLayouts.swift").read_text()
+settings = (ROOT / "maodou/DYSettingsScreen.swift").read_text()
+extras = (ROOT / "maodou/DYFeedLivePage.swift").read_text()
 
 checks = [
     ("中央过滤无条件剔除直播", "return items.filter { $0.live == nil && (ads || $0.isAd != true) }" in feed),

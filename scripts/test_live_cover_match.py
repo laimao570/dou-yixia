@@ -2,8 +2,8 @@
 """界面模式标题居中 + 直播封面不匹配修复。"""
 import pathlib, sys
 root = pathlib.Path(__file__).resolve().parent.parent
-home = (root / "dou-yixia/DDHomeLayouts.swift").read_text()
-feed = (root / "dou-yixia/DouyinFeedView.swift").read_text()
+home = (root / "maodou/DDHomeLayouts.swift").read_text()
+feed = (root / "maodou/DouyinFeedView.swift").read_text()
 checks = [
     ("标题居中", 'Text("界面模式")' in home and ".frame(maxWidth: .infinity, alignment: .center)" in home),
     ("直播封面只认直播间封面", "live != nil" in home and "[live?.cover, cover]" in home),

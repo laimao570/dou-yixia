@@ -3,7 +3,7 @@
 下方预览照常静音播放，但左上角无「静音预览」徽标。其他不改。"""
 import pathlib, sys
 root = pathlib.Path(__file__).resolve().parent.parent
-home = (root / "dou-yixia/DDHomeLayouts.swift").read_text()
+home = (root / "maodou/DDHomeLayouts.swift").read_text()
 thumb = home.split("private func thumbCell")[1].split("private func previewCard")[0]
 preview = home.split("private func previewCard")[1].split("private var hotPosters")[0]
 checks = []

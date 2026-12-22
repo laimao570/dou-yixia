@@ -2,7 +2,7 @@
 """黑边填充：一个开关，开 = 封面模糊铺底（只处理一次封面、不取帧），关 = 纯黑；实时环境光已删。"""
 import pathlib, sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-R = ROOT / "dou-yixia"
+R = ROOT / "maodou"
 f = (R / "DYLetterboxFill.swift").read_text()
 sv = (R / "ShortVideoPlayer.swift").read_text()
 lp = (R / "DYFeedLivePage.swift").read_text()

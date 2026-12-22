@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = (ROOT / "dou-yixia/DouyinLiveRoom.swift").read_text()
+SOURCE = (ROOT / "maodou/DouyinLiveRoom.swift").read_text()
 START = "// MARK: - live-playback-gate\n"
 END = "// MARK: - live-playback-gate-end\n"
 
@@ -184,9 +184,9 @@ class LivePlaybackGateTests(unittest.TestCase):
         self.assertIn("DYLivePlaybackGate passed", completed.stdout)
 
     def test_app_and_page_use_the_gate(self):
-        app = (ROOT / "dou-yixia/DouYixiaApp.swift").read_text()
+        app = (ROOT / "maodou/MaodouApp.swift").read_text()
         page = SOURCE
-        player = (ROOT / "dou-yixia/ShortVideoPlayer.swift").read_text()
+        player = (ROOT / "maodou/ShortVideoPlayer.swift").read_text()
         self.assertIn("DYLivePlaybackGate.sceneCommand", app)
         self.assertNotIn("default: DDPlayback.shared.pauseAll()", app)
         self.assertIn("DYLivePlaybackGate.mask", page)
@@ -226,7 +226,7 @@ class LivePlaybackGateTests(unittest.TestCase):
         self.assertIn("vlc.replace(", page)
         self.assertIn("shouldRestartSameRoom", page)
         self.assertIn("activatePlaybackSession", page)
-        bridge = (ROOT / "dou-yixia/VLCPlayerBridge.swift").read_text()
+        bridge = (ROOT / "maodou/VLCPlayerBridge.swift").read_text()
         time_changed = bridge.split("func mediaPlayerTimeChanged", 1)[1].split("func mediaPlayerStateChanged", 1)[0]
         self.assertLess(time_changed.find("advanceClock.stamp()"), time_changed.find("Task { @MainActor"))
         self.assertIn("stopInFlight", bridge)
@@ -276,7 +276,7 @@ class LivePlaybackGateTests(unittest.TestCase):
         background_pause = player.split("func pauseForBackground()", 1)[1].split("func resumeAfterBackground()", 1)[0]
         self.assertIn(".pause()", background_pause)
         self.assertNotIn("setActive(false", background_pause)
-        messages = (ROOT / "dou-yixia/DouyinMessages.swift").read_text()
+        messages = (ROOT / "maodou/DouyinMessages.swift").read_text()
         # Classic native sharing keeps playing; upstream native and web covers pause.
         native_share = messages.split("struct DYForwardPresentation:", 1)[1].split("struct DYForwardMenu:", 1)[0]
         self.assertNotIn("pauseAll", native_share)
@@ -284,7 +284,7 @@ class LivePlaybackGateTests(unittest.TestCase):
         self.assertIn("if !usesClassicLayout && bubbleAnchor == nil && !fromOfflineLibrary { DDPlayback.shared.releaseCover() }", messages)
         self.assertEqual(messages.count("pauseAll(reason: .cover)"), 2)
         self.assertNotIn("DDPlayback.shared.pauseAll()", messages)
-        plist = (ROOT / "dou-yixia/Info.plist").read_text()
+        plist = (ROOT / "maodou/Info.plist").read_text()
         self.assertIn("UIBackgroundModes", plist)
         self.assertIn("foregroundOutputMuted(userMuted: muted)", page)
         self.assertIn("stoppedForBackground = false", page)

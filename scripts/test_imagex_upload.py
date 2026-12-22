@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "dou-yixia/DYImageXUploader.swift"
+SOURCE = ROOT / "maodou/DYImageXUploader.swift"
 
 ACCESS_KEY = "AKTESTKEY"
 SECRET = "c2VjcmV0LWZvci10ZXN0cw=="
@@ -51,7 +51,7 @@ class ImageXUploadTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        with tempfile.TemporaryDirectory(prefix="douliangxia-imagex-") as tmp:
+        with tempfile.TemporaryDirectory(prefix="maodouios15-imagex-") as tmp:
             binary = Path(tmp) / "imagex-logic"
             completed = subprocess.run(
                 ["swiftc", "-parse-as-library", "-D", "DY_IMAGEX_MAIN", str(SOURCE), "-o", str(binary)],

@@ -2,7 +2,7 @@
 """灵动岛进度圈已删除（第六轮）：设置项和彩虹圈都不在；灵动岛位置读取保留给弹幕入口避让。不联网、不编译。"""
 from pathlib import Path
 import sys
-R = Path(__file__).resolve().parents[1] / "dou-yixia"
+R = Path(__file__).resolve().parents[1] / "maodou"
 ring = (R / "DYIslandRing.swift").read_text()
 feed = (R / "DouyinFeedView.swift").read_text()
 settings = (R / "DYSettingsScreen.swift").read_text()

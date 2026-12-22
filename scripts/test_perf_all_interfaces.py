@@ -2,7 +2,7 @@
 """全界面流畅度优化断言：静态玻璃零采样、小图降采样、量宽不重复写状态。"""
 import pathlib, re, sys
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-SRC = ROOT / "dou-yixia"
+SRC = ROOT / "maodou"
 def read(n): return (SRC / n).read_text()
 checks = []
 def ck(name, ok): checks.append((name, bool(ok)))

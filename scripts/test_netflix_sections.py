@@ -2,9 +2,9 @@
 """首页大改回归：热搜动态海报 + 推荐/朋友/关注/直播页签 + 布局进底栏。"""
 import pathlib
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-home = (ROOT / 'dou-yixia/DDHomeLayouts.swift').read_text()
-dock = (ROOT / 'dou-yixia/DYNavigationDock.swift').read_text()
-feed = (ROOT / 'dou-yixia/DouyinFeedView.swift').read_text()
+home = (ROOT / 'maodou/DDHomeLayouts.swift').read_text()
+dock = (ROOT / 'maodou/DYNavigationDock.swift').read_text()
+feed = (ROOT / 'maodou/DouyinFeedView.swift').read_text()
 checks = []
 def ck(name, cond):
     checks.append((name, bool(cond)))
@@ -32,7 +32,7 @@ ck('排名+热搜词', '热搜 \\(poster.rank + 1)' in hero and 'Text(hot.word)'
 ck('动态播放层', 'DDNetflixPreviewLayer(player: hotPlayer.player)' in hero)
 ck('静音播放器', 'hotPlayer = DDNetflixPreviewPlayer()' in home)
 # iOS15：.scrollTargetBehavior(.paging)(17+) 封装为 ddScrollPaging，17+ 原生分页、旧系统桥接真分页
-compat = (ROOT / 'dou-yixia/DDCompatC.swift').read_text()
+compat = (ROOT / 'maodou/DDCompatC.swift').read_text()
 ck('左右滑分页', '.ddScrollPaging(id: $heroScrollID, ids: Array(posters.indices), animatedSync: true)' in hero
    and 'content.scrollTargetBehavior(.paging).scrollPosition(id: $id)' in compat
    and 'DDPagingBridge(id: $id, ids: ids, animatedSync: animatedSync)' in compat)

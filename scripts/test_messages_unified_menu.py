@@ -1,6 +1,6 @@
 import pathlib
 root=pathlib.Path(__file__).parent.parent
-m=(root/'dou-yixia/DouyinMessages.swift').read_text(); c=(root/'dou-yixia/DYConversationCell.swift').read_text(); v=(root/'dou-yixia/DouyinFeedView.swift').read_text()
+m=(root/'maodou/DouyinMessages.swift').read_text(); c=(root/'maodou/DYConversationCell.swift').read_text(); v=(root/'maodou/DouyinFeedView.swift').read_text()
 checks=[
  ('title20','size: 20, weight: .semibold' in m),('header52','.frame(height: 52)' in m),('friend50','width: 50, height: 50' in m),('cell56','compact ? 48 : 56' in c),('row76','height: 76' in c and 'senderLine.map' in c),('divider80','compact ? 8 : 80' in c),
  ('angles','fanAngles: [Double] = [90, 150, 210, 270]' in m and 'angles: [Double] = [90, 150, 210, 270]' in v),
@@ -10,7 +10,7 @@ checks=[
  ('hold','holdDuration: 0.22' in m),('autoCollapse','guard let hit else { collapseCategoryFan(); return }' in m),
  ('pull','fanPullTowardFinger' in m),('noSearchOuter','fanItem(title: "搜索"' not in m),
  ('centerLiquidGlass',m.count('.ddLiquidGlassCircle()')>=2 and '.ddMenuGlassCircle()' not in m),
- ('noMineFan','tab == .home, showsSearch' in pathlib.Path(root/'dou-yixia/DYNavigationDock.swift').read_text()),
+ ('noMineFan','tab == .home, showsSearch' in pathlib.Path(root/'maodou/DYNavigationDock.swift').read_text()),
  ('outerWhiteIcon','size: 19, weight: .semibold, design: .rounded' in m),
  ('noTintOuter','tint: .gray' not in m.split('floatingCategoryFan')[1].split('friendStrip')[0] and 'burstColor: tint' not in m),
  ('highlightSame','Circle().stroke(DDPalette.accent, lineWidth: 3)' in m and 'Circle().stroke(DDPalette.accent, lineWidth: 3)' in v),

@@ -2,8 +2,8 @@
 """横滑快进：要有预览 / 目标时间；进度画右下菜单外圈彩虹环，底部不再画进度条。"""
 import pathlib, re, sys
 root = pathlib.Path(__file__).resolve().parent.parent
-p = (root / "dou-yixia" / "ShortVideoPlayer.swift").read_text()
-feed = (root / "dou-yixia" / "DouyinFeedView.swift").read_text()
+p = (root / "maodou" / "ShortVideoPlayer.swift").read_text()
+feed = (root / "maodou" / "DouyinFeedView.swift").read_text()
 fails = []
 def check(ok, msg):
     print(("PASS " if ok else "FAIL ") + msg)

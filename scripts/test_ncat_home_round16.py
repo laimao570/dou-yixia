@@ -2,8 +2,8 @@
 """第十六轮：抖音一级界面 ncat 式（每日推荐轮播+分类图标行+分类横向封面行）静态断言。"""
 import pathlib, sys
 root = pathlib.Path(__file__).resolve().parent.parent
-home = (root / "dou-yixia/DDHomeLayouts.swift").read_text()
-feed = (root / "dou-yixia/DouyinFeedView.swift").read_text()
+home = (root / "maodou/DDHomeLayouts.swift").read_text()
+feed = (root / "maodou/DouyinFeedView.swift").read_text()
 checks = [
     ("抖音副标题每日推荐", 'case .douyin: "每日推荐"' in home),
     ("轮播每日推荐", "heroCarousel" in home and "每日推荐" in home and "scrollTargetBehavior(.paging)" in home),
