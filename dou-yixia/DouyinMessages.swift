@@ -2291,8 +2291,13 @@ struct DYMessagesScreen: View {
                     .buttonStyle(.plain).accessibilityLabel("返回")
                     .accessibilityIdentifier("douyin.messages.close")
                 }
-                Text("消息").font(compactSidebar ? .subheadline.weight(.semibold) : .system(size: 20, weight: .semibold))
-                    .fixedSize()
+                // 搜索展开时标题瞬时隐藏（不淡出、不参与任何动画）：标题与
+                // 搜索框同帧只有一个在场，杜绝两层文字叠印的重影。
+                if !showMessageSearch {
+                    Text("消息").font(compactSidebar ? .subheadline.weight(.semibold) : .system(size: 20, weight: .semibold))
+                        .fixedSize()
+                        .transition(.identity)
+                }
                 // 第二十二轮追加（洋洋）：点开搜索后搜索框移到最上方「消息」
                 // 标题旁边同行，不再浮在列表中间挡会话。
                 Spacer(minLength: 0)
@@ -2304,6 +2309,8 @@ struct DYMessagesScreen: View {
             .frame(height: 52)
             .padding(.top, messageTopInset)
             .background(theme.messages.sidebarTint)
+            // 搜索开/关零动画：祖先动画事务也不许插值标题行布局（重影）
+            .animation(nil, value: showMessageSearch)
             .accessibilityIdentifier("douyin.messages.list.title")
             // Telegram 式常驻圆角搜索栏：不用先点图标展开。
             // 悬浮模式下搜索并入右下圆钮（扇形展开里的一项），顶部不再重复放搜索栏。
@@ -2412,22 +2419,29 @@ struct DYMessagesScreen: View {
         else { fanScrubBegan() }
     }
 
-    /// 标题同行搜索：单容器变形（外圈同款静态玻璃，零采样不拖列表帧率；字高对比）。
-    /// 旧写法圆钮与搜索框两个玻璃层、两个放大镜图标在右上角同时交叉淡入+缩放，
-    /// 半透明叠加成重影。改同一胶囊、同一图标只变宽度：收起 40 圆钮，
-    /// 展开撑满标题行，图标随左缘滑到框内，全程只有一份玻璃和一个图标。
+    /// 标题同行搜索（1.3.9 真机反馈重影未修复后重做）：
+    /// 上一版虽是单容器单图标，但仍在用弹簧动画半透明玻璃胶囊的宽度——
+    /// ddSystemGlassStatic 是 0.34 半透明底衬 + glassEffect + 三层折射描边，
+    /// 宽度动画时左缘描边横扫、图标从右向左横移整行、输入框占位符
+    /// .transition(.opacity) 淡入、清除/关闭钮默认过渡、图标颜色插值，
+    /// 弹簧过冲再叠一层，真机看到的就是双图标/双边框重影。
+    /// 这次结构上消灭重影：收起/展开是两个静态分支同帧瞬时切换，
+    /// 没有任何尺寸/位移/透明度/颜色动画，没有 crossfade/scale；
+    /// 底衬改不透明实色（card）+ 单层描边，不再用半透明玻璃做动画面；
+    /// 标题瞬时隐藏（见标题行），同帧只有一个图标、一层底。
+    /// 功能不变：右上角搜索、点开展开、自动聚焦、清除、关闭。
+    @ViewBuilder
     private var messageSearchControl: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(showMessageSearch ? DDPalette.textSecondary : DDPalette.textPrimary)
-                .frame(width: showMessageSearch ? 20 : 40, height: 40)
-            if showMessageSearch {
+        if showMessageSearch {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(DDPalette.textSecondary)
+                    .frame(width: 20, height: 40)
                 TextField("搜索会话", text: $messageSearchText)
                     .textFieldStyle(.plain).autocorrectionDisabled()
                     .focused($messageSearchFocused)
                     .submitLabel(.search)
-                    .transition(.opacity)
                 if !messageSearchText.isEmpty {
                     Button { messageSearchText = "" } label: {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(DDPalette.textSecondary)
@@ -2440,27 +2454,36 @@ struct DYMessagesScreen: View {
                         .frame(width: 26, height: 26).contentShape(Circle())
                 }.buttonStyle(.plain).accessibilityLabel("关闭搜索")
             }
-        }
-        .padding(.leading, showMessageSearch ? 12 : 0)
-        .padding(.trailing, showMessageSearch ? 5 : 0)
-        .frame(height: 40)
-        .frame(maxWidth: showMessageSearch ? .infinity : 40)
-        .ddSystemGlassStatic(in: .capsule)
-        .overlay {
-            if !showMessageSearch {
-                Button { openMessageSearch() } label: {
-                    Color.clear.contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("搜索会话")
-                .accessibilityIdentifier("douyin.messages.search.toggle")
+            .padding(.leading, 12)
+            .padding(.trailing, 5)
+            .frame(height: 40)
+            .frame(maxWidth: .infinity)
+            .background(Capsule().fill(DDPalette.card))
+            .overlay { Capsule().stroke(DDPalette.glassStroke, lineWidth: 1).allowsHitTesting(false) }
+            .transition(.identity)
+            .accessibilityIdentifier("douyin.messages.search")
+        } else {
+            Button { openMessageSearch() } label: {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(DDPalette.textPrimary)
+                    .frame(width: 40, height: 40)
+                    .background(Circle().fill(DDPalette.card))
+                    .overlay { Circle().stroke(DDPalette.glassStroke, lineWidth: 1).allowsHitTesting(false) }
+                    .contentShape(Circle())
             }
+            .buttonStyle(.plain)
+            .transition(.identity)
+            .accessibilityLabel("搜索会话")
+            .accessibilityIdentifier("douyin.messages.search.toggle")
         }
-        .accessibilityIdentifier(showMessageSearch ? "douyin.messages.search" : "douyin.messages.search.control")
     }
 
     private func openMessageSearch() {
-        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) { showMessageSearch = true }
+        // 瞬时切换：明确禁用动画事务，祖先任何 animation 都不许把
+        // 这次状态变化变成尺寸/淡入动画（重影来源）。
+        var tx = Transaction(); tx.disablesAnimations = true
+        withTransaction(tx) { showMessageSearch = true }
         messageSearchFocusTask?.cancel()
         messageSearchFocusTask = Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(120))
@@ -2473,7 +2496,8 @@ struct DYMessagesScreen: View {
         messageSearchTask?.cancel()
         messageSearchFocusTask?.cancel()
         messageSearchFocused = false
-        withAnimation(.spring(response: 0.24, dampingFraction: 0.88)) {
+        var tx = Transaction(); tx.disablesAnimations = true
+        withTransaction(tx) {
             showMessageSearch = false
             messageSearchText = ""
             appliedMessageSearchText = ""
@@ -2584,7 +2608,6 @@ struct DYMessagesScreen: View {
         }
         }
         .animation(showCategoryFan ? Self.fanExpandMotion : Self.fanCollapseMotion, value: showCategoryFan)
-        .animation(.spring(response: 0.34, dampingFraction: 0.78), value: showMessageSearch)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("douyin.messages.floatingCategories")
     }

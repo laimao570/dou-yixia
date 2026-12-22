@@ -708,7 +708,10 @@ struct DDLayoutHomeView: View {
             return
         }
         previewPlayer.stop()
-        withAnimation(.spring(response: 0.38, dampingFraction: 0.86)) {
+        // 频道切换瞬时完成（洋洋真机反馈顶部重影）：选中字号/字重/下划线
+        // 不做弹簧交叉动画，否则新旧字形与搜索胶囊位移叠帧成双影。
+        var tx = Transaction(); tx.disablesAnimations = true
+        withTransaction(tx) {
             homeSection = section
             selectedPreviewID = nil
             selectedCardID = nil
@@ -1287,14 +1290,19 @@ struct DDLayoutHomeView: View {
                 .contentShape(.capsule)
             }
             .buttonStyle(.plain)
-            .ddLiquidGlassCapsule()
+            // 搜索胶囊去重影（与消息页搜索同口径）：不用 hero 真采样玻璃
+            // （glassEffect + 三层折射描边 + 阴影叠层，静止也有双层描边感），
+            // 改不透明实色 + 单层 1pt 描边，深浅色跟随系统。
+            .background(Capsule().fill(DDPalette.card))
+            .overlay { Capsule().stroke(DDPalette.glassStroke, lineWidth: 1).allowsHitTesting(false) }
             .accessibilityLabel("搜索")
             .accessibilityIdentifier("douyin.home.searchBox")
         }
         .padding(.horizontal, 16)
         // 三布局页签行同高：Bilibili/YouTube 顶部与 Netflix 海报下完全一致
         .frame(height: 44)
-        .animation(.spring(response: 0.38, dampingFraction: 0.86), value: homeSection)
+        // 页签行对频道切换零动画：选中态一帧到位，不留祖先动画叠帧。
+        .animation(nil, value: homeSection)
         .accessibilityIdentifier("douyin.home.sections")
     }
 

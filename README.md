@@ -27,18 +27,12 @@ iPhone / iPad 原生第三方抖音客户端 · iOS 26+ · 开源免费 · 非�
 
 ## 🆕 最新版本更新
 
-### `v1.3.9`
+### `v1.4.0`
 
 ### 修复
 
-- 消息页搜索展开时重影
-- 底部功能栏点击与退回异常
-- 好友聊天里分享的视频点不开
-
-### 新增
-
-- 开屏动画：项目图标居中入场、抖一下，点按可跳过
-- Netflix 顶部海报换成横屏壁纸：每日 40 张、6 秒一张循环，去掉热搜与叠加文字
+- 消息页右上角搜索重影：展开 / 收起一帧切换，实色单描边
+- 顶部频道行搜索胶囊双层描边重影，频道切换一帧到位
 
 ---
 
@@ -183,12 +177,12 @@ open dou-yixia.xcodeproj
 
 ## 四、迭代版本历史
 
-只保留最新版本，完整说明见 [CHANGES-KAI.md](CHANGES-KAI.md) 与 [`docs/releases/v1.3.9.md`](docs/releases/v1.3.9.md)。
+只保留最新版本，完整说明见 [CHANGES-KAI.md](CHANGES-KAI.md) 与 [`docs/releases/v1.4.0.md`](docs/releases/v1.4.0.md)。
 
 <table width="100%">
 <colgroup><col width="14%"><col width="86%"></colgroup>
 <tr><th align="left" nowrap>版本</th><th align="left" nowrap>内容</th></tr>
-<tr><td valign="top" nowrap>v1.3.6</td><td valign="top" nowrap><b>修复</b>：海报卡顿无画面、直播封面不匹配、串房、下拉刷新无反应</td></tr>
+<tr><td valign="top" nowrap>v1.4.0</td><td valign="top" nowrap><b>修复</b>：消息页右上角搜索重影、顶部频道行搜索胶囊双层描边重影、频道切换一帧到位</td></tr>
 </table>
 
 ---

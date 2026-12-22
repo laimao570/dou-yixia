@@ -33,16 +33,12 @@ struct ODNotice: Codable, Identifiable, Equatable {
 /// 新条目 id 没读过 → 通知入口亮红点；popup=false 不弹窗打扰。
 enum DDUpdateNotices {
     static let all: [ODNotice] = [
-        ODNotice(id: "update-1.3.9", title: "dou一下 1.3.9 更新",
+        ODNotice(id: "update-1.4.0", title: "dou一下 1.4.0 更新",
                  body: """
 本次更新：
 【修复】
-· 消息页搜索展开时重影
-· 底部功能栏点击与退回异常
-· 好友聊天里分享的视频点不开
-【新增】
-· 开屏动画：项目图标居中入场、抖一下，点按可跳过
-· Netflix 顶部海报换成横屏壁纸：每日 40 张、6 秒一张循环，去掉热搜与叠加文字
+· 消息页右上角搜索重影：展开 / 收起一帧切换，实色单描边
+· 顶部频道行搜索胶囊双层描边重影，频道切换一帧到位
 """, date: "2026-12-22", popup: false)
     ]
 }
