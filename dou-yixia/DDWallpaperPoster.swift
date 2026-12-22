@@ -2,7 +2,7 @@ import Foundation
 
 /// Netflix 顶部海报壁纸（洋洋 2026-12-22）：壁纸装在旁边仓库
 /// laimao570/dou-yixia-wallpapers，App 优先读其 manifest.json
-/// 索引（约 6000 张高清原图无水印，16:9/16:10/21:9、至少
+/// 索引（3000 张高清美女横屏原图，16:9/16:10/21:9、至少
 /// 2560×1440，质量优先）；仓库未上线/索引为空时回退 Wallhaven
 /// 公开 API 同条件池（SFW 收藏榜，原图 path 优先，不用缩略图）。
 /// 以本地日期为种子每日确定性抽 40 张，当天固定、跨天换新；
@@ -13,7 +13,8 @@ struct DDWallpaper: Identifiable, Codable, Equatable {
 }
 
 enum DDWallpaperPoster {
-    private static let cacheKey = "douyixia_wallpaper_daily_v2"
+    // v3：美女池 3000 换池后换缓存键，否则当天仍读旧池当日缓存、海报看似没换
+    private static let cacheKey = "douyixia_wallpaper_daily_v3"
 
     private struct Cache: Codable {
         let day: String
@@ -65,7 +66,8 @@ enum DDWallpaperPoster {
     private static func fetchPage(_ page: Int) async -> Response? {
         var c = URLComponents(string: "https://wallhaven.cc/api/v1/search")
         c?.queryItems = [
-            URLQueryItem(name: "categories", value: "110"),
+            URLQueryItem(name: "categories", value: "001"),
+            URLQueryItem(name: "q", value: "+women -schoolgirl -\"school uniform\" -lolita -bikini -swimsuit -lingerie -underwear -panties -cleavage -nude -naked -erotic -couple -couples -miniskirt -thighs -stockings -feet -cosplay -maid"),
             URLQueryItem(name: "purity", value: "100"),
             URLQueryItem(name: "ratios", value: "16x9,16x10,21x9"),
             URLQueryItem(name: "atleast", value: "2560x1440"),

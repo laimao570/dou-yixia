@@ -323,9 +323,15 @@ struct DDGlassSection<Content: View>: View {
             VStack(spacing: 0) { content() }
                 .padding(.horizontal, DDSettingsMetrics.cardPaddingH)
                 .padding(.vertical, DDSettingsMetrics.cardPaddingV)
-                .ddLiquidGlassCard(cornerRadius: DDSettingsMetrics.cardRadius)
-                // 第十二轮：不再叠 shadow——玻璃卡本身已有边缘高光，阴影在弹出/滚动时逐帧离屏合成；
-                // 玻璃卡是静态底衬+折射边（非 hero 不真采样），滚动零采样
+                // 设置滑动卡顿修复：卡片改不透明实底+单层描边。旧半透明玻璃底衬
+                // 压在彩色光晕上，滚动时大面积逐帧混合，外加每卡 3 层角渐变折射边
+                // 重绘，是设置页滑动拖帧主因；实底卡滚动只挪位不重算，观感仍是分组卡。
+                .background(DDPalette.card, in: RoundedRectangle(cornerRadius: DDSettingsMetrics.cardRadius, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: DDSettingsMetrics.cardRadius, style: .continuous)
+                        .stroke(DDPalette.glassStroke, lineWidth: 1)
+                        .allowsHitTesting(false)
+                }
             if let footer, !footerExpandable || footerExpanded {
                 Text(footer).font(.footnote).foregroundStyle(DDPalette.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -353,6 +359,7 @@ extension View {
                 RadialGradient(colors: [Color.pink.opacity(scheme == .dark ? 0.26 : 0.20), .clear],
                                center: .bottomLeading, startRadius: 0, endRadius: 400)
             }
+            .drawingGroup() // 光晕栅格化成一张静态图，滚动时不再逐帧算三层径向渐变
             .ignoresSafeArea()
         }
     }
@@ -394,7 +401,7 @@ struct DDSettingIcon: View {
             .font(.system(size: 14, weight: .medium))
             .foregroundStyle(DDPalette.onMedia)
             .frame(width: DDSettingsMetrics.iconSize, height: DDSettingsMetrics.iconSize)
-            .background(tint.gradient,
+            .background(tint,
                         in: RoundedRectangle(cornerRadius: DDSettingsMetrics.iconCorner, style: .continuous))
     }
 }
@@ -406,7 +413,7 @@ struct DDSettingTexts: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.body).foregroundStyle(DDPalette.textPrimary)
-                .lineLimit(1).layoutPriority(1)
+                .lineLimit(1).truncationMode(.tail)
             if let subtitle {
                 Text(subtitle).font(.footnote).foregroundStyle(DDPalette.textSecondary)
                     .lineLimit(2).fixedSize(horizontal: false, vertical: true)
@@ -484,7 +491,8 @@ struct DDSettingRow<Trailing: View>: View {
                     DDSettingTexts(title: title, subtitle: subtitle)
                 }
                 Spacer(minLength: 8)
-                trailing()
+                // 右侧控件优先拿足自身宽度，标题先截断，开关/菜单/滑杆右缘不再被挤裁
+                trailing().layoutPriority(2)
                 if showsChevron {
                     Image(systemName: "chevron.right")
                         .font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
@@ -496,7 +504,7 @@ struct DDSettingRow<Trailing: View>: View {
                 DDSettingSubtitleText(text: subtitle)
             }
         }
-        .clipped()
+        // 不再 .clipped()：行尾裁切正是右侧开关/滑杆被遮挡的直接原因
     }
 }
 
@@ -571,20 +579,18 @@ struct DDSettingSegmentedRow<Content: View>: View {
         }
         .padding(.vertical, 8)
         .contentShape(Rectangle())
-        .clipped()
     }
 }
 
-/// 开关正常比例：iOS 26 下 labelsHidden 的 Toggle 会吃掉 HStack 剩余宽度被横向拉宽，
-/// 且旧写法 fixedSize 在 frame 之前，Toggle 先按贪婪的理想宽度排版、再被 51 宽的框居中，
-/// 溢出部分被行尾裁掉（截图里开关右半截被遮挡）。必须先用 frame 把提议宽度锁死 51×31
-/// 再 fixedSize，Toggle 从一开始就只拿到系统开关尺寸，圆钮保持正圆、右缘完整。
+/// 开关正常比例 51×31：只锁 frame、不 fixedSize（fixedSize 按贪婪理想宽度撑开，
+/// 右半截被行尾遮挡，洋洋两次截图反馈）；行也不再 clipped，右侧控件 layoutPriority 优先。
 extension View {
     func ddNormalSwitch() -> some View {
         self.toggleStyle(.switch)
             .controlSize(.regular)
-            .frame(width: 51, height: 31, alignment: .center)
-            .fixedSize(horizontal: true, vertical: true)
+            // 只锁 51×31 不再 fixedSize：fixedSize 会按 Toggle 贪婪理想宽度
+            // 重新撑开，超出部分被行尾遮挡（洋洋 2026-12-21 截图仍异常）
+            .frame(width: 51, height: 31, alignment: .trailing)
             .layoutPriority(2)
     }
 }
@@ -634,6 +640,8 @@ struct DDSettingPickerRow: View {
                 ForEach(options, id: \.0) { Text($0.1).tag($0.0) }
             }
             .labelsHidden()
+            .fixedSize(horizontal: true, vertical: false)
+            .layoutPriority(2)
             .accessibilityIdentifier(id)
         }
     }
@@ -659,6 +667,8 @@ struct DDSettingIntPickerRow: View {
                 ForEach(options, id: \.0) { Text($0.1).tag($0.0) }
             }
             .labelsHidden()
+            .fixedSize(horizontal: true, vertical: false)
+            .layoutPriority(2)
             .accessibilityIdentifier(id)
         }
     }
@@ -690,6 +700,8 @@ struct DDSettingSliderRow: View {
                 if !editing { stored = draft }
             }) { EmptyView() }
             .frame(width: 150)
+            .padding(.trailing, 4)
+            .layoutPriority(2)
             .accessibilityIdentifier(id)
         }
     }
@@ -797,6 +809,8 @@ private struct DYTwoFingerSettingRow: View {
                 }
             }
             .labelsHidden()
+            .fixedSize(horizontal: true, vertical: false)
+            .layoutPriority(2)
             .accessibilityIdentifier("settings.twoFinger.\(dir)")
         }
     }
