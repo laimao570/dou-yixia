@@ -61,25 +61,25 @@ jobs:
       - name: 下载 Anime4K 着色器（MIT）
         if: steps.anime4k.outputs.cache-hit != 'true'
         run: sh scripts/fetch-anime4k.sh
-        - name: 拷贝旧图标并清理 dou-yixia 残留
-          run: |
-            set -euo pipefail
-            SRC=dou-yixia/Assets.xcassets
-            DST=maodou/Assets.xcassets
-            if [ -d "$SRC" ]; then
-              find "$SRC" -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' \) | while IFS= read -r f; do
-                rel=${f#$SRC/}
-                rel=${rel/FamilyDouYixia.imageset/FamilyMaodou.imageset}
-                if [ -d "$DST/$(dirname "$rel")" ]; then
-                  cp -f "$f" "$DST/$rel"
-                  echo "icon: $f -> $DST/$rel"
-                fi
-              done
-            fi
-            test -f "$DST/AppIcon.appiconset/icon-1024.png"
-            test -f "$DST/FamilyMaodou.imageset/icon.png"
-            rm -rf dou-yixia dou-yixia.xcodeproj dou-yixiaTests dou-yixiaUITests
-          ls -la
+      - name: 拷贝旧图标并清理 dou-yixia 残留
+        run: |
+          set -euo pipefail
+          SRC=dou-yixia/Assets.xcassets
+          DST=maodou/Assets.xcassets
+          if [ -d "$SRC" ]; then
+            find "$SRC" -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' \) | while IFS= read -r f; do
+              rel=${f#$SRC/}
+              rel=${rel/FamilyDouYixia.imageset/FamilyMaodou.imageset}
+              if [ -d "$DST/$(dirname "$rel")" ]; then
+                cp -f "$f" "$DST/$rel"
+                echo "icon: $f -> $DST/$rel"
+              fi
+            done
+          fi
+          test -f "$DST/AppIcon.appiconset/icon-1024.png"
+          test -f "$DST/FamilyMaodou.imageset/icon.png"
+          rm -rf dou-yixia dou-yixia.xcodeproj dou-yixiaTests dou-yixiaUITests
+        ls -la
           - name: 生成工程
         run: xcodegen generate
       - name: 编译双包（不签名）
