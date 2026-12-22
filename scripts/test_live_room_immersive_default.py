@@ -17,7 +17,7 @@ checks = [
      and "live.chat.send" in h),
     ("退出直回主界面", "onExitRoom?()" in h and feed.count("onExitRoom: onBackHome") == 2),
     ("聊天输入隔离", "private struct DYLiveCommentInput: View" in h
-     and "input: AnyView(model.currentID == room.id ? commentInput" in h),
+     and "let roomInput: AnyView = isCurrent ? AnyView(commentInput) : AnyView(EmptyView())" in h and "input: roomInput" in h),
     ("键盘不叠动画", "点聊天框异常卡顿" in h and "abs(keyboardOverlap - overlap) > 2" in h),
     ("功能不变", all(x in h for x in ["live.room.gift", "live.room.share",
      "live.room.more", "live.chat.input", "live.chat.emoji"])),

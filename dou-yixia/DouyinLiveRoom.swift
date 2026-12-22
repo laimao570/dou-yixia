@@ -2367,17 +2367,26 @@ struct DYLiveFeed: View {
         ScrollView(.vertical) {
             LazyVStack(spacing: 0) {
                 ForEach(model.rooms) { room in
-                    DYLiveRoomPage(room: room, model: model, isCurrent: model.currentID == room.id,
-                                   messages: model.currentID == room.id && chat.loadedRoom == room.webRid ? chat.messages : [],
-                                   ticker: model.currentID == room.id && chat.loadedRoom == room.webRid ? chat.ticker : nil,
-                                   stats: model.currentID == room.id && chat.loadedRoom == room.webRid ? chat.stats : DYLiveRoomStats(),
-                                   keyboardOverlap: model.currentID == room.id ? keyboardOverlap : 0,
-                                   input: AnyView(model.currentID == room.id ? commentInput : AnyView(EmptyView())), onWeb: onWeb,
+                    // 拆开算，避免整段初始化表达式类型检查超时（1.3.8 run #50）
+                    let isCurrent = model.currentID == room.id
+                    let chatReady = isCurrent && chat.loadedRoom == room.webRid
+                    let roomMessages: [DYLiveIMEvent] = chatReady ? chat.messages : []
+                    let roomTicker: DYLiveIMEvent? = chatReady ? chat.ticker : nil
+                    let roomStats: DYLiveRoomStats = chatReady ? chat.stats : DYLiveRoomStats()
+                    let roomInput: AnyView = isCurrent ? AnyView(commentInput) : AnyView(EmptyView())
+                    let roomAmbient: DYLiveAmbientAxis? = isCurrent ? ambientAxis : nil
+                    let roomIsolationID = "\(bridge.followSession):\(room.id)"
+                    DYLiveRoomPage(room: room, model: model, isCurrent: isCurrent,
+                                   messages: roomMessages,
+                                   ticker: roomTicker,
+                                   stats: roomStats,
+                                   keyboardOverlap: isCurrent ? keyboardOverlap : 0,
+                                   input: roomInput, onWeb: onWeb,
                                    videoPane: video, interactionPane: interaction,
                                    screenTop: screenInsets.top,
-                                   ambientAxis: model.currentID == room.id ? ambientAxis : nil,
+                                   ambientAxis: roomAmbient,
                                    splitRole: splitRole, splitAction: splitAction,
-                                   isolationID: "\(bridge.followSession):\(room.id)",
+                                   isolationID: roomIsolationID,
                                    bridge: bridge, onAuthor: { liveAuthor = $0 },
                                    onLike: { await chat.like() },
                                    showsPreviewFill: classicPreviewChrome,
@@ -2386,7 +2395,7 @@ struct DYLiveFeed: View {
                                    avoidsRail: !classicPreviewChrome)
                         .containerRelativeFrame([.horizontal, .vertical])
                         .contentShape(Rectangle())
-                        .accessibilityHidden(model.currentID != room.id)
+                        .accessibilityHidden(!isCurrent)
                         .id(room.id)
                 }
             }.scrollTargetLayout()

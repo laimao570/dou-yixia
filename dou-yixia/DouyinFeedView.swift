@@ -2160,14 +2160,15 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
     private var feedArea: some View {
         ZStack(alignment: .top) {
             if tab == .live {
-                DYLiveFeed(bridge: bridge, model: live, onWeb: { u in web = DYWebTarget(url: u) }, active: web == nil && !overlayOpen, onExitRoom: onBackHome,
+                DYLiveFeed(bridge: bridge, model: live, onWeb: { u in web = DYWebTarget(url: u) }, active: web == nil && !overlayOpen,
                            topChrome: topChrome, screenInsets: insets,
                            // 直播分类还没进房时右滑回推荐。
                            onChannelDragEnd: { dx, _, _, _ in
                                guard !live.entered, dx > 70 else { return }
                                DYLiveModel.log("DDLIVE swipe-back dx=\(Int(dx))")
                                selectTab(.recommend)
-                           })
+                           },
+                           onExitRoom: onBackHome)
             } else if tab == .follow {
                 DYFollowFeed(bridge: bridge, insets: insets, active: tab == .follow && web == nil && !overlayOpen,
                              sharedPreloader: preloader,
@@ -3707,12 +3708,13 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
         switch channel {
         case .live:
             DYLiveFeed(bridge: bridge, model: live, onWeb: { u in web = DYWebTarget(url: u) },
-                       active: audible && web == nil && !overlayOpen, onExitRoom: onBackHome,
+                       active: audible && web == nil && !overlayOpen,
                        topChrome: topChrome, screenInsets: insets,
                        onChannelDrag: interactive ? { dx, width in applyChannelDrag(translation: dx, width: width) } : nil,
                        onChannelDragEnd: interactive ? { dx, predicted, width, cancelled in
                            endChannelDrag(translation: dx, predicted: predicted, width: width, cancelled: cancelled)
-                       } : nil)
+                       } : nil,
+                       onExitRoom: onBackHome)
         case .follow:
             DYFollowFeed(bridge: bridge, insets: insets, active: audible && web == nil && !overlayOpen,
                          sharedPreloader: preloader,
