@@ -3098,7 +3098,7 @@ private struct DYLiveRoomPage: View {
                 // 清屏横滑跟手：界面层随手指位移并按进度淡出，松手弹簧吸附/回弹
                 .offset(x: cleanDragX * 0.45)
                 // 横屏空闲时整层隐去（含输入框），不吃点击，让底下的画面接住「点一下恢复」。
-                .opacity(chromeDimmed ? 0 : max(0, 1 - abs(cleanDragX) / 140))
+                .opacity(chromeDimmed ? 0.0 : max(0.0, 1.0 - Double(abs(cleanDragX)) / 140.0))
                 .allowsHitTesting(!chromeDimmed)
                 .simultaneousGesture(TapGesture().onEnded { _ in wakeChrome() })
             }

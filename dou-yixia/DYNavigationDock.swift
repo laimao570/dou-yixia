@@ -224,8 +224,8 @@ struct DYBottomBarCapsuleReveal: ViewModifier {
     func body(content: Content) -> some View {
         content
             .offset(y: (shown ? 0 : 96) + reveal.dragOffset)
-            .opacity(shown ? max(0, 1 - max(0, reveal.dragOffset) / 96)
-                           : min(1, max(0, -reveal.dragOffset) / 40))
+            .opacity(shown ? max(0.0, 1.0 - max(0.0, Double(reveal.dragOffset)) / 96.0)
+                           : min(1.0, max(0.0, Double(-reveal.dragOffset)) / 40.0))
             .allowsHitTesting(shown)
             .accessibilityHidden(!shown)
             // 胶囊上向下滑 = 隐藏；只认纵向为主的拖动，不抢点按与长按菜单
