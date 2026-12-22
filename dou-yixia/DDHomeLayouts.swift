@@ -736,16 +736,24 @@ struct DDLayoutHomeView: View {
         channelsPrefetched = true
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(1.2))
-            async let followDone: Void = {
-                let m = followHolder.model(bridge)
-                if m.items.isEmpty, !m.loading { await m.refresh() }
-            }()
-            async let liveDone: Void = {
-                if liveModel.rooms.isEmpty, !liveModel.loading {
-                    await liveModel.load(bridge)
+            // 两路并行，但模型都是 @MainActor：async let 闭包非隔离，
+            // 直接碰 items/loading 会报 actor 隔离错误（run #57）。
+            // 用 withTaskGroup + addTask { @MainActor }（与下面
+            // prefetchLiveFrames 同写法），并行口径不变。
+            let holder = followHolder
+            let live = liveModel
+            let b = bridge
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask { @MainActor in
+                    let m = holder.model(b)
+                    if m.items.isEmpty, !m.loading { await m.refresh() }
                 }
-            }()
-            _ = await (followDone, liveDone)
+                group.addTask { @MainActor in
+                    if live.rooms.isEmpty, !live.loading {
+                        await live.load(b)
+                    }
+                }
+            }
             prefetchLiveFrames()
         }
     }
