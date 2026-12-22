@@ -11,17 +11,17 @@
       "name": "dou一下",
       "bundleIdentifier": "com.douyixia.app",
       "type": "1",
-      "version": "1.4.0",
+      "version": "1.4.1",
       "versionDate": "2026-12-22T00:00:00+00:00",
-      "versionDescription": "dou一下 1.4.0\n修复：消息页右上角搜索重影，展开 / 收起一帧切换，实色单描边；顶部频道行搜索胶囊双层描边重影，频道切换一帧到位。\n未签名 IPA，需要自行签名后安装。非抖音官方，仅供个人学习交流。",
+      "versionDescription": "dou一下 1.4.1\n修复：搜索结果点开视频右下出现两套悬浮菜单（下一条的作者头像圆钮叠进来），现只显示当前视频一套。\n优化：奈飞海报壁纸换高清原图，约 6000 张无水印横屏壁纸质量优先；壁纸解码上限提升，当前张与下一张并行预取，海报更清晰。\n未签名 IPA，需要自行签名后安装。非抖音官方，仅供个人学习交流。",
       "subtitle": "多种方式刷抖音 · Netflix / Bilibili / YouTube 三布局",
       "localizedDescription": "dou一下：多种方式刷抖音。Netflix、Bilibili、YouTube 三种首页布局，液态玻璃界面，真实官方数据。安装包为未签名 IPA，需要用自己的证书签名后安装。非抖音官方，仅供个人学习交流。",
       "lock": "0",
-      "downloadURL": "https://github.com/laimao570/dou-yixia/releases/download/v1.4.0/dou-yixia-1.4.0-unsigned.ipa",
+      "downloadURL": "https://github.com/laimao570/dou-yixia/releases/download/v1.4.1/dou-yixia-1.4.1-unsigned.ipa",
       "isLanZouCloud": "0",
       "iconURL": "https://raw.githubusercontent.com/laimao570/dou-yixia/main/dou-yixia/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "tintColor": "1677FF",
-      "size": "27017602"
+      "size": "27018178"
     }
   ]
 }
