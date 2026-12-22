@@ -809,6 +809,7 @@ struct DYMessagesScreen: View {
     /// 回复输入框完整露出；返回列表恢复。
     var onChatOpenChange: ((Bool) -> Void)? = nil
     @State private var showMessageSearch = false
+    @State private var ownAvatarURL: URL? = DYAccountStore.shared.accounts.first(where: { $0.id == DYAccountStore.shared.currentID })?.avatar.flatMap(URL.init(string:))
     /// 第十三轮追加：互动/粉丝/系统/陌生人合并进右下搜索圆钮，
     /// 默认只显示搜索图标（带四类未读汇总角标），点开扇形展开五项。
     @State private var showCategoryFan = false
@@ -2286,14 +2287,27 @@ struct DYMessagesScreen: View {
                     .fixedSize()
                 // 第二十二轮追加（洋洋）：点开搜索后搜索框移到最上方「消息」
                 // 标题旁边同行，不再浮在列表中间挡会话。
-                if floatingCategories && showMessageSearch {
-                    messageSearchField
-                        .transition(.move(edge: .trailing).combined(with: .opacity))
-                } else {
-                    Spacer(minLength: 0)
+                Spacer(minLength: 0)
+                if floatingCategories {
+                    if showMessageSearch {
+                        messageSearchField
+                            .transition(.asymmetric(insertion: .scale(scale: 0.72, anchor: .trailing).combined(with: .opacity),
+                                                   removal: .scale(scale: 0.82, anchor: .trailing).combined(with: .opacity)))
+                    } else {
+                        Button { openMessageSearch() } label: {
+                            Image(systemName: "magnifyingglass")
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(DDPalette.textPrimary)
+                                .frame(width: 40, height: 40).contentShape(Circle())
+                        }
+                        .buttonStyle(.plain).ddSystemGlassStatic(in: .circle)
+                        .transition(.scale(scale: 0.72, anchor: .trailing).combined(with: .opacity))
+                        .accessibilityLabel("搜索会话")
+                        .accessibilityIdentifier("douyin.messages.search.toggle")
+                    }
                 }
             }
-            .animation(.spring(response: 0.34, dampingFraction: 0.78), value: showMessageSearch)
+            .animation(.spring(response: 0.28, dampingFraction: 0.86), value: showMessageSearch)
             .padding(.horizontal, 14)
             .frame(height: 52)
             .padding(.top, messageTopInset)
@@ -2402,15 +2416,8 @@ struct DYMessagesScreen: View {
     /// 第二十轮追加：展开态轻点内圈 = 回收扇形；收起态轻点 = 搜索（开/关会话搜索框）。
     /// 打开搜索时不做无意义的收起动画，聚焦延后到入场动画后，避免与整列重排/键盘抢帧。
     private func fanMainTap() {
-        if showCategoryFan {
-            collapseCategoryFan()
-            return
-        }
-        if showMessageSearch {
-            closeMessageSearch()
-        } else {
-            openMessageSearch()
-        }
+        if showCategoryFan { collapseCategoryFan() }
+        else { fanScrubBegan() }
     }
 
     /// 标题同行搜索框（外圈同款静态玻璃，零采样不拖列表帧率；字高对比）。
@@ -2443,10 +2450,10 @@ struct DYMessagesScreen: View {
     }
 
     private func openMessageSearch() {
-        withAnimation(.spring(response: 0.34, dampingFraction: 0.78)) { showMessageSearch = true }
+        withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) { showMessageSearch = true }
         messageSearchFocusTask?.cancel()
         messageSearchFocusTask = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(240))
+            try? await Task.sleep(for: .milliseconds(120))
             guard !Task.isCancelled, showMessageSearch else { return }
             messageSearchFocused = true
         }
@@ -2456,7 +2463,7 @@ struct DYMessagesScreen: View {
         messageSearchTask?.cancel()
         messageSearchFocusTask?.cancel()
         messageSearchFocused = false
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.82)) {
+        withAnimation(.spring(response: 0.24, dampingFraction: 0.88)) {
             showMessageSearch = false
             messageSearchText = ""
             appliedMessageSearchText = ""
@@ -2470,8 +2477,8 @@ struct DYMessagesScreen: View {
     // 中心搜索 58、外圈 46、半径 74、角度/动效/高亮/牵引与视频一致。
     private static let fanAngles: [Double] = [90, 150, 210, 270]
     private static let fanRadius: CGFloat = 74
-    private static let fanExpandMotion = Animation.spring(response: 0.24, dampingFraction: 0.86) // 与视频页一致
-    private static let fanCollapseMotion = Animation.spring(response: 0.18, dampingFraction: 0.92) // 与视频页一致
+    private static let fanExpandMotion = Animation.spring(response: 0.20, dampingFraction: 0.88)
+    private static let fanCollapseMotion = Animation.spring(response: 0.15, dampingFraction: 0.94)
 
     private func fanScrubBegan() {
         // 扇形最下颗落进底栏胶囊区：展开时先收胶囊，两者不叠（功能不动）
@@ -2483,7 +2490,7 @@ struct DYMessagesScreen: View {
     }
 
     private func fanScrubChanged(_ offset: CGSize) {
-        withAnimation(.snappy(duration: 0.12)) { fanScrubOffset = offset } // 与视频页跟手牵引一致
+        var tx = Transaction(); tx.disablesAnimations = true; withTransaction(tx) { fanScrubOffset = offset }
         let hit = Self.fanHitIndex(offset)
         guard hit != fanHighlightIndex else { return }
         fanHighlightIndex = hit
@@ -2554,7 +2561,7 @@ struct DYMessagesScreen: View {
                 .modifier(DYDraggableSearchButton(storageKey: DYFloatingSearch.messagesKey, diameter: 58,
                                                   onTap: fanMainTap,
                                                   onDragStart: { collapseCategoryFan() },
-                                                  fanExpanded: showCategoryFan, holdDuration: 0.15,
+                                                  fanExpanded: showCategoryFan, holdDuration: 0.08,
                                                   // 底栏胶囊顶距底 84，圆钮底边不拖进胶囊区
                                                   bottomClearance: bottomContentInset + 20,
                                                   onFanScrubBegan: fanScrubBegan,
@@ -2581,12 +2588,23 @@ struct DYMessagesScreen: View {
     /// 默认态搜索圆钮：扇形展开/搜索框打开时变 ×。
     /// 轻点搜索、按住跟手滑选、短按拖动由整簇的 DYDraggableSearchButton 接管，这里只画样子
     private var fanMainButton: some View {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 22, weight: .semibold))
-                // 与视频页悬浮钮一致：58 中心、深色菜单玻璃、白图标
-                .foregroundStyle(.white)
+            Group {
+                if let ownAvatarURL {
+                    CachedAsyncImage(url: ownAvatarURL, thumbnailMaxPixel: 144) { img in img.resizable().scaledToFill() }
+                        placeholder: { Color.black.opacity(0.42) }
+                } else {
+                    Image(systemName: "person.crop.circle.fill")
+                        .font(.system(size: 30)).foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Color.black.opacity(0.42))
+                }
+            }
                 .frame(width: 58, height: 58)
+                .clipShape(Circle())
+                .overlay { Circle().stroke(.white.opacity(0.92), lineWidth: 1.5) }
+                .shadow(color: .black.opacity(0.28), radius: 6, y: 2)
                 .contentShape(Circle())
+                .task { if let me = try? await bridge.selfProfile(), let a = me.avatar { ownAvatarURL = URL(string: a) } }
                 .overlay(alignment: .topTrailing) {
                     if !showCategoryFan && !showMessageSearch && categoryFanBadge > 0 {
                         Text(categoryFanBadge > 99 ? "99+" : String(categoryFanBadge))
@@ -2598,15 +2616,14 @@ struct DYMessagesScreen: View {
                             .offset(x: 4, y: -2)
                     }
                 }
-        .ddMenuGlassCircle(light: !showCategoryFan)
         .onTapGesture { fanMainTap() }
         .scaleEffect(showCategoryFan ? 1.04 : 1)
         .animation(showCategoryFan ? Self.fanExpandMotion : Self.fanCollapseMotion, value: showCategoryFan)
         .accessibilityAddTraits(.isButton)
-        .accessibilityHint("轻点搜索，长按展开拖到分类松手打开，松手自动收回，短按拖动移动")
+        .accessibilityHint("轻点展开分类，长按拖到分类松手打开，短按拖动移动")
         .accessibilityAction { fanMainTap() }
-        .accessibilityLabel(showCategoryFan ? "收起分类菜单" : showMessageSearch ? "关闭搜索" : "搜索")
-        .accessibilityIdentifier("douyin.messages.search.toggle")
+        .accessibilityLabel(showCategoryFan ? "收起分类菜单" : "展开分类菜单")
+        .accessibilityIdentifier("douyin.messages.fan.toggle")
     }
 
     private func fanCategory(_ route: DYMsgRoute, title: String, icon: String,
@@ -2666,7 +2683,7 @@ struct DYMessagesScreen: View {
                                     total: 4, highlighted: fanHighlightIndex == index,
                                     burstToken: fanBurstIndex == index ? fanBurstToken : 0,
                                     pullOffset: fanHighlightIndex == index ? fanPullTowardFinger(index) : .zero,
-                                    stagger: 0.012, highlightScale: 1.12,
+                                    stagger: 0.006, highlightScale: 1.12,
                                     expandAnimation: Self.fanExpandMotion,
                                     collapseAnimation: Self.fanCollapseMotion))
         .accessibilityLabel(label ?? title)

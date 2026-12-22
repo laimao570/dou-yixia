@@ -716,15 +716,15 @@ private final class DYSearchGestureView: UIView, UIGestureRecognizerDelegate {
             case .undecided:
                 // 短按先动过 10pt = 移位（不等长按计时），超出阈值的
                 // 位移才传出去，起步不跳、跟手丝滑
-                guard dist > 10 else { return }
+                guard dist > 6 else { return }
                 holdWork?.cancel()
                 mode = .dragMove
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 onDragBegan()
-                onDragChanged(CGSize(width: dx - dx / dist * 10,
-                                     height: dy - dy / dist * 10))
+                onDragChanged(CGSize(width: dx - dx / dist * 6,
+                                     height: dy - dy / dist * 6))
             case .dragMove:
-                let excess = max(0, dist - 10)
+                let excess = max(0, dist - 6)
                 onDragChanged(dist > 0
                     ? CGSize(width: dx / dist * excess, height: dy / dist * excess)
                     : .zero)
@@ -732,7 +732,7 @@ private final class DYSearchGestureView: UIView, UIGestureRecognizerDelegate {
                 // 滑选回调节流：位移不足 2pt 不惊动 SwiftUI，命中判定不受影响
                 // （松手用 scrubOffset 原值），手指高频事件不再逐个重绘菜单。
                 guard hypot(scrubOffset.width - lastSentScrubOffset.width,
-                            scrubOffset.height - lastSentScrubOffset.height) >= 2 else { return }
+                            scrubOffset.height - lastSentScrubOffset.height) >= 1 else { return }
                 lastSentScrubOffset = scrubOffset
                 onFanScrubChanged?(scrubOffset)
             }
