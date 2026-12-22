@@ -1,4 +1,4 @@
-name: Build unsigned IPAs (dou一下 + dou 一下 for iOS15)
+name: Build unsigned IPAs (猫抖 + 猫抖 for iOS15)
 
 on:
   workflow_dispatch:
@@ -17,6 +17,7 @@ jobs:
         run: |
           set -euo pipefail
           CANDIDATE=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1 || true)
+          
           [ -n "$CANDIDATE" ] || { echo "::error::runner 上没有 Xcode"; exit 1; }
           sudo xcode-select -s "$CANDIDATE"
           xcodebuild -version
@@ -54,21 +55,40 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            dou-yixia/Anime4K/*.glsl
-            dou-yixia/Anime4K/LICENSE.txt
+            maodou/Anime4K/*.glsl
+            maodou/Anime4K/LICENSE.txt
           key: anime4k-v4.0.1-${{ runner.os }}
       - name: 下载 Anime4K 着色器（MIT）
         if: steps.anime4k.outputs.cache-hit != 'true'
         run: sh scripts/fetch-anime4k.sh
-      - name: 生成工程
+- name: 拷贝旧图标并清理 dou-yixia 残留
+        run: |
+          set -euo pipefail
+          SRC=dou-yixia/Assets.xcassets
+          DST=maodou/Assets.xcassets
+          if [ -d "$SRC" ]; then
+            find "$SRC" -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' \) | while IFS= read -r f; do
+              rel=${f#$SRC/}
+              rel=${rel/FamilyDouYixia.imageset/FamilyMaodou.imageset}
+              if [ -d "$DST/$(dirname "$rel")" ]; then
+                cp -f "$f" "$DST/$rel"
+                echo "icon: $f -> $DST/$rel"
+              fi
+            done
+          fi
+          test -f "$DST/AppIcon.appiconset/icon-1024.png"
+          test -f "$DST/FamilyMaodou.imageset/icon.png"
+          rm -rf dou-yixia dou-yixia.xcodeproj dou-yixiaTests dou-yixiaUITests
+          ls -la
+          - name: 生成工程
         run: xcodegen generate
       - name: 编译双包（不签名）
         run: |
           set -o pipefail
           mkdir -p build
-          for SCHEME in dou-yixia dou-yixia-ios15; do
+          for SCHEME in maodou maodou-ios15; do
             echo "===== 编译 $SCHEME ====="
-            xcodebuild -project dou-yixia.xcodeproj -scheme "$SCHEME" -configuration Release -destination 'generic/platform=iOS' -archivePath "build/$SCHEME.xcarchive" -derivedDataPath "build/DerivedData-$SCHEME" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" CODE_SIGN_ENTITLEMENTS="" DEVELOPMENT_TEAM="" PROVISIONING_PROFILE_SPECIFIER="" archive > "build-$SCHEME.log" 2>&1 || { echo "::error::$SCHEME 编译失败"; grep -nE "(: error:|fatal error)" "build-$SCHEME.log" | head -200 || true; tail -200 "build-$SCHEME.log"; exit 1; }
+            xcodebuild -project maodou.xcodeproj -scheme "$SCHEME" -configuration Release -destination 'generic/platform=iOS' -archivePath "build/$SCHEME.xcarchive" -derivedDataPath "build/DerivedData-$SCHEME" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" CODE_SIGN_ENTITLEMENTS="" DEVELOPMENT_TEAM="" PROVISIONING_PROFILE_SPECIFIER="" archive > "build-$SCHEME.log" 2>&1 || { echo "::error::$SCHEME 编译失败"; grep -nE "(: error:|fatal error)" "build-$SCHEME.log" | head -200 || true; tail -200 "build-$SCHEME.log"; exit 1; }
             tail -20 "build-$SCHEME.log"
           done
       - name: 打包未签名 IPA（双包）
@@ -76,18 +96,18 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p build/ipa
-          APP="build/dou-yixia.xcarchive/Products/Applications/dou-yixia.app"
+          APP="build/maodou.xcarchive/Products/Applications/maodou.app"
           MINOS=$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist")
-          [ "$MINOS" = "26.0" ] || { echo "::error::dou-yixia MinimumOSVersion 应为 26.0，实际 $MINOS"; exit 1; }
-          python3 scripts/package_unsigned.py "$APP" build/ipa --app-name dou-yixia --bundle-id com.douyixia.app
-          APP15="build/dou-yixia-ios15.xcarchive/Products/Applications/dou-yixia-ios15.app"
+          [ "$MINOS" = "26.0" ] || { echo "::error::maodou MinimumOSVersion 应为 26.0，实际 $MINOS"; exit 1; }
+          python3 scripts/package_unsigned.py "$APP" build/ipa --app-name maodou --bundle-id com.maodou.app
+          APP15="build/maodou-ios15.xcarchive/Products/Applications/maodou-ios15.app"
           MINOS15=$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP15/Info.plist")
-          [ "$MINOS15" = "15.0" ] || { echo "::error::dou-yixia-ios15 MinimumOSVersion 应为 15.0，实际 $MINOS15"; exit 1; }
-          python3 scripts/package_unsigned.py "$APP15" build/ipa --app-name dou-yixia-ios15 --bundle-id com.douliangxia.app
+          [ "$MINOS15" = "15.0" ] || { echo "::error::maodou-ios15 MinimumOSVersion 应为 15.0，实际 $MINOS15"; exit 1; }
+          python3 scripts/package_unsigned.py "$APP15" build/ipa --app-name maodou-ios15 --bundle-id com.maodouios15.app
           ls -lh build/ipa
           VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")
           BUILD=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")
-          VERSION15=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP15/Info.plist")
+                VERSION15=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP15/Info.plist")
           [ "$VERSION" = "$VERSION15" ] || { echo "::error::双包版本号不一致：$VERSION vs $VERSION15"; exit 1; }
           DATE=$(date -u +%Y%m%d)
           { echo "version=$VERSION"; echo "build=$BUILD"; echo "date=$DATE"; } >> "$GITHUB_OUTPUT"
@@ -98,13 +118,13 @@ jobs:
         with:
           name: build-log-${{ github.run_number }}
           path: |
-            build-dou-yixia.log
-            build-dou-yixia-ios15.log
+            build-maodou.log
+            build-maodou-ios15.log
           if-no-files-found: ignore
           retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
-          name: dou-yixia-${{ steps.meta.outputs.version }}-unsigned-dual-${{ steps.meta.outputs.date }}
+          name: maodou-${{ steps.meta.outputs.version }}-unsigned-dual-${{ steps.meta.outputs.date }}
           path: build/ipa/*.ipa
           if-no-files-found: error
           retention-days: 14
