@@ -33,12 +33,14 @@ struct ODNotice: Codable, Identifiable, Equatable {
 /// 新条目 id 没读过 → 通知入口亮红点；popup=false 不弹窗打扰。
 enum DDUpdateNotices {
     static let all: [ODNotice] = [
-        ODNotice(id: "update-1.4.0", title: "dou一下 1.4.0 更新",
+        ODNotice(id: "update-1.4.1", title: "dou一下 1.4.1 更新",
                  body: """
 本次更新：
 【修复】
-· 消息页右上角搜索重影：展开 / 收起一帧切换，实色单描边
-· 顶部频道行搜索胶囊双层描边重影，频道切换一帧到位
+· 搜索结果点开视频右下出现两套悬浮菜单（下一条的作者头像圆钮叠进来），现只显示当前视频一套
+【优化】
+· 奈飞海报壁纸换高清原图：约 6000 张无水印横屏壁纸，质量优先
+· 壁纸解码上限提升，当前张与下一张并行预取，海报更清晰
 """, date: "2026-12-22", popup: false)
     ]
 }

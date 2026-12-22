@@ -2,17 +2,18 @@ import Foundation
 
 /// Netflix 顶部海报壁纸（洋洋 2026-12-22）：壁纸装在旁边仓库
 /// laimao570/dou-yixia-wallpapers，App 优先读其 manifest.json
-/// 索引（一万+ 横屏，16:9/16:10/21:9、至少 1920×1080）；
-/// 仓库未上线/索引为空时回退 Wallhaven 公开 API 同条件池
-/// （SFW 近一年热门，实测 12,080 张）。以本地日期为种子每日
-/// 确定性抽 40 张，当天固定、跨天换新；断网用上次缓存。
+/// 索引（约 6000 张高清原图无水印，16:9/16:10/21:9、至少
+/// 2560×1440，质量优先）；仓库未上线/索引为空时回退 Wallhaven
+/// 公开 API 同条件池（SFW 收藏榜，原图 path 优先，不用缩略图）。
+/// 以本地日期为种子每日确定性抽 40 张，当天固定、跨天换新；
+/// 断网用上次缓存。
 struct DDWallpaper: Identifiable, Codable, Equatable {
     let id: String
     let imageURL: String
 }
 
 enum DDWallpaperPoster {
-    private static let cacheKey = "douyixia_wallpaper_daily_v1"
+    private static let cacheKey = "douyixia_wallpaper_daily_v2"
 
     private struct Cache: Codable {
         let day: String
@@ -64,12 +65,11 @@ enum DDWallpaperPoster {
     private static func fetchPage(_ page: Int) async -> Response? {
         var c = URLComponents(string: "https://wallhaven.cc/api/v1/search")
         c?.queryItems = [
-            URLQueryItem(name: "categories", value: "111"),
+            URLQueryItem(name: "categories", value: "110"),
             URLQueryItem(name: "purity", value: "100"),
             URLQueryItem(name: "ratios", value: "16x9,16x10,21x9"),
-            URLQueryItem(name: "atleast", value: "1920x1080"),
-            URLQueryItem(name: "sorting", value: "toplist"),
-            URLQueryItem(name: "topRange", value: "1y"),
+            URLQueryItem(name: "atleast", value: "2560x1440"),
+            URLQueryItem(name: "sorting", value: "favorites"),
             URLQueryItem(name: "page", value: String(page)),
         ]
         guard let url = c?.url else { return nil }
@@ -117,7 +117,7 @@ enum DDWallpaperPoster {
             for p in pages { group.addTask { await fetchPage(p) } }
             for await resp in group {
                 for item in resp?.data ?? [] {
-                    guard let url = item.thumbs?.large ?? item.path,
+                    guard let url = item.path ?? item.thumbs?.large,
                           seen.insert(item.id).inserted else { continue }
                     pool.append(DDWallpaper(id: item.id, imageURL: url))
                 }

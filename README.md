@@ -27,12 +27,16 @@ iPhone / iPad 原生第三方抖音客户端 · iOS 26+ · 开源免费 · 非�
 
 ## 🆕 最新版本更新
 
-### `v1.4.0`
+### `v1.4.1`
 
 ### 修复
 
-- 消息页右上角搜索重影：展开 / 收起一帧切换，实色单描边
-- 顶部频道行搜索胶囊双层描边重影，频道切换一帧到位
+- 搜索结果点开视频右下出现两套悬浮菜单（下一条的作者头像圆钮叠进来），现只显示当前视频一套
+
+### 优化
+
+- 奈飞海报壁纸换高清原图：约 6000 张无水印横屏壁纸，质量优先
+- 壁纸解码上限提升，当前张与下一张并行预取，海报更清晰
 
 ---
 
@@ -177,12 +181,12 @@ open dou-yixia.xcodeproj
 
 ## 四、迭代版本历史
 
-只保留最新版本，完整说明见 [CHANGES-KAI.md](CHANGES-KAI.md) 与 [`docs/releases/v1.4.0.md`](docs/releases/v1.4.0.md)。
+只保留最新版本，完整说明见 [CHANGES-KAI.md](CHANGES-KAI.md) 与 [`docs/releases/v1.4.1.md`](docs/releases/v1.4.1.md)。
 
 <table width="100%">
 <colgroup><col width="14%"><col width="86%"></colgroup>
 <tr><th align="left" nowrap>版本</th><th align="left" nowrap>内容</th></tr>
-<tr><td valign="top" nowrap>v1.4.0</td><td valign="top" nowrap><b>修复</b>：消息页右上角搜索重影、顶部频道行搜索胶囊双层描边重影、频道切换一帧到位</td></tr>
+<tr><td valign="top" nowrap>v1.4.1</td><td valign="top" nowrap><b>修复</b>：搜索点开视频右下双悬浮菜单只留一套；<b>优化</b>：奈飞海报壁纸换高清原图约 6000 张无水印、壁纸解码上限提升并行预取</td></tr>
 </table>
 
 ---

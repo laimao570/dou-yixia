@@ -4842,6 +4842,20 @@ private struct DYVideoInteractionCluster: View {
     }
 
     var body: some View {
+        // 只挂当前页一套菜单：分页器会预挂上下相邻页，相邻页也挂菜单的话，
+        // 它的头像圆钮会叠到当前屏右下（搜索点开视频双胶囊）。
+        // 非当前页只留同尺寸占位，不挂手势层、不加载头像；
+        // 滑成当前页（收尾定格）后菜单才出现，位置仍是存下的拖动位置。
+        if isActive {
+            clusterBody
+        } else {
+            Color.clear.frame(width: 58, height: 58)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    private var clusterBody: some View {
         ZStack {
             item(index: 0, name: "点赞", id: "douyin.like",
                  icon: liked ? "heart.fill" : "heart",

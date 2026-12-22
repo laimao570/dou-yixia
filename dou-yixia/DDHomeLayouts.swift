@@ -893,7 +893,7 @@ struct DDLayoutHomeView: View {
         Task.detached(priority: .userInitiated) {
             await withTaskGroup(of: Void.self) { group in
                 for u in heroURLs {
-                    group.addTask { _ = await ImageCache.shared.loadThumb(u, maxPixel: 828) }
+                    group.addTask { _ = await ImageCache.shared.loadThumb(u, maxPixel: 2048) }
                 }
                 for u in posterURLs {
                     group.addTask { _ = await ImageCache.shared.loadThumb(u, maxPixel: posterPixel) }
@@ -1607,7 +1607,11 @@ struct DDLayoutHomeView: View {
             .compactMap { URL(string: wallpapers[$0].imageURL) }
         guard !urls.isEmpty else { return }
         Task.detached(priority: .userInitiated) {
-            for u in urls { _ = await ImageCache.shared.loadThumb(u, maxPixel: 828) }
+            await withTaskGroup(of: Void.self) { group in
+                for u in urls {
+                    group.addTask { _ = await ImageCache.shared.loadThumb(u, maxPixel: 2048) }
+                }
+            }
         }
     }
 
@@ -1628,7 +1632,7 @@ struct DDLayoutHomeView: View {
                         ForEach(Array(wallpapers.enumerated()), id: \.element.id) { index, wallpaper in
                             ZStack(alignment: .bottomLeading) {
                                 CachedAsyncImage(url: URL(string: wallpaper.imageURL),
-                                                 thumbnailMaxPixel: 828) { image in
+                                                 thumbnailMaxPixel: 2048) { image in
                                     image.resizable().scaledToFill()
                                         .frame(width: contentWidth, height: heroH)
                                         .clipped()

@@ -483,6 +483,12 @@ struct DYDraggableSearchButton: ViewModifier {
                          height: CGFloat(storedY) + dragTranslation.height)
         guard let baseCenter else { return raw }
         let r = diameter / 2 + 4
+        // 圆钮原位在窗口外（分页器里上下相邻页的菜单）不钳制：
+        // 钳制会把相邻页的头像菜单硬拉回当前屏右下，与当前页菜单叠成两套
+        // （搜索结果点开视频双胶囊的根因）。原样保留偏移，它就停在自己那页上；
+        // 当前页中心在屏内、相邻页差一整页高，必然整颗落在屏外。
+        guard baseCenter.x >= -r, baseCenter.x <= windowSize.width + r,
+              baseCenter.y >= -r, baseCenter.y <= windowSize.height + r else { return raw }
         let cx = min(max(baseCenter.x + raw.width, r), max(r, windowSize.width - r))
         let cy = min(max(baseCenter.y + raw.height, safeTop + r),
                      max(safeTop + r, windowSize.height - bottomClearance - r))
