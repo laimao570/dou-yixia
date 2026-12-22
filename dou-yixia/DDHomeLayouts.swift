@@ -2,6 +2,17 @@ import SwiftUI
 import AVFoundation
 import CoreImage
 
+/// 直播封面口径（洋洋 2026-12-22 先拍板静态封面，后改方向
+/// 「不取静态封面」）：默认 false = 真实帧优化版——官方封面仅作
+/// 占位垫底，真实帧抓到即替换；只抓可见卡、并发 2、低清档、
+/// 45 秒长间隔刷新、滚动/进房全停、缓存复用、失败快速让槽。
+/// 改 true = 静态封面版（零抓帧，保留可切；代价是海报与正在播
+/// 的内容可能对不上）。核查结论：现有官方接口只下发 room.cover
+/// 静态海报，无服务端动态截图字段，真实帧只能本地抓。
+enum DDLiveCoverMode {
+    static let useStaticCover = false
+}
+
 /// 首页界面排列（设置 → 界面模式）：主体始终是抖音（顶栏页签 + 四项底栏），
 /// 三种布局只换主页刷视频区域的排列方式。
 /// 与播放页内部 chrome（DDChromeMode）解耦：点开视频后仍是原有全屏播放
@@ -278,11 +289,10 @@ final class DDNetflixPreviewPlayer: ObservableObject {
         // 该房间真实 HLS（低清优先省流），画面与直播内容同源一致；
         // 网格与预览都不再用静态海报垫底，真实画面帧就绪才上图。
         if let live = item.live {
-            var seen = Set<String>()
-            return ["SD2", "SD1", "HD1", "FULL_HD1"].compactMap { live.hls[$0] }
-                .filter { seen.insert($0).inserted }
-                .compactMap(URL.init(string:))
-                .filter { $0.scheme == "http" || $0.scheme == "https" }
+            // 预览卡不播直播流：真实帧已够看，静音 HLS 预览是额外
+            // 一路解码抢带宽（卡顿来源之一），点卡直接进房。
+            _ = live
+            return []
         }
         var seen = Set<String>()
         return [item.playSaver, item.play, item.playFast, item.playAlt]
@@ -628,9 +638,12 @@ struct DDLayoutHomeView: View {
         .onReceive(NotificationCenter.default.publisher(for: DDHomeLayout.homeCoveredNotification)) { _ in
             homeCovered = true
             previewPlayer.stop()
+            // 进房后主页卡片 task 不取消，抓帧循环会继续抢带宽解码：全局暂停
+            DDLiveFrameCover.shared.setPaused(true)
         }
         .onReceive(NotificationCenter.default.publisher(for: DDHomeLayout.homeRevealedNotification)) { _ in
             homeCovered = false
+            DDLiveFrameCover.shared.setPaused(false)
             syncPreviewPlayback()
         }
         .background(bg.ignoresSafeArea())
@@ -758,10 +771,12 @@ struct DDLayoutHomeView: View {
         }
     }
 
-    /// 预抓直播前 6 间真实帧进缓存（并发上限在 DDLiveFrameCover 内，
+    /// 预抓直播前 4 间真实帧进缓存（只抓大概率可见的）（并发上限在 DDLiveFrameCover 内，
     /// 与列表同缓存），切到直播/滚到时直接上图。
     private func prefetchLiveFrames() {
-        let lives = liveModel.rooms.prefix(6).map { room in
+        // 静态封面模式列表不抓帧：预抓整体停用（回退改开关即恢复）
+        guard !DDLiveCoverMode.useStaticCover else { return }
+        let lives = liveModel.rooms.prefix(4).map { room in
             DYAweme.FeedLive(roomID: room.id, webRid: room.webRid, title: room.title,
                              owner: room.owner, avatar: room.avatar, cover: nil,
                              viewers: room.viewers, hls: room.hls, flv: room.flv ?? [:],
@@ -1078,6 +1093,10 @@ struct DDLayoutHomeView: View {
                         pullArmed = false
                         Task { await refresh() }
                     }
+                }
+                .onScrollPhaseChange { _, phase in
+                    // 滚动中暂停新抓帧，停稳再抓可见卡，滚动不被拖卡
+                    DDLiveFrameCover.shared.setScrollPaused(phase == .interacting || phase == .decelerating)
                 }
                 .onChange(of: lastPlayedID) { _, id in
                     if let id, layout != .douyin { withAnimation { proxy.scrollTo(id, anchor: .center) } }
@@ -2056,7 +2075,7 @@ private extension DYAweme {
     var coverURLs: [URL] {
         var seen = Set<String>()
         let candidates: [String?] = live != nil
-            ? [] // 直播不用静态海报，见 DDLiveFrameCover
+            ? [live?.cover, author.avatar] // 官方封面仅占位垫底，真实帧抓到即替换（静态模式则直接用它）
             : [cover, coverAlt, images.first, author.avatar]
         return candidates
             .compactMap { $0 }
@@ -2254,14 +2273,26 @@ final class DDLiveFrameCover {
     private var failedAt: [String: Date] = [:]
     private var inFlight: [String: Task<UIImage?, Never>] = [:]
     private var running = 0
+    /// 主页被沉浸页盖住（进房）时暂停抓帧，把带宽解码全让给直播间
+    private(set) var paused = false
+    func setPaused(_ v: Bool) {
+        paused = v
+        if v { for t in inFlight.values { t.cancel() } }
+    }
+    /// 列表滚动中暂停新抓帧（在飞的抓完进缓存），停稳再抓可见卡，
+    /// 滚动不被解码/带宽拖卡。
+    private(set) var scrollPaused = false
+    func setScrollPaused(_ v: Bool) { scrollPaused = v }
     private var waiters: [(id: UUID, cont: CheckedContinuation<Bool, Never>)] = []
     private let ciContext = CIContext(options: [.useSoftwareRenderer: false])
 
     /// 保鲜口径对齐 DouDuo 预览帧（FollowLiveLogic DYLivePreloadPolicy：
     /// fresh 20s / show 90s）：20 秒内算新帧不再抓；20~90 秒旧帧先垫着
     /// 显示、后台重抓，超过 90 秒绝不上屏（旧到与正在播的内容对不上）。
-    static let freshSeconds: TimeInterval = 20
-    static let showSeconds: TimeInterval = 90
+    static let freshSeconds: TimeInterval = 45
+    static let showSeconds: TimeInterval = 180
+    /// 抓帧失败冷却：快速让槽给别的可见卡，30 秒后再试（旧版 10 秒反复抢槽）
+    static let retrySeconds: TimeInterval = 30
 
     func cached(roomID: String) -> UIImage? {
         guard let hit = cache[roomID], Date().timeIntervalSince(hit.at) < Self.showSeconds else { return nil }
@@ -2274,9 +2305,10 @@ final class DDLiveFrameCover {
     }
 
     func frame(for live: DYAweme.FeedLive) async -> UIImage? {
+        if paused || scrollPaused { return cached(roomID: live.roomID) }
         if isFresh(roomID: live.roomID), let hit = cached(roomID: live.roomID) { return hit }
         if let task = inFlight[live.roomID] { return await task.value }
-        if let failed = failedAt[live.roomID], Date().timeIntervalSince(failed) < 10 { return nil }
+        if let failed = failedAt[live.roomID], Date().timeIntervalSince(failed) < Self.retrySeconds { return nil }
         let task = Task<UIImage?, Never> { [weak self] in
             guard let self else { return nil }
             guard await self.acquire() else { self.inFlight[live.roomID] = nil; return nil }
@@ -2306,7 +2338,7 @@ final class DDLiveFrameCover {
     /// 名额留给还在屏上的卡片。
     private func acquire() async -> Bool {
         if Task.isCancelled { return false }
-        if running < 4 { running += 1; return true }
+        if running < 2 { running += 1; return true }
         let id = UUID()
         let granted = await withTaskCancellationHandler {
             await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
@@ -2361,20 +2393,20 @@ final class DDLiveFrameCover {
             if resolvedFLV.count > 120 { resolvedFLV.removeAll() }
         }
         var seen = Set<String>()
-        let flvURLs = ["SD2", "SD1", "HD1", "FULL_HD1"].compactMap { flv[$0] }
+        let flvURLs = ["SD2", "SD1", "HD1"] // 只抓低清档，省带宽解码.compactMap { flv[$0] }
             .filter { seen.insert($0).inserted }
             .compactMap(URL.init(string:))
             .filter { $0.scheme == "http" || $0.scheme == "https" }
-        for url in flvURLs.prefix(2) {
+        for url in flvURLs.prefix(1) { // 只试一路，失败快速让槽
             if Task.isCancelled { return nil }
             if let image = await captureVLC(url) { return image }
         }
         // HLS 兜底：只试一路（HD1 优先），等满 12 秒，H.265 起播慢也等得到首帧
-        let hls = ["HD1", "SD1", "FULL_HD1", "SD2"].compactMap { live.hls[$0] }
+        let hls = ["SD2", "SD1", "HD1"].compactMap { live.hls[$0] }
             .compactMap(URL.init(string:))
             .first { $0.scheme == "http" || $0.scheme == "https" }
         if let hls, !Task.isCancelled {
-            return await capture(hls, timeoutSeconds: 12)
+            return await capture(hls, timeoutSeconds: 6) // 等太久占槽，6 秒没帧就让槽
         }
         return nil
     }
@@ -2398,8 +2430,8 @@ final class DDLiveFrameCover {
         c.play(url: url, headers: DYMedia.liveHeaders, cachingMs: 1000)
         c.mediaPlayer.audio?.volume = 0
         defer { DYFeedLiveWarm.dispose(DYFeedLiveWarm.Handle(roomID: "", controller: c, view: v)) }
-        // H.264 FLV 起播约 0.5 秒；最多等 6 秒出画，期间保持音量 0 不漏声
-        for _ in 0..<120 {
+        // H.264 FLV 起播约 0.5 秒；最多等 3.5 秒出画，期间保持音量 0 不漏声
+        for _ in 0..<70 { // 最多等 3.5 秒出画，失败快速让槽
             if Task.isCancelled { return nil }
             if c.mediaPlayer.audio?.volume != 0 { c.mediaPlayer.audio?.volume = 0 }
             if c.mediaPlayer.audio?.isMuted == true { c.mediaPlayer.audio?.isMuted = false }
@@ -2478,6 +2510,8 @@ private struct DDLayoutCover: View {
     @State private var uiImage: UIImage?
     @State private var shownID: String?
     @State private var failedAll = false
+    /// 真实帧是否已上屏（false 时屏上是官方封面占位垫底）
+    @State private var liveFrameReady = false
 
     init(item: DYAweme, maxPixel: Int, aspect: CGFloat, completeFrame: Bool = false) {
         self.item = item
@@ -2486,7 +2520,8 @@ private struct DDLayoutCover: View {
         self.completeFrame = completeFrame
         // 构建时同步命中一次，body 不再每帧扫候选 URL + 近黑判定。
         // 直播只命中真实画面帧缓存，静态海报不进这条路。
-        let hit = item.live.flatMap { DDLiveFrameCover.shared.cached(roomID: $0.roomID) }
+        let hit = (DDLiveCoverMode.useStaticCover ? nil
+                   : item.live.flatMap { DDLiveFrameCover.shared.cached(roomID: $0.roomID) })
             ?? item.coverURLs.lazy
                 .compactMap { ImageCache.shared.memoryThumb($0, maxPixel: maxPixel) }
                 .first { !Self.isNearBlack($0) }
@@ -2525,9 +2560,8 @@ private struct DDLayoutCover: View {
                                     .clipped()
                             }
                         }
-                    } else if item.live != nil {
-                        // 直播真实帧还没抓到：中性占位（头像只表身份），
-                        // 不拿静态海报顶替，避免封面与内容对不上。
+                    } else if item.live != nil, !DDLiveCoverMode.useStaticCover {
+                        // 连官方封面占位都没有时：中性占位（头像只表身份）。
                         VStack(spacing: 6) {
                             DDLayoutAvatar(url: item.author.avatar, size: 40)
                             Text(failedAll ? "直播画面暂时没拉到" : "直播画面加载中")
@@ -2549,6 +2583,31 @@ private struct DDLayoutCover: View {
                 .clipped()
             }
             .clipped()
+            .overlay(alignment: .topLeading) {
+                if item.live != nil {
+                    // LIVE 徽标 + 官方在线数（没拉到在线数只显示 LIVE，不编数）
+                    HStack(spacing: 4) {
+                        Text("LIVE").font(.caption2.weight(.heavy))
+                        if let v = item.liveViewersText {
+                            Text(v).font(.caption2.weight(.semibold))
+                        }
+                    }
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 6).padding(.vertical, 3)
+                    .background(RoundedRectangle(cornerRadius: 4).fill(Color.red))
+                    .padding(6)
+                    .accessibilityLabel(item.liveViewersText.map { "直播中，\($0) 人在看" } ?? "直播中")
+                }
+            }
+            .overlay(alignment: .bottomTrailing) {
+                if item.live != nil, !DDLiveCoverMode.useStaticCover, !liveFrameReady, uiImage != nil {
+                    Text(failedAll ? "真实画面重试中" : "真实画面加载中")
+                        .font(.caption2.weight(.semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 6).padding(.vertical, 3)
+                        .background(Capsule().fill(Color.black.opacity(0.55)))
+                        .padding(6)
+                }
+            }
             .task(id: item.id + "|" + (item.live?.roomID ?? item.coverURLs.first?.absoluteString ?? "")) { await load() }
     }
 
@@ -2562,10 +2621,11 @@ private struct DDLayoutCover: View {
     /// 依次试候选封面：加载失败或整图近黑（首帧黑图）就换下一张；
     /// 最后一张（多为作者头像）即使偏暗也用，不再回退到纯黑占位。
     private func load() async {
-        if let live = item.live {
+        if let live = item.live, !DDLiveCoverMode.useStaticCover {
             await loadLiveFrame(live)
             return
         }
+        // 静态模式直播卡走下面普通封面管线（官方 cover → 头像回退）
         // 切条时先清掉上一条的图（只留本条内存命中），不然旧封面顶着新标题（封面未跟上）
         // shownID 绑定条目：异步回来时条目已换，旧图绝不上屏（封面与内容不匹配）
         let id = item.id
@@ -2597,19 +2657,30 @@ private struct DDLayoutCover: View {
     private func loadLiveFrame(_ live: DYAweme.FeedLive) async {
         let id = item.id
         if let hit = DDLiveFrameCover.shared.cached(roomID: live.roomID) {
-            uiImage = hit; shownID = id; failedAll = false
+            uiImage = hit; shownID = id; failedAll = false; liveFrameReady = true
         } else {
-            uiImage = nil; shownID = nil; failedAll = false
+            // 官方封面仅占位垫底（内存命中先上，异步补），真实帧抓到即替换
+            liveFrameReady = false
+            uiImage = memoryHit; shownID = uiImage == nil ? nil : id; failedAll = false
+            if uiImage == nil, let url = item.coverURLs.first,
+               let img = await ImageCache.shared.loadThumb(url, maxPixel: maxPixel),
+               !Task.isCancelled, shownID == nil {
+                uiImage = img; shownID = id
+            }
         }
         while !Task.isCancelled {
             if let image = await DDLiveFrameCover.shared.frame(for: live) {
                 if Task.isCancelled { return }
-                uiImage = image; shownID = id; failedAll = false
+                uiImage = image; shownID = id; failedAll = false; liveFrameReady = true
                 try? await Task.sleep(for: .seconds(DDLiveFrameCover.freshSeconds))
             } else {
                 if Task.isCancelled { return }
-                if uiImage == nil { failedAll = true }
-                try? await Task.sleep(for: .seconds(10))
+                // 滚动/进房暂停不是失败：短等恢复，不标失败、不进冷却
+                if DDLiveFrameCover.shared.paused || DDLiveFrameCover.shared.scrollPaused {
+                    try? await Task.sleep(for: .seconds(1)); continue
+                }
+                if !liveFrameReady { failedAll = true }
+                try? await Task.sleep(for: .seconds(DDLiveFrameCover.retrySeconds))
             }
         }
     }

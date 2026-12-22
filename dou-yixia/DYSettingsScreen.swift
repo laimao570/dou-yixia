@@ -251,6 +251,16 @@ struct DYSettingsScreen: View {
                     DDSettingsNoticesRow(accent: accent)
                 }
 
+                DDGlassSection(title: "商城探针", footerExpandable: true, footer: "临时排查：定只读商城接口存不存在。默认关，只记域名/路径/参数名/字段名。") {
+                    NavigationLink {
+                        DDDeferredPage { DDMallProbeScreen() }
+                    } label: {
+                        DDSettingRow(icon: "magnifyingglass", tint: DDSettingTint.gray, title: "商城探针",
+                                     subtitle: "默认关 · 脱敏记录 · 可导出", showsChevron: true) { EmptyView() }
+                    }
+                    .accessibilityIdentifier("settings.mallProbe")
+                }
+
                 DDGlassSection(title: "关于") {
                     NavigationLink { DDDeferredPage { DDAboutScreen() } } label: {
                         DDSettingRow(icon: "info.circle.fill", tint: DDSettingTint.gray, title: "关于 dou一下",

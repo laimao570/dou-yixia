@@ -623,17 +623,22 @@ private struct DYSearchLiveCover: View {
     var body: some View {
         ZStack {
             Color.white.opacity(0.06)
-            if let image {
+            // 官方封面仅占位垫底，真实帧抓到即盖上替换（静态模式则直接用它）
+            CachedAsyncImage(url: (room.cover ?? room.avatar).flatMap(URL.init(string:)),
+                             thumbnailMaxPixel: 600) { $0.resizable().scaledToFill() }
+                placeholder: { Color.white.opacity(0.06) }
+            if !DDLiveCoverMode.useStaticCover, let image {
                 GeometryReader { geo in
                     Image(uiImage: image).resizable().scaledToFill()
                         .frame(width: geo.size.width, height: geo.size.height).clipped()
                 }
             } else {
-                Text(failed ? "直播画面暂时没拉到" : "直播画面加载中")
+                Text(failed ? "真实画面重试中" : "真实画面加载中")
                     .font(.caption2).foregroundStyle(.white.opacity(0.7))
             }
         }
         .task(id: room.id) {
+            guard !DDLiveCoverMode.useStaticCover else { return }
             if let hit = DDLiveFrameCover.shared.cached(roomID: room.id) { image = hit }
             let live = DYAweme.FeedLive(roomID: room.id, webRid: room.webRid, title: room.title,
                                         owner: room.owner, avatar: room.avatar, cover: nil,
@@ -646,8 +651,11 @@ private struct DYSearchLiveCover: View {
                     image = frame; failed = false
                     try? await Task.sleep(for: .seconds(DDLiveFrameCover.freshSeconds))
                 } else {
+                    if DDLiveFrameCover.shared.paused || DDLiveFrameCover.shared.scrollPaused {
+                        try? await Task.sleep(for: .seconds(1)); continue
+                    }
                     if image == nil { failed = true }
-                    try? await Task.sleep(for: .seconds(10))
+                    try? await Task.sleep(for: .seconds(DDLiveFrameCover.retrySeconds))
                 }
             }
         }

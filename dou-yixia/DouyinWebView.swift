@@ -203,6 +203,7 @@ final class DouyinWebModel: NSObject, ObservableObject, WKNavigationDelegate, WK
         guard let url = action.request.url, let scheme = url.scheme?.lowercased() else {
             decisionHandler(.cancel); return
         }
+        DDMallProbe.record(source: "web-nav", method: action.request.httpMethod ?? "GET", url: url, status: 0)
         if let onUserLink, action.targetFrame?.isMainFrame != false, let sec = Self.userSecUid(from: url) {
             decisionHandler(.cancel)
             DYLiveModel.log("DDMSGUSER intercept nav sec=\(sec.prefix(12))")
@@ -595,6 +596,8 @@ struct DouyinWebContainer: UIViewRepresentable {
             cfg.userContentController.addUserScript(
                 WKUserScript(source: ddUserLinkHookJS, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
+        // 商城探针（默认关）：开启时注入 fetch/XHR 脱敏记录钩子
+        DDMallProbe.install(in: cfg)
         // 网页 → App 消息通道
         cfg.userContentController.add(DDAppMessageHandler(model), name: "ddMsg")
         DYLiveModel.log("DDMSG ddmsg-handler registered")

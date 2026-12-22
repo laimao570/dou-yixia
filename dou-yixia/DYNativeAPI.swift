@@ -192,6 +192,8 @@ extension DYNative {
         let t0 = Date()
         let (d, resp) = try await session.data(for: r)
         let status = (resp as? HTTPURLResponse)?.statusCode ?? -1
+        DDMallProbe.record(source: "native", method: r.httpMethod ?? "GET", url: url, status: status,
+                           fields: DDMallProbe.enabled ? DDMallProbe.fieldNames(from: d) : [])
         return Response(status: status, data: d, ms: Int(Date().timeIntervalSince(t0) * 1000))
     }
 
@@ -225,6 +227,8 @@ extension DYNative {
         let t0 = Date()
         let (d, resp) = try await session.data(for: r)
         let status = (resp as? HTTPURLResponse)?.statusCode ?? -1
+        DDMallProbe.record(source: "native", method: r.httpMethod ?? "GET", url: url, status: status,
+                           fields: DDMallProbe.enabled ? DDMallProbe.fieldNames(from: d) : [])
         return Response(status: status, data: d, ms: Int(Date().timeIntervalSince(t0) * 1000))
     }
 
@@ -261,6 +265,9 @@ extension DYNative {
         r.setValue(ck.header, forHTTPHeaderField: "Cookie")
         let t0 = Date()
         let (d, resp) = try await session.data(for: r)
+        DDMallProbe.record(source: "native", method: "POST", url: url,
+                           status: (resp as? HTTPURLResponse)?.statusCode ?? -1,
+                           fields: DDMallProbe.enabled ? DDMallProbe.fieldNames(from: d) : [])
         let h = resp as? HTTPURLResponse
         lastBdturing = h?.value(forHTTPHeaderField: "X-Vc-Bdturing-Parameters") != nil
         lastVerify = h?.value(forHTTPHeaderField: "x-vc-bdturing-parameters") != nil

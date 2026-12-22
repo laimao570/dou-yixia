@@ -73,6 +73,8 @@ struct DYProductPill: View {
 
     private func open() {
         DYLiveModel.log("DDPRODUCT tap id=\(product.id)")
+        // 商城探针开启时走 App 内网页详情（跳抖音 App 探针看不到任何请求）
+        if DDMallProbe.enabled { DDMallProbe.recordTap(); openWeb(); return }
         guard let app = appURL else { openWeb(); return }
         // 装了抖音（含自签的抖音）就交给它；系统会先弹「在抖音中打开」确认。没有能接手的 App 才走网页。
         UIApplication.shared.open(app, options: [:]) { opened in

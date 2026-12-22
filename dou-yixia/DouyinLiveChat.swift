@@ -544,8 +544,18 @@ final class DYLiveChat: NSObject, ObservableObject, WKNavigationDelegate, WKScri
         decisionHandler(["http", "https", "about", "blob", "data"].contains(s) ? .allow : .cancel)
     }
 
+    /// 键盘动画期间暂停网页全页扫描轮询，别跟键盘/播放抢主线程（洋洋 2026-12-22）
+    private var pollPausedUntil: TimeInterval = 0
+    func pausePolling(for seconds: TimeInterval) {
+        pollPausedUntil = max(pollPausedUntil, ProcessInfo.processInfo.systemUptime + seconds)
+    }
+
     private func poll() {
+        if ProcessInfo.processInfo.systemUptime < pollPausedUntil { return }
         ticks += 1
+        // IM 原始数据已接通且输入框就绪：网页轮询只剩兜底，降到 5 秒一次，
+        // 不再每秒全页扫描跟直播播放抢 CPU
+        if imActive, composer == .ready, ticks % 5 != 0 { return }
         let token = generation
         let script = "({items: \(Self.pollJS), state: \(Self.composerStateJS)})"
         web.evaluateJavaScript(script) { [weak self] r, _ in
@@ -575,7 +585,7 @@ final class DYLiveChat: NSObject, ObservableObject, WKNavigationDelegate, WKScri
                 #endif
                 DYLiveModel.log("DDCHAT_COMPOSER_READY elapsed=\(String(format: "%.3f", ProcessInfo.processInfo.systemUptime - self.openedAt))")
             }
-            self.composer = current
+            if self.composer != current { self.composer = current }
             if self.ticks % 10 == 1 {
                 DYLiveModel.log("DDCHAT tick=\(self.ticks) new=\(arr.count) first=\(arr.first?.joined(separator: "：") ?? "-")")
                 #if DEBUG

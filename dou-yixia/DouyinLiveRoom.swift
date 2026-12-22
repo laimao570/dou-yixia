@@ -9,7 +9,7 @@ struct DYLiveStream: Hashable {
     let isFLV: Bool
     /// 水箱开大：弱网下进水管断 1 秒也不至于马上断流。
     /// 代价是延迟多约 1 秒，直播场景换连贯更重要。
-    var cacheMS: Int32 { isFLV ? 2000 : 2500 }
+    var cacheMS: Int32 { isFLV ? 3000 : 3500 }
 }
 
 extension DYLiveRoom {
@@ -24,8 +24,9 @@ extension DYLiveRoom {
         #else
         let hlsOnly = false
         #endif
-        for key in keys where !key.isEmpty {
-            for isFLV in [true, false] where !(hlsOnly && isFLV) {
+        // 先降档后换协议：HD1 FLV 拉不动时直接试 SD1 FLV，而不是同码率 HD1 HLS 再等一轮
+        for isFLV in [true, false] where !(hlsOnly && isFLV) {
+            for key in keys where !key.isEmpty {
                 guard let value = (isFLV ? flv : hls)[key], let url = URL(string: value),
                       ["http", "https"].contains(url.scheme?.lowercased() ?? ""), seen.insert(url).inserted else { continue }
                 result.append(DYLiveStream(url: url, quality: key, isFLV: isFLV))
@@ -228,6 +229,8 @@ final class DYLiveModel: ObservableObject {
     private var lastStreamTime: Double = 0
     private var stallTicks = 0
     private var lastStallActionAt: Double = 0
+    /// 断流自动重连次数（出画后清零），防下播房间无限重连
+    private var endReconnects = 0
     private var probeResults: [URL: Double] = [:]
     /// 首包探测本身也吃流量。20 秒内的结果复用，切线路时不再重复打 4 个 1KB 请求。
     private var lastProbeAt: Double = 0
@@ -332,6 +335,7 @@ final class DYLiveModel: ObservableObject {
                   self.liveCanProgress,
                   self.vlc.mediaPlayer.hasVideoOut else { return }
             self.ready = true
+            self.endReconnects = 0
             self.retryTask?.cancel()
             Self.log("DDLIVE_READY room=\(self.loadedRoom ?? "-") elapsed=\(String(format: "%.3f", ProcessInfo.processInfo.systemUptime - self.startedAt)) videoOut=true")
             // 这一间出画了再预加载下一间，不跟它抢起播带宽
@@ -347,6 +351,14 @@ final class DYLiveModel: ObservableObject {
         }
         c.onEnd = { [weak self, weak c] in
             guard let self, let c, c === self.vlc, self.loadedRoom != nil, self.liveCanProgress else { return }
+            // CDN 正常关连接/主播短暂断流重推都会走到 ended：先自动重连，别直接停住等用户点
+            if self.endReconnects < 3, !self.sources.isEmpty {
+                self.endReconnects += 1
+                Self.log("DDLIVE_END_RECONNECT n=\(self.endReconnects)")
+                self.releaseWarm(reason: "end-reconnect")
+                self.startCurrentSource()
+                return
+            }
             self.playbackError = "直播已结束或连接中断，可重试或上滑换台"
             self.ready = false
         }
@@ -496,7 +508,11 @@ final class DYLiveModel: ObservableObject {
         var next = rooms[i + 1]
         if !next.hasFLV, let up = h264.upgraded(next.id, now: Date()) { next = up }
         if needsH264(next) { return nil }
-        guard let source = orderedSources(next).first else { return nil }
+        // 预加载只为切房快：用低档 FLV 垫底即可，不跟当前间抢 HD 带宽和解码
+        let ordered = orderedSources(next)
+        guard let source = ordered.first(where: { $0.isFLV && $0.quality == "SD1" })
+            ?? ordered.filter(\.isFLV).min(by: { Self.qualityRank($0.quality) < Self.qualityRank($1.quality) })
+            ?? ordered.first else { return nil }
         return (next, source)
     }
 
@@ -1052,7 +1068,7 @@ final class DYLiveModel: ObservableObject {
         // 补一个原来看不见的死法：卡在 buffering 时 state 不是 playing，
         // 上面的时钟检测直接返回，播放器能一直转圈。时钟 6 秒不前进就按卡顿处理。
         if vlc.mediaPlayer.state == .buffering,
-           let age = vlc.lastAdvanceAge, age > 6 {
+           let age = vlc.lastAdvanceAge, age > 2.5 {
             stallTicks = 0
             handleStall()
             return
@@ -1066,7 +1082,7 @@ final class DYLiveModel: ObservableObject {
         if lastStreamTime > 0, t - lastStreamTime < 0.25 {
             stallTicks += 1
             Self.log("DDSTALL tick=\(stallTicks) t=\(String(format: "%.1f", t)) q=\(sources.first?.quality ?? "-")")
-            if stallTicks >= 3 {
+            if stallTicks >= 2 {
                 stallTicks = 0
                 handleStall()
             }
@@ -1078,12 +1094,15 @@ final class DYLiveModel: ObservableObject {
 
     /// 卡顿时换线路：优先同档或更低档里首包最快的；15 秒冷却，防止来回抖。
     private func handleStall() {
+        // 先停下一间预加载，把带宽和解码全让给当前间
+        releaseWarm(reason: "stall")
         guard liveCanProgress, sources.count > 1 else { return }
         let now = ProcessInfo.processInfo.systemUptime
-        guard now - lastStallActionAt > 15 else { return }
+        guard now - lastStallActionAt > 6 else { return }
         lastStallActionAt = now
         let currentRank = Self.qualityRank(sources.first?.quality)
-        var candidates = Array(sources.dropFirst()).filter { Self.qualityRank($0.quality) <= currentRank }
+        var candidates = Array(sources.dropFirst()).filter { Self.qualityRank($0.quality) < currentRank && $0.isFLV }
+        if candidates.isEmpty { candidates = Array(sources.dropFirst()).filter { Self.qualityRank($0.quality) <= currentRank } }
         if candidates.isEmpty { candidates = Array(sources.dropFirst()) }
         candidates.sort { a, b in
             let pa = probeResults[a.url] ?? 9
@@ -1911,8 +1930,10 @@ struct DYLiveFeed: View {
             DYLiveOrientation.shared.followSystem()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { applyKeyboard($0) }
-        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-            keyboardOverlap = 0
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { note in
+            let duration = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? 0.25
+            chat.pausePolling(for: duration + 0.1)
+            withAnimation(.easeOut(duration: max(duration, 0.01))) { keyboardOverlap = 0 }
             userScrolling = false
             gestureStartID = nil
             pinCurrentPage()
@@ -2475,11 +2496,12 @@ struct DYLiveFeed: View {
             viewportMaxY: viewportMaxY,
             keyboardMinY: frame.minY,
             keyboardMaxY: frame.maxY)
-        // 不套 withAnimation：键盘帧逐帧通知再叠动画会让整页布局逐帧重算，
-        // 点聊天框异常卡顿（洋洋 2026-12-22）；直接跟随系统键盘帧。
-        if abs(keyboardOverlap - overlap) > 2 {
-            keyboardOverlap = overlap
-        }
+        // 键盘只通知目标帧：用系统给的时长/曲线一次动画到位，底部栏走 offset 位移
+        // （不改布局），不再逐帧改 padding 让整页+玻璃逐帧重算（洋洋 2026-12-22 键盘卡顿）。
+        guard abs(keyboardOverlap - overlap) > 2 else { return }
+        let duration = (note.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? Double) ?? 0.25
+        chat.pausePolling(for: duration + 0.1)
+        withAnimation(.easeOut(duration: max(duration, 0.01))) { keyboardOverlap = overlap }
         if overlap > 1 { pinCurrentPage() }
     }
 
@@ -2775,6 +2797,12 @@ private struct DYLiveRoomPage: View {
                         Group {
                             if let frame {
                                 Image(uiImage: frame).resizable().aspectRatio(contentMode: fills ? .fill : .fit)
+                            } else if DDLiveCoverMode.useStaticCover {
+                                // 学 MyDouyin：进房官方封面垫底 + 转圈，出画即换真实画面；
+                                // 封面缺失回退头像，都没有保持纯黑。口径见 DDLiveCoverMode。
+                                CachedAsyncImage(url: (room.cover ?? room.avatar).flatMap(URL.init(string:)),
+                                                 thumbnailMaxPixel: 1080) { $0.resizable().aspectRatio(contentMode: fills ? .fill : .fit) }
+                                    placeholder: { Color.black }
                             }
                             // 无真实帧时保持纯黑+连接提示，绝不拿 room.cover
                             // 静态海报顶替（洋洋：直播内容与封面不匹配）。
@@ -2944,6 +2972,9 @@ private struct DYLiveRoomPage: View {
                                 }
                             }
                             .frame(maxWidth: 420, alignment: .leading)
+                            // 键盘抬升只位移这一列（聊天+输入栏），offset 不触发整页布局/玻璃重采样
+                            .offset(y: -(DYLiveKeyboardLayout.bottomPadding(safeBottom: geo.safeAreaInsets.bottom, keyboardOverlap: isCurrent ? keyboardOverlap : 0)
+                                         - DYLiveKeyboardLayout.bottomPadding(safeBottom: geo.safeAreaInsets.bottom, keyboardOverlap: 0)))
                             if closeOnBottom {
                                 Spacer(minLength: 12)
                                 closeX(action: model.leaveRoom, id: "live.room.close")
@@ -2957,8 +2988,7 @@ private struct DYLiveRoomPage: View {
                     .padding(.trailing, 18 + (geo.size.width > geo.size.height ? geo.safeAreaInsets.trailing : 0))
                     .padding(.top, topInset)
                     .padding(.bottom, DYLiveKeyboardLayout.bottomPadding(
-                        safeBottom: geo.safeAreaInsets.bottom,
-                        keyboardOverlap: isCurrent ? keyboardOverlap : 0))
+                        safeBottom: geo.safeAreaInsets.bottom, keyboardOverlap: 0))
                 } else {
                     // 与推荐流里的直播卡同一套：下方居中「点击进入直播间」
                     // 左下「直播中」小标签 + @主播 + 标题；不挡画面中间。
