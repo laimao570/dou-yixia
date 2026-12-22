@@ -32,5 +32,5 @@ Local.xcconfig
 *.dl_secret
 
 Vendor/MPVKit/frameworks/
-dou-yixia/Anime4K/*.glsl
-dou-yixia/Anime4K/LICENSE.txt
+maodou/Anime4K/*.glsl
+maodou/Anime4K/LICENSE.txt

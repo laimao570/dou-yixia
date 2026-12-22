@@ -1,0 +1,27 @@
+{
+  "name": "猫抖软件源",
+  "identifier": "com.maodou.source",
+  "sourceURL": "https://raw.githubusercontent.com/laimao570/maodou/main/docs/source/maodou-github.json",
+  "sourceicon": "https://raw.githubusercontent.com/laimao570/maodou/main/maodou/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
+  "message": "欢迎使用猫抖软件源。安装包来自本仓库 Releases，为未签名 IPA，需要自备证书签名后安装。非抖音官方，仅供个人学习交流。",
+  "payURL": "",
+  "unlockURL": "",
+  "apps": [
+    {
+      "name": "猫抖",
+      "bundleIdentifier": "com.maodou.app",
+      "type": "1",
+      "version": "1.4.6",
+      "versionDate": "2026-12-23T00:00:00+00:00",
+      "versionDescription": "猫抖 1.4.6\n新增：大海报点标题进视频详情、点其他区域随机换一条。\n优化：改名猫抖（maodou），布局改名布局一/二/三。\n未签名 IPA，需要自行签名安装。非抖音官方，仅供个人学习交流。",
+      "subtitle": "多种方式刷抖音 · 布局一 / 布局二 / 布局三",
+      "localizedDescription": "猫抖：多种方式刷抖音。布局一、布局二、布局三三种首页布局，液态玻璃界面，真实官方数据。iOS 26 起。安装包为未签名 IPA，需要用自己的证书签名后安装。非抖音官方，仅供个人学习交流。",
+      "lock": "0",
+      "downloadURL": "https://github.com/laimao570/maodou/releases/download/v1.4.6/maodou-1.4.6-unsigned.ipa",
+      "isLanZouCloud": "0",
+      "iconURL": "https://raw.githubusercontent.com/laimao570/maodou/main/maodou/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
+      "tintColor": "1677FF",
+      "size": "0"
+    }
+  ]
+}

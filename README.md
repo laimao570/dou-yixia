@@ -1,23 +1,23 @@
 <p align="center">
-  <img src="dou-yixia/Assets.xcassets/AppIcon.appiconset/icon-1024.png" width="120" height="120" alt="dou一下图标">
+  <img src="maodou/Assets.xcassets/AppIcon.appiconset/icon-1024.png" width="120" height="120" alt="maodou 图标">
 </p>
 
-<h1 align="center">dou一下</h1>
+<h1 align="center">maodou</h1>
 
 <h3 align="center">刷抖音也有很多种方式</h3>
 
 <p align="center">
-  <a href="https://github.com/laimao570/dou-yixia/releases">下载安装包</a> ·
+  <a href="https://github.com/laimao570/maodou/releases">下载安装包</a> ·
   <a href="CHANGES-KAI.md">更新日志</a> ·
-  <a href="https://github.com/laimao570/dou-yixia/issues">问题反馈 / 提建议</a>
+  <a href="https://github.com/laimao570/maodou/issues">问题反馈 / 提建议</a>
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/iOS%20%2F%20iPadOS-15%2B%20%2F%2026%2B-blue" alt="iOS / iPadOS 15+ / 26+">
-  <img src="https://img.shields.io/github/v/release/laimao570/dou-yixia" alt="最新版本">
+  <img src="https://img.shields.io/github/v/release/laimao570/maodou" alt="最新版本">
 </p>
 
-iPhone / iPad 原生第三方抖音客户端 · 一套代码双包：dou一下（iOS 26+）/ dou 一下 for iOS15（iOS 15+）· 开源免费 · 非官方
+iPhone / iPad 原生第三方抖音客户端 · 一套代码双包：猫抖（iOS 26+）/ 猫抖 for iOS15（iOS 15+）· 开源免费 · 非官方
 
 维护者：[**laimao570**](https://github.com/laimao570)
 
@@ -27,10 +27,10 @@ iPhone / iPad 原生第三方抖音客户端 · 一套代码双包：dou一下�
 
 ## 🆕 最新版本更新
 
-### `v1.4.5`
+### `v1.4.6`
 
-一套代码双包同号发布：iOS 26 设备下 `dou-yixia-1.4.5-unsigned.ipa`（dou一下），
-iOS 15–25 设备下 `dou-yixia-ios15-1.4.5-unsigned.ipa`（dou 一下 for iOS15，
+一套代码双包同号发布：iOS 26 设备下 `maodou-1.4.6-unsigned.ipa`（猫抖），
+iOS 15–25 设备下 `maodou-ios15-1.4.6-unsigned.ipa`（猫抖 for iOS15，
 沿用原 dou 两下 bundle 与存储键，覆盖安装不丢数据）。
 
 ### 修复
@@ -68,14 +68,14 @@ iOS 15–25 设备下 `dou-yixia-ios15-1.4.5-unsigned.ipa`（dou 一下 for iOS1
 
 ### 1. 三种排列与统一视频页
 
-主体还是抖音，只换主页排列。默认 Netflix，左上角按钮切换；底栏「首页 / 消息 / 发现 / 我的」。
+主体还是抖音，只换主页排列。默认布局一，底栏「布局」切换；底栏「首页 / 消息 / 发现 / 我的」。
 
 <table width="100%">
 <colgroup><col width="24%"><col width="52%"><col width="24%"></colgroup>
 <tr><th align="left" nowrap>功能模块</th><th align="left" nowrap>说明</th><th align="left" nowrap>入口</th></tr>
-<tr><td valign="top" nowrap><b>Netflix（默认）</b></td><td valign="top" nowrap>每日推荐 + 缩略图，点封面预览、全屏</td><td valign="top" nowrap>主页左上角按钮</td></tr>
-<tr><td valign="top" nowrap><b>Bilibili</b></td><td valign="top" nowrap>双列卡片，一屏多看</td><td valign="top" nowrap>主页左上角按钮</td></tr>
-<tr><td valign="top" nowrap><b>YouTube</b></td><td valign="top" nowrap>单列大卡片</td><td valign="top" nowrap>主页左上角按钮</td></tr>
+<tr><td valign="top" nowrap><b>布局一（默认）</b></td><td valign="top" nowrap>大海报 + 缩略图，海报点标题进视频、点其他区域换一条，点封面预览、全屏</td><td valign="top" nowrap>底栏「布局」</td></tr>
+<tr><td valign="top" nowrap><b>布局二</b></td><td valign="top" nowrap>双列卡片，一屏多看</td><td valign="top" nowrap>底栏「布局」</td></tr>
+<tr><td valign="top" nowrap><b>布局三</b></td><td valign="top" nowrap>单列大卡片</td><td valign="top" nowrap>底栏「布局」</td></tr>
 <tr><td valign="top" nowrap><b>统一视频页</b></td><td valign="top" nowrap>同一沉浸页，返回停原位</td><td valign="top" nowrap>点任意卡片</td></tr>
 <tr><td valign="top" nowrap><b>三频道共用排列</b></td><td valign="top" nowrap>推荐 / 朋友 / 直播同一套</td><td valign="top" nowrap>底栏「发现」</td></tr>
 </table>
@@ -129,19 +129,19 @@ iOS 15–25 设备下 `dou-yixia-ios15-1.4.5-unsigned.ipa`（dou 一下 for iOS1
 
 ## 二、下载、安装与首次启动指南
 
-支持 iOS / iPadOS **26.0 及以上**。dou一下未上架 App Store，安装包是**未签名 IPA**，需要签名后安装。
+支持 iOS / iPadOS **26.0 及以上**。猫抖未上架 App Store，安装包是**未签名 IPA**，需要签名后安装。
 
 ### 方式一（推荐 · 软件源自动更新）
 
 复制下方软件源地址，在 AltStore / SideStore 的「Sources → `+`」中添加，之后有新版本会直接提示：
 
 ```
-https://raw.githubusercontent.com/laimao570/dou-yixia/main/docs/source/douyixia.json
+https://raw.githubusercontent.com/laimao570/maodou/main/docs/source/maodou.json
 ```
 
 ### 方式二（手动下载 IPA 侧载）
 
-1. 前往本仓库 [Releases](https://github.com/laimao570/dou-yixia/releases) 下载最新未签名 IPA。
+1. 前往本仓库 [Releases](https://github.com/laimao570/maodou/releases) 下载最新未签名 IPA。
 2. 用自己的 Apple ID 或自备证书签名安装（AltStore / SideStore / Sideloadly 等均可）。
 
 > 签名过期或证书被吊销（掉签）后 App 会打不开，重新签名安装即可，登录状态和观看记录会保留。不要用网上流传的免费 / 共享证书。
@@ -167,14 +167,14 @@ https://raw.githubusercontent.com/laimao570/dou-yixia/main/docs/source/douyixia.
 
 ```
 # 1. 克隆仓库
-git clone https://github.com/laimao570/dou-yixia.git
-cd dou-yixia
+git clone https://github.com/laimao570/maodou.git
+cd maodou
 
 # 2. 生成工程（XcodeGen）
 xcodegen generate
 
 # 3. 打开工程编译（未签名）
-open dou-yixia.xcodeproj
+open maodou.xcodeproj
 ```
 
 云端编译：仓库 Actions 页手动运行 **Build unsigned IPA**（`workflow_dispatch`），产物为未签名 IPA artifact。本地脚本测试在 `scripts/` 下。
@@ -194,7 +194,7 @@ open dou-yixia.xcodeproj
 <table width="100%">
 <colgroup><col width="14%"><col width="86%"></colgroup>
 <tr><th align="left" nowrap>版本</th><th align="left" nowrap>内容</th></tr>
-<tr><td valign="top" nowrap>v1.4.5</td><td valign="top" nowrap><b>修复</b>：底栏胶囊下滑双倍跟手（统一单一驱动，恒 1:1）；<b>优化</b>：全界面拖动跟手（圆钮贴指、胶囊探出/退下、扇形牵引、边缘返回、松手带初速度吸附回弹），大海报去掉液态玻璃过渡带与「点一下换一个」提示文字（点按换一个保留）；<b>新增</b>：无</td></tr>
+<tr><td valign="top" nowrap>v1.4.6</td><td valign="top" nowrap><b>新增</b>：大海报点标题进视频详情、点其他区域随机换一条；<b>优化</b>：改名猫抖（maodou），布局改名布局一/二/三，致谢统一借鉴/二次开发口径</td></tr>
 </table>
 
 ---
@@ -207,23 +207,23 @@ open dou-yixia.xcodeproj
 
 ## 六、致谢、开源协议与免责声明
 
-dou一下基于 DouDuo 修改，其余开源项目为参考。每个文件对应哪部分见 [NOTICE](NOTICE)。
+猫抖基于 DouDuo 二次开发，其余开源项目均为借鉴。每个文件对应哪部分见 [NOTICE](NOTICE)。
 
 <table width="100%">
 <colgroup><col width="32%"><col width="56%"><col width="12%"></colgroup>
-<tr><th align="left" nowrap>项目</th><th align="left" nowrap>在 dou一下中的作用</th><th align="left" nowrap>方式</th></tr>
-<tr><td valign="top" nowrap><a href="https://github.com/81199000/DouDuo">81199000/DouDuo</a></td><td valign="top" nowrap>基于此修改 / 二次开发</td><td valign="top" nowrap>二次开发</td></tr>
-<tr><td valign="top" nowrap><a href="https://github.com/Amor5207/douyin-tv">Amor5207/douyin-tv</a></td><td valign="top" nowrap>登录与签名思路参考</td><td valign="top" nowrap>参考</td></tr>
-<tr><td valign="top" nowrap><a href="https://github.com/xianyulolo8/douyin-spark">xianyulolo8/douyin-spark</a></td><td valign="top" nowrap>私信结构思路参考</td><td valign="top" nowrap>参考</td></tr>
-<tr><td valign="top" nowrap><a href="https://github.com/jiajia2222/Moumusic">jiajia2222/Moumusic</a></td><td valign="top" nowrap>流畅度思路参考</td><td valign="top" nowrap>参考</td></tr>
-<tr><td valign="top" nowrap><a href="https://github.com/liuliuya2333/LiLite">liuliuya2333/LiLite（轻哩）</a></td><td valign="top" nowrap>参考</td><td valign="top" nowrap>参考</td></tr>
+<tr><th align="left" nowrap>项目</th><th align="left" nowrap>在 猫抖中的作用</th><th align="left" nowrap>方式</th></tr>
+<tr><td valign="top" nowrap><a href="https://github.com/81199000/DouDuo">81199000/DouDuo</a></td><td valign="top" nowrap>基于此二次开发</td><td valign="top" nowrap>二次开发</td></tr>
+<tr><td valign="top" nowrap><a href="https://github.com/Amor5207/douyin-tv">Amor5207/douyin-tv</a></td><td valign="top" nowrap>登录与签名思路借鉴</td><td valign="top" nowrap>借鉴</td></tr>
+<tr><td valign="top" nowrap><a href="https://github.com/xianyulolo8/douyin-spark">xianyulolo8/douyin-spark</a></td><td valign="top" nowrap>私信结构思路借鉴</td><td valign="top" nowrap>借鉴</td></tr>
+<tr><td valign="top" nowrap><a href="https://github.com/jiajia2222/Moumusic">jiajia2222/Moumusic</a></td><td valign="top" nowrap>流畅度思路借鉴</td><td valign="top" nowrap>借鉴</td></tr>
+<tr><td valign="top" nowrap><a href="https://github.com/liuliuya2333/LiLite">liuliuya2333/LiLite（轻哩）</a></td><td valign="top" nowrap>借鉴</td><td valign="top" nowrap>借鉴</td></tr>
 </table>
 
-dou一下以 [GPL-3.0](LICENSE) 发布。
+猫抖以 [GPL-3.0](LICENSE) 发布。
 
 ### 第三方库声明
 
-- **MPVKit / mpv / FFmpeg**：兜底内核试点（设置 → 播放 → 兜底内核，默认仍为 VLC；mpv 起不来自动回退 VLC，直播间与信息流主力不变）。使用 [mpvkit/MPVKit](https://github.com/mpvkit/MPVKit) 1.1.1 的 **LGPL 版**（mpv 0.42 / FFmpeg n9.1），不含 GPL 版组件；MPVKit、libmpv 与 FFmpeg 均以 LGPL-3.0 发布，对应源码见各上游仓库（MPVKit、mpv-player/mpv、FFmpeg/FFmpeg），构建时由 `scripts/fetch-mpvkit.sh` 下载并校验 SHA-256。双内核与 Anime4K 三档参考轻哩（LiLite），封装为自写，未复制其代码。
+- **MPVKit / mpv / FFmpeg**：兜底内核试点（设置 → 播放 → 兜底内核，默认仍为 VLC；mpv 起不来自动回退 VLC，直播间与信息流主力不变）。使用 [mpvkit/MPVKit](https://github.com/mpvkit/MPVKit) 1.1.1 的 **LGPL 版**（mpv 0.42 / FFmpeg n9.1），不含 GPL 版组件；MPVKit、libmpv 与 FFmpeg 均以 LGPL-3.0 发布，对应源码见各上游仓库（MPVKit、mpv-player/mpv、FFmpeg/FFmpeg），构建时由 `scripts/fetch-mpvkit.sh` 下载并校验 SHA-256。双内核与 Anime4K 三档借鉴轻哩（LiLite），封装为自写，未复制其代码。
 - **VLCKit**：MobileVLCKit 3.6.0，LGPL，构建时由 `scripts/fetch-vlckit.sh` 下载。
 - **Anime4K**：[bloc97/Anime4K](https://github.com/bloc97/Anime4K) v4.0.1 GLSL 着色器，MIT 许可；效率 / 画质两条链为官方 Mode A 结构的手机档位缩放，默认关闭、仅 mpv 兜底时生效、HDR 内容自动关闭。构建时由 `scripts/fetch-anime4k.sh` 下载，上游 LICENSE 随包附带。
 
