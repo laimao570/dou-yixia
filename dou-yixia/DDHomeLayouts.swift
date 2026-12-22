@@ -1717,8 +1717,8 @@ struct DDLayoutHomeView: View {
 
     /// 海报底部液态玻璃过渡带：清透折射液面，深浅色同配方。
     private var posterGlassTransition: some View {
-        let shape = UnevenRoundedRectangle(topLeadingRadius: 18, topTrailingRadius: 18,
-                                           bottomLeadingRadius: 0, bottomTrailingRadius: 0,
+        let shape = UnevenRoundedRectangle(topLeadingRadius: 18, bottomLeadingRadius: 0,
+                                           bottomTrailingRadius: 0, topTrailingRadius: 18,
                                            style: .continuous)
         return shape
             .fill(Color.white.opacity(0.06))
