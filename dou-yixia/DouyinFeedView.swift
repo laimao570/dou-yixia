@@ -1547,10 +1547,14 @@ extension EnvironmentValues {
 struct DYUpstreamFeedScreen: DYRecommendFeedHost {
     /// 从卡片主页点进沉浸页时的返回回调（并入左上角模式菜单）；抖音布局本身不需要返回，为 nil
     let onBackHome: (() -> Void)?
-    init(bridge: DouyinBridge, feed: DYFeedModel, onBackHome: (() -> Void)? = nil) {
+    /// 直播间退出专用：立即回主界面，不走滑出动画（洋洋 2026-12-22 短暂停留）
+    let onExitLiveRoom: (() -> Void)?
+    init(bridge: DouyinBridge, feed: DYFeedModel, onBackHome: (() -> Void)? = nil,
+         onExitLiveRoom: (() -> Void)? = nil) {
         self.bridge = bridge
         self.feed = feed
         self.onBackHome = onBackHome
+        self.onExitLiveRoom = onExitLiveRoom
         // 从另一套界面切过来：接着播同一条、同一进度
         // 首次布局 LazyVStack 不认 scrollPosition 初值（会停在第一条），由 DYFeedPager.onAppear 显式滚到当前条。
         let handoff = feed.handoff()
@@ -2174,7 +2178,7 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
                                DYLiveModel.log("DDLIVE swipe-back dx=\(Int(dx))")
                                selectTab(.recommend)
                            },
-                           onExitRoom: onBackHome)
+                           onExitRoom: onExitLiveRoom ?? onBackHome)
             } else if tab == .follow {
                 DYFollowFeed(bridge: bridge, insets: insets, active: tab == .follow && web == nil && !overlayOpen,
                              sharedPreloader: preloader,
@@ -2650,10 +2654,20 @@ struct DouyinFeedScreen: View {
     /// 分段退出：①立刻停全部播放器解码/音频（弹幕随播放停）②沉浸页滑出+主页淡入
     /// ③动画结束后只隐藏常驻（不拆播放器/预热/直播），cover 闸门保持关闭防后台出声，
     /// 下次进入直接揭开，动画期间只做合成层位移/透明度。
-    private func exitImmersive() {
+    private func exitImmersive(immediate: Bool = false) {
         guard immersiveOverride, !immersiveExiting else { return }
         DDPlayback.shared.pauseAll(reason: .cover)
         immersiveCoverHeld = true
+        if immediate {
+            // 直播退出（洋洋 2026-12-22）：同帧隐藏沉浸层直接露主界面。
+            // 原路径先 entered=false 露出直播预览，再等 0.22s 滑出+0.26s
+            // 延时才隐藏，就是那一下短暂停留；直播退出不走动画。
+            var t = Transaction(); t.disablesAnimations = true
+            withTransaction(t) { immersiveOverride = false; immersiveExiting = false }
+            NotificationCenter.default.post(name: DDHomeLayout.homeRevealedNotification, object: nil)
+            DDStatusBarPolicy.shared.immersive = false
+            return
+        }
         withAnimation(.easeIn(duration: 0.22)) { immersiveExiting = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) {
             immersiveOverride = false
@@ -2693,10 +2707,10 @@ struct DouyinFeedScreen: View {
                     Group {
                         if #available(iOS 27.1, *) {
                             DYClassicFeedScreen(bridge: shared.bridge, feed: shared.feed,
-                                                onBackHome: immersiveOverride ? { exitImmersive() } : nil)
+                                                onBackHome: immersiveOverride ? { exitImmersive() } : nil, onExitLiveRoom: immersiveOverride ? { exitImmersive(immediate: true) } : nil)
                         } else {
                             DYUpstreamFeedScreen(bridge: shared.bridge, feed: shared.feed,
-                                                 onBackHome: immersiveOverride ? { exitImmersive() } : nil)
+                                                 onBackHome: immersiveOverride ? { exitImmersive() } : nil, onExitLiveRoom: immersiveOverride ? { exitImmersive(immediate: true) } : nil)
                         }
                     }
                     .modifier(DDImmersiveExitModifier(exiting: immersiveExiting || immersiveEntering))
@@ -2755,10 +2769,14 @@ extension EnvironmentValues {
 struct DYClassicFeedScreen: DYRecommendFeedHost {
     /// 从卡片主页点进沉浸页时的返回回调（并入左上角模式菜单）；抖音布局本身不需要返回，为 nil
     let onBackHome: (() -> Void)?
-    init(bridge: DouyinBridge, feed: DYFeedModel, onBackHome: (() -> Void)? = nil) {
+    /// 直播间退出专用：立即回主界面，不走滑出动画（洋洋 2026-12-22 短暂停留）
+    let onExitLiveRoom: (() -> Void)?
+    init(bridge: DouyinBridge, feed: DYFeedModel, onBackHome: (() -> Void)? = nil,
+         onExitLiveRoom: (() -> Void)? = nil) {
         self.bridge = bridge
         self.feed = feed
         self.onBackHome = onBackHome
+        self.onExitLiveRoom = onExitLiveRoom
         // 从另一套界面切过来：接着播同一条、同一进度
         // 首次布局 LazyVStack 不认 scrollPosition 初值（会停在第一条），由 DYFeedPager.onAppear 显式滚到当前条。
         let handoff = feed.handoff()
@@ -3720,7 +3738,7 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
                        onChannelDragEnd: interactive ? { dx, predicted, width, cancelled in
                            endChannelDrag(translation: dx, predicted: predicted, width: width, cancelled: cancelled)
                        } : nil,
-                       onExitRoom: onBackHome)
+                       onExitRoom: onExitLiveRoom ?? onBackHome)
         case .follow:
             DYFollowFeed(bridge: bridge, insets: insets, active: audible && web == nil && !overlayOpen,
                          sharedPreloader: preloader,

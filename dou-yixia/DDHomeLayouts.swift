@@ -443,6 +443,11 @@ struct DDLayoutHomeView: View {
     @State private var wallpapers: [DDWallpaper] = []
     @State private var wallpaperLoading = false
     @State private var wallpaperLoaded = false
+    /// 长按海报保存壁纸中（洋洋 2026-12-22）：保存期间暂停轮播，
+    /// 免得提示还没看清就翻页；防重复长按叠加下载。
+    @State private var wallpaperSaving = false
+    /// 四频道空闲预取只跑一次（洋洋 2026-12-22 加载提速）
+    @State private var channelsPrefetched = false
     @AppStorage(DDHomeLayout.switchEnabledKey) private var layoutSwitchEnabled = true
     /// 「推荐里插入直播间」开关（默认关）：关时推荐网格不含直播，拨动立即重算
     @AppStorage(DYFeedExtras.liveKey) private var feedLiveOn = false
@@ -670,6 +675,7 @@ struct DDLayoutHomeView: View {
                     prefetchCovers()
                 }
             }
+            prefetchChannelsIdle()
         }
         .modifier(DYSearchPresentation(bridge: bridge, session: $searchSession, isSplit: $searchIsSplit))
         .sheet(item: $authorTarget) { author in
@@ -720,6 +726,53 @@ struct DDLayoutHomeView: View {
         ensureLoaded(channel)
     }
 
+    /// 空闲预取关注/朋友/直播第一页（洋洋 2026-12-22 加载提速，
+    /// 直播重点）：以前切到频道才开始首拉，切过去先看转圈。
+    /// 推荐首屏出来后延迟 1.2 秒、两路并行后台拉（只拉空的，
+    /// 不抢首屏带宽/解码），切过去直接有数据；直播再顺手预抓
+    /// 前几间真实帧，列表首显不排队等抓帧。数据口径不变。
+    private func prefetchChannelsIdle() {
+        guard !channelsPrefetched else { return }
+        channelsPrefetched = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(1.2))
+            async let followDone: Void = {
+                let m = followHolder.model(bridge)
+                if m.items.isEmpty, !m.loading { await m.refresh() }
+            }()
+            async let liveDone: Void = {
+                if liveModel.rooms.isEmpty, !liveModel.loading {
+                    await liveModel.load(bridge)
+                }
+            }()
+            _ = await (followDone, liveDone)
+            prefetchLiveFrames()
+        }
+    }
+
+    /// 预抓直播前 6 间真实帧进缓存（并发上限在 DDLiveFrameCover 内，
+    /// 与列表同缓存），切到直播/滚到时直接上图。
+    private func prefetchLiveFrames() {
+        let lives = liveModel.rooms.prefix(6).map { room in
+            DYAweme.FeedLive(roomID: room.id, webRid: room.webRid, title: room.title,
+                             owner: room.owner, avatar: room.avatar, cover: nil,
+                             viewers: room.viewers, hls: room.hls, flv: room.flv ?? [:],
+                             portrait: room.portrait, def: room.def,
+                             ownerSec: room.ownerSec, ownerUID: room.ownerUID,
+                             ownerFollow: room.ownerFollow)
+        }
+        guard !lives.isEmpty else { return }
+        Task { @MainActor in
+            await withTaskGroup(of: Void.self) { group in
+                for live in lives {
+                    group.addTask { @MainActor in
+                        _ = await DDLiveFrameCover.shared.frame(for: live)
+                    }
+                }
+            }
+        }
+    }
+
     /// 切到某频道时若还没数据就拉第一页；已有数据直接展示，不重拉。
     /// 之前失败过（error 在、列表空）也重试：登录后切回来能自己恢复。
     private func ensureLoaded(_ c: DDHomeChannel) {
@@ -741,7 +794,9 @@ struct DDLayoutHomeView: View {
             }
         case .live:
             if liveModel.rooms.isEmpty, !liveModel.loading {
-                Task { await liveModel.load(bridge) }
+                Task { await liveModel.load(bridge); prefetchLiveFrames() }
+            } else {
+                prefetchLiveFrames()
             }
         }
     }
@@ -1615,6 +1670,24 @@ struct DDLayoutHomeView: View {
         }
     }
 
+    /// 长按保存当前壁纸原图：提示复用首页 toast 胶囊；
+    /// 失败说明原因并提示可长按重试，不拿缩略图凑数。
+    private func saveWallpaper(_ wallpaper: DDWallpaper) {
+        guard !wallpaperSaving else { return }
+        wallpaperSaving = true
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+        feed.showToast("正在保存壁纸原图…")
+        Task { @MainActor in
+            do {
+                try await DYSaver.saveWallpaperOriginal(wallpaper.imageURL)
+                feed.showToast("壁纸已保存到相册")
+            } catch {
+                feed.showToast("保存失败：\(error.localizedDescription)，可长按重试")
+            }
+            wallpaperSaving = false
+        }
+    }
+
     private var heroCarousel: some View {
         // 页宽页高写死为容器实测宽（同原热搜海报框，不动尺寸）：
         // 壁纸等比切割铺满整页框，无留白、不拉伸变形。
@@ -1642,18 +1715,21 @@ struct DDLayoutHomeView: View {
                                 }
                                 .frame(width: contentWidth, height: heroH)
                                 .clipped()
-                                // 底部渐变融进页面底色（原海报同款），无文字
-                                LinearGradient(stops: [.init(color: .clear, location: 0.45),
-                                                       .init(color: .black.opacity(0.62), location: 0.86),
-                                                       .init(color: bg, location: 1)],
-                                               startPoint: .top, endPoint: .bottom)
-                                    .frame(width: contentWidth, height: heroH)
+                                // 洋洋 2026-12-22：去掉底部渐变，海报图直接到底，
+                                // 深浅色都不再有白/黑雾；无文字。
                             }
                             .frame(width: contentWidth, height: heroH)
                             .clipped()
                             .contentShape(.rect)
                             .id(index)
-                            .accessibilityLabel("壁纸")
+                            // 长按下载当前壁纸原图到相册（洋洋 2026-12-22）；
+                            // simultaneous 不挡左右滑，长按需静止 0.5 秒，
+                            // 滑动起手即取消，不误触。
+                            .simultaneousGesture(
+                                LongPressGesture(minimumDuration: 0.5)
+                                    .onEnded { _ in saveWallpaper(wallpaper) }
+                            )
+                            .accessibilityLabel("壁纸，长按保存到相册")
                         }
                     }
                     .scrollTargetLayout()
@@ -1672,8 +1748,9 @@ struct DDLayoutHomeView: View {
         }
         // 自动轮播：每 6 秒一张，40 张放完循环；手动滑动重置计时；
         // 预览选中/切 tab 时停（同原海报口径，只改间隔）。
-        .task(id: "\(heroIndex)-\(mainTab)-\(wallpapers.count)-\(selectedPreviewID == nil)") {
-            guard wallpapers.count > 1, mainTab == .home, selectedPreviewID == nil else { return }
+        .task(id: "\(heroIndex)-\(mainTab)-\(wallpapers.count)-\(selectedPreviewID == nil)-\(wallpaperSaving)") {
+            guard wallpapers.count > 1, mainTab == .home, selectedPreviewID == nil,
+                  !wallpaperSaving else { return }
             try? await Task.sleep(for: .seconds(6))
             guard !Task.isCancelled else { return }
             if heroIndex + 1 >= wallpapers.count {
@@ -2160,7 +2237,7 @@ private struct DDMarqueeText: View {
 /// 海报，所以列表里看着还是不匹配。本轮网格本身改抓真实帧：
 /// 低清 HLS 静音起播→AVPlayerItemVideoOutput 取首个像素帧→立即停播释放，
 /// 结果按房间缓存：20 秒保鲜、90 秒过期（对齐 DouDuo 预览帧口径），可见期每 20 秒重抓，旧帧先留着不闪占位。
-/// 全局最多 3 路并发、同一房间去重，滚动时不把解码器和流量打满；
+/// 全局最多 4 路并发、同一房间去重，滚动时不把解码器和流量打满；
 /// 抓帧失败只显示中性占位并隔 10 秒重试，绝不回退静态海报凑数。
 @MainActor
 final class DDLiveFrameCover {
@@ -2221,7 +2298,7 @@ final class DDLiveFrameCover {
     /// 名额留给还在屏上的卡片。
     private func acquire() async -> Bool {
         if Task.isCancelled { return false }
-        if running < 3 { running += 1; return true }
+        if running < 4 { running += 1; return true }
         let id = UUID()
         let granted = await withTaskCancellationHandler {
             await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
@@ -2310,11 +2387,11 @@ final class DDLiveFrameCover {
         window.insertSubview(v, at: 0)
         c.boundSurface = v
         c.mediaPlayer.drawable = v
-        c.play(url: url, headers: DYMedia.liveHeaders, cachingMs: 2000)
+        c.play(url: url, headers: DYMedia.liveHeaders, cachingMs: 1000)
         c.mediaPlayer.audio?.volume = 0
         defer { DYFeedLiveWarm.dispose(DYFeedLiveWarm.Handle(roomID: "", controller: c, view: v)) }
         // H.264 FLV 起播约 0.5 秒；最多等 6 秒出画，期间保持音量 0 不漏声
-        for _ in 0..<60 {
+        for _ in 0..<120 {
             if Task.isCancelled { return nil }
             if c.mediaPlayer.audio?.volume != 0 { c.mediaPlayer.audio?.volume = 0 }
             if c.mediaPlayer.audio?.isMuted == true { c.mediaPlayer.audio?.isMuted = false }
@@ -2322,7 +2399,7 @@ final class DDLiveFrameCover {
                 if let image = await Self.snapshot(c), !Self.isNearBlack(image) { return image }
             }
             if c.mediaPlayer.state == .error || c.mediaPlayer.state == .ended { return nil }
-            try? await Task.sleep(for: .milliseconds(100))
+            try? await Task.sleep(for: .milliseconds(50))
         }
         return nil
     }

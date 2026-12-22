@@ -27,16 +27,21 @@ iPhone / iPad 原生第三方抖音客户端 · iOS 26+ · 开源免费 · 非�
 
 ## 🆕 最新版本更新
 
-### `v1.4.1`
+### `v1.4.2`
 
 ### 修复
 
-- 搜索结果点开视频右下出现两套悬浮菜单（下一条的作者头像圆钮叠进来），现只显示当前视频一套
+- 直播间退出回主界面时短暂停留，现同帧直接回主界面
 
 ### 优化
 
-- 奈飞海报壁纸换高清原图：约 6000 张无水印横屏壁纸，质量优先
-- 壁纸解码上限提升，当前张与下一张并行预取，海报更清晰
+- 推荐 / 关注 / 朋友 / 直播加载提速：空闲时后台预取第一页，直播重点预抓真实帧，切过去直接有数据
+- 海报去掉底部白色渐变，海报图直接到底
+
+### 新增
+
+- 长按海报保存壁纸原图到相册
+- 海报换高清美女横屏壁纸池：3000 张，每日随机 40 张轮播
 
 ---
 
@@ -181,12 +186,12 @@ open dou-yixia.xcodeproj
 
 ## 四、迭代版本历史
 
-只保留最新版本，完整说明见 [CHANGES-KAI.md](CHANGES-KAI.md) 与 [`docs/releases/v1.4.1.md`](docs/releases/v1.4.1.md)。
+只保留最新版本，完整说明见 [CHANGES-KAI.md](CHANGES-KAI.md) 与 [`docs/releases/v1.4.2.md`](docs/releases/v1.4.2.md)。
 
 <table width="100%">
 <colgroup><col width="14%"><col width="86%"></colgroup>
 <tr><th align="left" nowrap>版本</th><th align="left" nowrap>内容</th></tr>
-<tr><td valign="top" nowrap>v1.4.1</td><td valign="top" nowrap><b>修复</b>：搜索点开视频右下双悬浮菜单只留一套；<b>优化</b>：奈飞海报壁纸换高清原图约 6000 张无水印、壁纸解码上限提升并行预取</td></tr>
+<tr><td valign="top" nowrap>v1.4.2</td><td valign="top" nowrap><b>修复</b>：直播退出回主界面同帧直达；<b>优化</b>：四频道预取提速（直播重点）、海报去底部白色渐变；<b>新增</b>：长按海报保存壁纸原图、高清美女横屏壁纸池 3000 张</td></tr>
 </table>
 
 ---

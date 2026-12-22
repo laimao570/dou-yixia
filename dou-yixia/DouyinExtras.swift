@@ -1258,6 +1258,24 @@ enum DYSaver {
         try await saveVideo(file)
     }
 
+    /// 长按海报保存壁纸原图（洋洋 2026-12-22）：下载 imageURL 原始
+    /// 数据（高清原图，非展示缩略图）直接入相册，不经重编码。
+    static func saveWallpaperOriginal(_ urlString: String) async throws {
+        guard let u = URL(string: urlString) else { throw SaveError.noURL }
+        let st = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
+        guard st == .authorized || st == .limited else { throw SaveError.denied }
+        var r = URLRequest(url: u)
+        r.timeoutInterval = 30
+        let (d, resp) = try await URLSession.shared.data(for: r)
+        if let h = resp as? HTTPURLResponse, h.statusCode >= 400 {
+            throw DYError.bad("下载失败 HTTP \(h.statusCode)")
+        }
+        guard UIImage(data: d) != nil else { throw DYError.bad("下载到的不是图片") }
+        try await PHPhotoLibrary.shared().performChanges {
+            PHAssetCreationRequest.forAsset().addResource(with: .photo, data: d, options: nil)
+        }
+    }
+
     private static func saveVideo(_ file: URL) async throws {
         try await PHPhotoLibrary.shared().performChanges {
             PHAssetCreationRequest.forAsset().addResource(with: .video, fileURL: file, options: nil)
