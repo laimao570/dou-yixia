@@ -33,14 +33,11 @@ struct ODNotice: Codable, Identifiable, Equatable {
 /// 新条目 id 没读过 → 通知入口亮红点；popup=false 不弹窗打扰。
 enum DDUpdateNotices {
     static let all: [ODNotice] = [
-        ODNotice(id: "update-1.4.6", title: "\(DDBrand.displayName) 1.4.6 更新",
+        ODNotice(id: "update-1.4.7", title: "\(DDBrand.displayName) 1.4.7 更新",
                  body: """
 本次更新：
-【新增】
-· 大海报分区点击：点海报标题进入该视频详情页，点海报其他区域随机换一条
 【优化】
-· 应用改名为猫抖（maodou）：显示名、包名、仓库名全面更新；布局名称改为布局一 / 布局二 / 布局三，排列与功能不变
-· 致谢口径统一：基于 DouDuo 二次开发，其余开源项目均为借鉴
+· 开屏动画与猫系列统一：蓝底、图标轻晃、时长节奏一致
 """, date: "2026-12-23", popup: false)
     ]
 }
