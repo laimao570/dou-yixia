@@ -864,17 +864,20 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
     if (!arr) return JSON.stringify({ status: r.s === 200 ? 403 : r.s, items: [] });
 
     const liveProduct = (room) => { try {
-      const seen = new Set(); const stack = [room && room.anchor_info, room && room.ecom_data, room && room.commerce_info, room && room.promotions, room];
-      while (stack.length) { const x = stack.pop(); if (!x || typeof x !== 'object' || seen.has(x)) continue; seen.add(x);
-        if (typeof x.extra === 'string') { try { const l = JSON.parse(x.extra); (Array.isArray(l)?l:[l]).forEach(y=>stack.push(y)); } catch(e){} }
-        const pid = x.product_id || x.promotion_id;
-        const schema = x.product_detail_schema || x.jump_schema || x.detail_url || '';
-        if (pid && (x.title || x.elastic_title || x.name)) {
-          const img = (x.elastic_images && x.elastic_images[0] && ((x.elastic_images[0].url_list||[])[0] || x.elastic_images[0].uri)) || x.image || (x.img && ((x.img.url_list||[])[0])) || null;
-          return { id: String(x.product_id || pid), promotionId: x.promotion_id ? String(x.promotion_id) : null,
-            title: x.title || x.elastic_title || x.name || '商品', image: typeof img === 'string' ? img : null,
-            sales: typeof x.sales === 'number' ? x.sales : null,
-            detailURL: /^https:\/\//.test(schema) ? schema : ('https://haohuo.jinritemai.com/views/product/detail?id=' + String(x.product_id || pid)) };
+      const seen = new Set(); const stack = [room && room.anchor_info, room && room.ecom_data, room && room.commerce_info, room && room.promotions, room && room.ecommerce_info, room && room.shop_info, room];
+      let guard = 0;
+      while (stack.length && guard++ < 4000) { const x = stack.pop(); if (!x || typeof x !== 'object' || seen.has(x)) continue; seen.add(x);
+        for (const v of Object.values(x)) { if (typeof v === 'string' && v.length > 1 && (v[0] === '{' || v[0] === '[')) { try { const l = JSON.parse(v); (Array.isArray(l)?l:[l]).forEach(y=>stack.push(y)); } catch(e){} } }
+        const pid = x.product_id || x.promotion_id || x.goods_id || x.item_id || x.productId;
+        const title = x.title || x.elastic_title || x.name || x.product_name || x.goods_name || x.promotion_title || x.short_title;
+        const schema = x.product_detail_schema || x.jump_schema || x.detail_url || x.schema || x.url || '';
+        if (pid && title) {
+          const img = (x.elastic_images && x.elastic_images[0] && ((x.elastic_images[0].url_list||[])[0] || x.elastic_images[0].uri)) || x.image || x.cover || x.pic || (x.img && ((x.img.url_list||[])[0])) || (x.cover_image && ((x.cover_image.url_list||[])[0])) || null;
+          const sales = [x.sales, x.sales_count, x.sold_count, x.volume].find(n => typeof n === 'number');
+          return { id: String(x.product_id || x.goods_id || pid), promotionId: x.promotion_id ? String(x.promotion_id) : null,
+            title: String(title), image: typeof img === 'string' ? img : null,
+            sales: sales != null ? sales : null,
+            detailURL: /^https:\/\//.test(schema) ? schema : ('https://haohuo.jinritemai.com/views/product/detail?id=' + String(x.product_id || x.goods_id || pid)) };
         }
         Object.values(x).forEach(v => { if (v && typeof v === 'object') stack.push(v); });
       } } catch(e){} return null; };
@@ -901,17 +904,20 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
     if (!d || !Array.isArray(d.data)) return JSON.stringify({ status: r.s === 200 ? 403 : r.s, items: [] });
 
     const liveProduct = (room) => { try {
-      const seen = new Set(); const stack = [room && room.anchor_info, room && room.ecom_data, room && room.commerce_info, room && room.promotions, room];
-      while (stack.length) { const x = stack.pop(); if (!x || typeof x !== 'object' || seen.has(x)) continue; seen.add(x);
-        if (typeof x.extra === 'string') { try { const l = JSON.parse(x.extra); (Array.isArray(l)?l:[l]).forEach(y=>stack.push(y)); } catch(e){} }
-        const pid = x.product_id || x.promotion_id;
-        const schema = x.product_detail_schema || x.jump_schema || x.detail_url || '';
-        if (pid && (x.title || x.elastic_title || x.name)) {
-          const img = (x.elastic_images && x.elastic_images[0] && ((x.elastic_images[0].url_list||[])[0] || x.elastic_images[0].uri)) || x.image || (x.img && ((x.img.url_list||[])[0])) || null;
-          return { id: String(x.product_id || pid), promotionId: x.promotion_id ? String(x.promotion_id) : null,
-            title: x.title || x.elastic_title || x.name || '商品', image: typeof img === 'string' ? img : null,
-            sales: typeof x.sales === 'number' ? x.sales : null,
-            detailURL: /^https:\/\//.test(schema) ? schema : ('https://haohuo.jinritemai.com/views/product/detail?id=' + String(x.product_id || pid)) };
+      const seen = new Set(); const stack = [room && room.anchor_info, room && room.ecom_data, room && room.commerce_info, room && room.promotions, room && room.ecommerce_info, room && room.shop_info, room];
+      let guard = 0;
+      while (stack.length && guard++ < 4000) { const x = stack.pop(); if (!x || typeof x !== 'object' || seen.has(x)) continue; seen.add(x);
+        for (const v of Object.values(x)) { if (typeof v === 'string' && v.length > 1 && (v[0] === '{' || v[0] === '[')) { try { const l = JSON.parse(v); (Array.isArray(l)?l:[l]).forEach(y=>stack.push(y)); } catch(e){} } }
+        const pid = x.product_id || x.promotion_id || x.goods_id || x.item_id || x.productId;
+        const title = x.title || x.elastic_title || x.name || x.product_name || x.goods_name || x.promotion_title || x.short_title;
+        const schema = x.product_detail_schema || x.jump_schema || x.detail_url || x.schema || x.url || '';
+        if (pid && title) {
+          const img = (x.elastic_images && x.elastic_images[0] && ((x.elastic_images[0].url_list||[])[0] || x.elastic_images[0].uri)) || x.image || x.cover || x.pic || (x.img && ((x.img.url_list||[])[0])) || (x.cover_image && ((x.cover_image.url_list||[])[0])) || null;
+          const sales = [x.sales, x.sales_count, x.sold_count, x.volume].find(n => typeof n === 'number');
+          return { id: String(x.product_id || x.goods_id || pid), promotionId: x.promotion_id ? String(x.promotion_id) : null,
+            title: String(title), image: typeof img === 'string' ? img : null,
+            sales: sales != null ? sales : null,
+            detailURL: /^https:\/\//.test(schema) ? schema : ('https://haohuo.jinritemai.com/views/product/detail?id=' + String(x.product_id || x.goods_id || pid)) };
         }
         Object.values(x).forEach(v => { if (v && typeof v === 'object') stack.push(v); });
       } } catch(e){} return null; };
@@ -1234,17 +1240,20 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
     // 推荐里的直播卡片（cell_room.rawdata 是直播间 JSON）：能拿到拉流地址的才留，按原位置插在视频之间
 
     const liveProduct = (room) => { try {
-      const seen = new Set(); const stack = [room && room.anchor_info, room && room.ecom_data, room && room.commerce_info, room && room.promotions, room];
-      while (stack.length) { const x = stack.pop(); if (!x || typeof x !== 'object' || seen.has(x)) continue; seen.add(x);
-        if (typeof x.extra === 'string') { try { const l = JSON.parse(x.extra); (Array.isArray(l)?l:[l]).forEach(y=>stack.push(y)); } catch(e){} }
-        const pid = x.product_id || x.promotion_id;
-        const schema = x.product_detail_schema || x.jump_schema || x.detail_url || '';
-        if (pid && (x.title || x.elastic_title || x.name)) {
-          const img = (x.elastic_images && x.elastic_images[0] && ((x.elastic_images[0].url_list||[])[0] || x.elastic_images[0].uri)) || x.image || (x.img && ((x.img.url_list||[])[0])) || null;
-          return { id: String(x.product_id || pid), promotionId: x.promotion_id ? String(x.promotion_id) : null,
-            title: x.title || x.elastic_title || x.name || '商品', image: typeof img === 'string' ? img : null,
-            sales: typeof x.sales === 'number' ? x.sales : null,
-            detailURL: /^https:\/\//.test(schema) ? schema : ('https://haohuo.jinritemai.com/views/product/detail?id=' + String(x.product_id || pid)) };
+      const seen = new Set(); const stack = [room && room.anchor_info, room && room.ecom_data, room && room.commerce_info, room && room.promotions, room && room.ecommerce_info, room && room.shop_info, room];
+      let guard = 0;
+      while (stack.length && guard++ < 4000) { const x = stack.pop(); if (!x || typeof x !== 'object' || seen.has(x)) continue; seen.add(x);
+        for (const v of Object.values(x)) { if (typeof v === 'string' && v.length > 1 && (v[0] === '{' || v[0] === '[')) { try { const l = JSON.parse(v); (Array.isArray(l)?l:[l]).forEach(y=>stack.push(y)); } catch(e){} } }
+        const pid = x.product_id || x.promotion_id || x.goods_id || x.item_id || x.productId;
+        const title = x.title || x.elastic_title || x.name || x.product_name || x.goods_name || x.promotion_title || x.short_title;
+        const schema = x.product_detail_schema || x.jump_schema || x.detail_url || x.schema || x.url || '';
+        if (pid && title) {
+          const img = (x.elastic_images && x.elastic_images[0] && ((x.elastic_images[0].url_list||[])[0] || x.elastic_images[0].uri)) || x.image || x.cover || x.pic || (x.img && ((x.img.url_list||[])[0])) || (x.cover_image && ((x.cover_image.url_list||[])[0])) || null;
+          const sales = [x.sales, x.sales_count, x.sold_count, x.volume].find(n => typeof n === 'number');
+          return { id: String(x.product_id || x.goods_id || pid), promotionId: x.promotion_id ? String(x.promotion_id) : null,
+            title: String(title), image: typeof img === 'string' ? img : null,
+            sales: sales != null ? sales : null,
+            detailURL: /^https:\/\//.test(schema) ? schema : ('https://haohuo.jinritemai.com/views/product/detail?id=' + String(x.product_id || x.goods_id || pid)) };
         }
         Object.values(x).forEach(v => { if (v && typeof v === 'object') stack.push(v); });
       } } catch(e){} return null; };
@@ -2064,7 +2073,6 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
     var body: some View {
         loadedFeed
         .dyTwoFingerSwipe(enabled: twoFingerEnabled) { handleTwoFinger($0) }
-        .dyGestureGuide(eligible: twoFingerEnabled && authorTarget == nil, channels: DYTab.allCases.map(\.title))
         .modifier(DYSearchPresentation(bridge: bridge, session: $searchSession, isSplit: $searchIsSplit,
                                       onOpen: { showComments = false }))
         .environment(\.dyOpenLiveRoom, { room in
@@ -2404,11 +2412,12 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
                 .accessibilityIdentifier("douyin.layout.backHome")
             }
         }
-        .padding(.leading, 14)
+        .padding(.leading, DDBackButtonMetrics.leading)
         .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
         .themeShadow(.mediaLabel)
         .padding(.trailing, topNudge)
-        .padding(.top, hSize == .regular ? 23 : 76)
+        // 紧凑宽净偏移：顶栏下沉 -80 + 此处 78 + 54 行内居中 5 = 安全区 + 3（消息页基准）
+        .padding(.top, hSize == .regular ? 23 : 78)
     }
 
     @ViewBuilder
@@ -3074,7 +3083,6 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
     private var feedStartup: some View {
         systemTabs
         .dyTwoFingerSwipe(enabled: twoFingerEnabled) { handleTwoFinger($0) }
-        .dyGestureGuide(eligible: twoFingerEnabled && authorTarget == nil, channels: DYClassicChannelDrag.order.map(\.title))
         .modifier(DYSearchPresentation(bridge: bridge, session: $searchSession, isSplit: $searchIsSplit,
                                       onOpen: { showComments = false }))
         .environment(\.dyOpenLiveRoom, { room in
@@ -3805,11 +3813,11 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
                     .frame(maxWidth: .infinity)
                 .buttonStyle(.plain)
                 .foregroundStyle(DDPalette.onMedia)
-                .padding(.horizontal, 8 + (sidePanelOpen && !compactDuoHeader ? 0 : max(headerInsets.leading, headerInsets.trailing,
+                .padding(.horizontal, DDBackButtonMetrics.leading + (sidePanelOpen && !compactDuoHeader ? 0 : max(headerInsets.leading, headerInsets.trailing,
                     hingeClosed && !showComments ? DYDuoMetrics.trailingOcclusionInset(header,
                         pane: CGRect(x: 0, y: 0, width: header.size.width, height: 96)) : 0)))
                 // The adjacent pane owns the horizontal status bar in landscape.
-                .padding(.top, anchorsHeaderToWindow ? 8 : headerTopInset)
+                .padding(.top, anchorsHeaderToWindow ? 8 : headerTopInset + DDBackButtonMetrics.topFromSafeTop)
                 .background {
                     LinearGradient(colors: [.black.opacity(0.42), .clear], startPoint: .top, endPoint: .bottom)
                         .ignoresSafeArea(edges: .top).allowsHitTesting(false)
@@ -5152,7 +5160,7 @@ private struct DYVideoInteractionCluster: View {
         let rad = Self.angles[index] * Double.pi / 180
         let dx = scrubOffset.width - CGFloat(cos(rad)) * Self.radius
         let dy = scrubOffset.height - CGFloat(-sin(rad)) * Self.radius
-        return CGSize(width: min(18, max(-18, dx)), height: min(18, max(-18, dy)))
+        return CGSize(width: min(30, max(-30, dx)), height: min(30, max(-30, dy)))
     }
 
     private func collapse(animated: Bool = true) {

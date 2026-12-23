@@ -2060,12 +2060,12 @@ struct DYMessagesScreen: View {
                 Button { backFromMessage() } label: {
                     Image(systemName: "chevron.backward").font(.body.weight(.semibold))
                         .foregroundStyle(DDPalette.textPrimary)
-                        .frame(width: 44, height: 44).contentShape(Circle())
+                        .frame(width: DDBackButtonMetrics.size, height: DDBackButtonMetrics.size).contentShape(Circle())
                 }
                 .buttonStyle(.plain)
                 .ddLiquidGlassCircle()
-                // 左上角与子页居中标题同一行：标题行 vertical 14 + headline，44pt 键顶上 +3 对齐中心
-                .padding(.leading, 12).padding(.top, messageTopInset + 3)
+                // 返回钮统一基准（本页为准）：左 12、顶 = 安全区 + 3，与子页居中标题同一行
+                .padding(.leading, DDBackButtonMetrics.leading).padding(.top, DDBackButtonMetrics.top(safeTop: messageTopInset))
                 .accessibilityLabel("返回")
                 .accessibilityIdentifier("douyin.messages.back")
             }
@@ -2142,7 +2142,7 @@ struct DYMessagesScreen: View {
                     Button { backFromMessage() } label: {
                         Image(systemName: "chevron.backward").font(.body.weight(.semibold))
                             .foregroundStyle(DDPalette.textPrimary)
-                            .frame(width: 40, height: 40).contentShape(Circle())
+                            .frame(width: DDBackButtonMetrics.size, height: DDBackButtonMetrics.size).contentShape(Circle())
                     }
                     .buttonStyle(.plain)
                     .ddLiquidGlassCircle()
@@ -2162,8 +2162,8 @@ struct DYMessagesScreen: View {
                     chatOptionsButton
                         .frame(width: 44, height: 44)
                 }
-                .padding(.horizontal, 8)
-                .padding(.top, messageTopInset)
+                .padding(.leading, DDBackButtonMetrics.leading).padding(.trailing, 8)
+                .padding(.top, DDBackButtonMetrics.top(safeTop: messageTopInset))
                 .background(.ultraThinMaterial)
             }
         }
@@ -2306,7 +2306,7 @@ struct DYMessagesScreen: View {
                 if onClose != nil {
                     Button { onClose?() } label: {
                         Image(systemName: "chevron.backward").font(.body.weight(.semibold))
-                            .frame(width: 36, height: 36).contentShape(Circle())
+                            .frame(width: DDBackButtonMetrics.size, height: DDBackButtonMetrics.size).contentShape(Circle())
                     }
                     .buttonStyle(.plain).accessibilityLabel("返回")
                     .accessibilityIdentifier("douyin.messages.close")
@@ -2325,8 +2325,8 @@ struct DYMessagesScreen: View {
                     messageSearchControl
                 }
             }
-            .padding(.horizontal, 14)
-            .frame(height: 52)
+            .padding(.leading, DDBackButtonMetrics.leading).padding(.trailing, 14)
+            .frame(height: 50)
             .padding(.top, messageTopInset)
             .background(theme.messages.sidebarTint)
             // 搜索开/关零动画：祖先动画事务也不许插值标题行布局（重影）
@@ -2579,7 +2579,7 @@ struct DYMessagesScreen: View {
         let rad = Self.fanAngles[index] * Double.pi / 180
         let dx = fanScrubOffset.width - CGFloat(cos(rad)) * Self.fanRadius
         let dy = fanScrubOffset.height - CGFloat(-sin(rad)) * Self.fanRadius
-        return CGSize(width: min(18, max(-18, dx)), height: min(18, max(-18, dy)))
+        return CGSize(width: min(30, max(-30, dx)), height: min(30, max(-30, dy)))
     }
 
     /// 第十三轮追加：原整排悬浮胶囊（互动/粉丝/系统/陌生人）合并进右方搜索圆钮。

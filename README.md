@@ -27,14 +27,20 @@ iPhone / iPad 原生第三方抖音客户端 · 一套代码双包：猫抖（iO
 
 ## 🆕 最新版本更新
 
-### `v1.4.7`
+### `v1.4.8`
 
-一套代码双包同号发布：iOS 26 设备下 `maodou-1.4.7-unsigned.ipa`（猫抖），
-iOS 15–25 设备下 `maodou-ios15-1.4.7-unsigned.ipa`（猫抖 for iOS15）。
+一套代码双包同号发布：iOS 26 设备下 `maodou-1.4.8-unsigned.ipa`（猫抖），
+iOS 15–25 设备下 `maodou-ios15-1.4.8-unsigned.ipa`（猫抖 for iOS15）。
+
+### 修复
+
+- 悬浮按钮跟手修复：视频/消息/主页悬浮钮落指即 1:1 跟随，不再慢半拍、抖着追；扇形滑选高亮项全量牵引跟手
+- 返回键高度统一（以消息页为准）；直播上下滑换台、横竖屏卡顿、退出声音修复
+- 直播设置菜单不再卡；带货直播间小黄车补齐显示；直播间右方横屏按钮去掉（设置菜单里「横屏观看」保留）
 
 ### 优化
 
-- 开屏动画与猫系列统一：蓝底 #1A6EE0、图标轻晃一次、时长节奏一致，点按可跳过
+- 底部胶囊拖动更跟手；删掉首次手势说明弹窗，不再打扰（双指手势功能保留，设置里照常可调）
 
 ## 目录
 
@@ -182,7 +188,7 @@ open maodou.xcodeproj
 <table width="100%">
 <colgroup><col width="14%"><col width="86%"></colgroup>
 <tr><th align="left" nowrap>版本</th><th align="left" nowrap>内容</th></tr>
-<tr><td valign="top" nowrap>v1.4.7</td><td valign="top" nowrap><b>优化</b>：开屏动画与猫系列统一（蓝底、图标轻晃、时长节奏一致）</td></tr>
+<tr><td valign="top" nowrap>v1.4.8</td><td valign="top" nowrap><b>修复</b>：悬浮按钮跟手、返回键高度统一（以消息页为准）、直播上下滑换台/横竖屏卡顿/退出声音/设置菜单卡顿/小黄车缺失；<b>优化</b>：删手势说明弹窗、底栏拖动更跟手、内核/超分自动档（低清自动超分）</td></tr>
 </table>
 
 ---

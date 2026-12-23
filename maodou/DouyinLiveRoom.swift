@@ -467,6 +467,17 @@ final class DYLiveModel: ObservableObject {
         let preview: Bool
     }
     private var warm: WarmSlot?
+    /// 横竖屏切换后短暂不预加载下一间：旋转时第二路解码跟着整窗重排，是回竖屏异常卡顿的主因
+    private var warmSuppressUntil: CFTimeInterval = 0
+    func noteRotation() {
+        warmSuppressUntil = CACurrentMediaTime() + 2
+        releaseWarm(reason: "rotation")
+        Task { @MainActor [weak self] in
+            try? await ddSleep(seconds: 2.2)
+            guard let self, self.visible, self.entered else { return }
+            self.updateWarmNext()
+        }
+    }
     private var warmKeeper: Task<Void, Never>?
     private var warmCap: Task<Void, Never>?
     /// 现在用哪种预加载（见 DYLivePreloadPolicy）：低电量 / 用流量 / 发热时只截一帧，其余两路同时播
@@ -502,7 +513,7 @@ final class DYLiveModel: ObservableObject {
 
     /// 下一间（往上滑看到的那间）。还在等进房接口换 H.264 的先不预加载，换好后 warmNeighbors 会再叫一次。
     private func warmTarget() -> (DYLiveRoom, DYLiveStream)? {
-        guard visible, !suspended, !browsing, ready, warmAllowed,
+        guard visible, !suspended, !browsing, ready, warmAllowed, CACurrentMediaTime() >= warmSuppressUntil,
               UIApplication.shared.applicationState == .active,
               let id = currentID, loadedRoom == id,
               let i = rooms.firstIndex(where: { $0.id == id }), rooms.indices.contains(i + 1) else { return nil }
@@ -712,6 +723,7 @@ final class DYLiveModel: ObservableObject {
                 r.flv = s.flv
                 r.hls = s.hls.isEmpty ? room.hls : s.hls
                 r.def = s.def ?? room.def
+                if r.product == nil { r.product = s.product }
                 return r
             }
             self.h264.finish(id, room: merged, now: Date())
@@ -760,6 +772,7 @@ final class DYLiveModel: ObservableObject {
     func noteVisibleRoom(_ id: String?) {
         guard id != currentID else { return }
         currentID = id
+        ensureProduct()
         if loadedRoom != id {
             ready = false
             playbackError = nil
@@ -1010,6 +1023,7 @@ final class DYLiveModel: ObservableObject {
         let sessionOK = activatePlaybackSession()
         if sessionOK { sessionReleased = false }
         vlc.outputMuted = DYLivePlaybackGate.foregroundOutputMuted(userMuted: muted)
+        if !muted { vlc.mediaPlayer.audio?.volume = 100 }
         let flv = source.isFLV
         vlc.onMediaAssigned = { [weak self] in
             self?.armSourceTimeout(generation: generation, flv: flv)
@@ -1189,11 +1203,34 @@ final class DYLiveModel: ObservableObject {
     func enterRoom() {
         entered = true; clean = false
         Self.log("DDLIVE_ENTER room=\(currentID ?? "-") reused=true")
+        ensureProduct()
+    }
+    /// 小黄车补拉：推荐/关注/搜索等入口的列表数据常不带电商字段，带货间也显示不出小黄车。
+    /// 进房后当前间没有商品就用进房接口（与换 H.264 同一回包）深扫一次；有真实商品才挂上，没有不假显。
+    private var productChecked = Set<String>()
+    func ensureProduct() {
+        guard entered, let room = rooms.first(where: { $0.id == currentID }) ?? roomRef,
+              room.product == nil, !room.webRid.isEmpty, !productChecked.contains(room.id) else { return }
+        productChecked.insert(room.id)
+        let id = room.id, rid = room.webRid
+        Task { [weak self] in
+            guard let streams = await DYLiveEnterClient.streams(webRid: rid), let product = streams.product,
+                  let self else { return }
+            if let i = self.rooms.firstIndex(where: { $0.id == id }), self.rooms[i].product == nil {
+                self.rooms[i].product = product
+            }
+            if self.roomRef?.id == id, self.roomRef?.product == nil { self.roomRef?.product = product }
+            Self.log("DDPRODUCT live-fill room=\(id.suffix(6))")
+        }
     }
     func leaveRoom() {
         // 退出直播间就把方向锁收回竖屏：横屏是直播间的局部状态，不能跟到推荐页。
         DYLiveOrientation.shared.exit()
         guard visit.followed, let saved = savedFeed else {
+            // 退出直播间直接回主界面：必须停播+放掉预加载下一间，
+            // 只改 entered 时页面可能还挂在分页容器里、active 不变，声音会跟回主页（洋洋 2026-12-23）
+            stop()
+            DYFeedLiveWarm.shared.release(reason: "leave-room")
             entered = false; clean = false
             Self.log("DDLIVE_LEAVE room=\(currentID ?? "-") reused=true")
             return
@@ -1215,10 +1252,11 @@ final class DYLiveModel: ObservableObject {
         visit.replaceFeed(ids: rooms.map(\.id), currentID: currentID, zoneID: zone?.id)
         Self.log("DDLIVE_LEAVE followed=1 restored=\(rooms.count)")
         let restored = rooms.first { $0.id == currentID }
+        roomRef = restored
+        // 退出回主界面，不再把恢复的预览间播起来（声音会跟回主页）；下次进直播频道 activate 再播
+        DYFeedLiveWarm.shared.release(reason: "leave-room")
         if followedOnly, restored?.liveStreams.isEmpty != false {
             playbackError = nil
-        } else {
-            play(restored)
         }
     }
     func stop() {
@@ -1232,7 +1270,10 @@ final class DYLiveModel: ObservableObject {
         holdingH264 = nil
         releaseWarm(reason: "stop")
         vlc.cancelInterruptionRebuild()
-        loadedRoom = nil; vlc.stop(); ready = false
+        loadedRoom = nil
+        vlc.mediaPlayer.audio?.volume = 0
+        vlc.mediaPlayer.audio?.isMuted = true
+        vlc.stop(); ready = false
     }
     func reset() {
         followedOnly = false
@@ -1277,6 +1318,7 @@ final class DYLiveModel: ObservableObject {
             Self.log("DDLIVE_ENTER handoff room=\(room.id.suffix(6))")
         }
         play(room)
+        ensureProduct()
     }
 
     /// 关注分类里只补当前这一间的播放地址，不换掉整条列表。
@@ -1684,6 +1726,9 @@ struct DYLiveFeed: View {
     @State private var cleanDragX: CGFloat = 0
     @State private var userScrolling = false
     @State private var gestureStartID: String?
+    /// 最近一次竖滑时刻：分页停稳回报 scrollID 常晚于手势结束的 600ms 清理，
+    /// 只认 userScrolling 会把真换台误判成布局变化并钉回原间（滑了内容不换）
+    @State private var lastVerticalDragAt: Date?
     @State private var scrollEndTask: Task<Void, Never>?
     /// 只记焦点给分页锁用；输入状态在 DYLiveCommentInput 内，打字不惊动整页
     @State private var inputFocused = false
@@ -1716,7 +1761,7 @@ struct DYLiveFeed: View {
         return model.ready ? rid : nil
     }
     /// 键盘弹出期间锁住换台。收起后再接受竖滑。
-    private var keyboardLocksPaging: Bool { inputFocused || keyboardOverlap > 1 }
+    private var keyboardLocksPaging: Bool { keyboardOverlap > 1 }
 
     var body: some View {
         GeometryReader { geo in
@@ -1840,6 +1885,7 @@ struct DYLiveFeed: View {
             .onAppear { syncViewport(minY: viewport.minY, maxY: viewport.maxY) }
             .ddOnChange(of: viewport) { _, frame in syncViewport(minY: frame.minY, maxY: frame.maxY) }
             .ddOnChange(of: layout.stable) { _, memory in layoutMemory = memory }
+            .ddOnChange(of: geo.size.width > geo.size.height) { _, _ in model.noteRotation() }
             .ddOnChange(of: layout.stable.decision.layout) { _, kind in
                 if !DYLiveLayoutToggle.manualApplies(active: forceImmersive, anchored: immersiveAnchor, eligible: kind) {
                     forceImmersive = false
@@ -1922,6 +1968,7 @@ struct DYLiveFeed: View {
             }
             else {
                 inputFocused = false
+                chat.close()
                 // 退出直接回主界面，不停直播预览
                 onExitRoom?()
                 if model.isFollowedCatalog, currentRoom?.liveStreams.isEmpty == true { presentCurrentRoom() }
@@ -2430,7 +2477,6 @@ struct DYLiveFeed: View {
                                    showsPreviewFill: classicPreviewChrome,
                                    previewFillTop: previewFillTop,
                                    previewFillTrailing: previewFillTrailing,
-                                   avoidsRail: !classicPreviewChrome,
                                    cleanDragX: isCurrent && !model.clean ? cleanDragX : 0)
                         .ddContainerRelativeFrame([.horizontal, .vertical])
                         .contentShape(Rectangle())
@@ -2469,7 +2515,7 @@ struct DYLiveFeed: View {
                     DYLiveModel.log("DDLIVE_SCROLL start=\(model.currentID ?? "-") count=\(model.rooms.count)")
                     #endif
                 }
-                scrollEndTask?.cancel(); userScrolling = true
+                scrollEndTask?.cancel(); userScrolling = true; lastVerticalDragAt = Date()
             }
             .onEnded { value in
                 let horizontal = abs(value.translation.width) > abs(value.translation.height) * 1.2
@@ -2520,10 +2566,10 @@ struct DYLiveFeed: View {
                 return
             }
             guard let id, id != model.currentID else { return }
-            // 仅接受真实竖滑引起的相邻页变化，布局/追加列表不得偷偷切台。
-            let start = gestureStartID ?? model.currentID
-            if userScrolling, let a = model.rooms.firstIndex(where: { $0.id == id }),
-               let b = model.rooms.firstIndex(where: { $0.id == start }), abs(a - b) <= 1 {
+            // 仅接受真实竖滑引起的页变化，布局/追加列表不得偷偷切台。
+            // 停稳回报可能晚到、快滑可能跨多页：认手势后 2.5 秒窗口，不再限相邻一页。
+            let recentDrag = lastVerticalDragAt.map { Date().timeIntervalSince($0) < 2.5 } ?? false
+            if (userScrolling || recentDrag), model.rooms.contains(where: { $0.id == id }) {
                 model.noteVisibleRoom(id)
             } else { scrollID = model.currentID }
         }
@@ -2769,8 +2815,6 @@ private struct DYLiveRoomPage: View {
     /// 预览态铺满钮的位置：和「发现更多」同一行（在顶栏下沿之下），右边距跟外层预览头一致，不压住顶栏的「信息 / 我的」
     var previewFillTop: CGFloat = 12
     var previewFillTrailing: CGFloat = 18
-    /// 简洁 / 极简模式的预览态右缘由功能栏占着：横屏钮要往画面里让一格，不压在模块圆钮上
-    var avoidsRail = false
     /// 清屏横滑跟手位移（仅当前间、未清屏）：界面层随手指右移淡出
     var cleanDragX: CGFloat = 0
     /// 横屏观看的状态镜像：系统的旋转回调不会通知 SwiftUI，靠这个单例的 @Published 驱动按钮
@@ -2778,6 +2822,8 @@ private struct DYLiveRoomPage: View {
     /// 横屏挂机：若干秒无操作就把主播栏、输入框、礼物/转发/更多、横屏钮全部隐去，
     /// 只留观看人数和弹幕；点一下画面立刻恢复。竖屏完全不受影响。
     @State private var chromeHidden = false
+    /// 「更多」设置面板：自绘不透明面板，不用系统 Menu（大玻璃在直播视频上实时采样+弹幕高频刷新整面板重绘，异常卡顿）
+    @State private var showMore = false
     /// 每次交互自增，用来重启空闲计时（旧 Task 由 .task(id:) 自动取消）。
     @State private var chromeIdleToken = 0
     /// 双击点赞时屏幕上冒的爱心（每次点击一个，带触点位置）
@@ -2817,6 +2863,89 @@ private struct DYLiveRoomPage: View {
             withAnimation(.easeInOut(duration: 0.18)) { chromeHidden = false }
         }
         chromeIdleToken &+= 1
+    }
+
+
+    /// 直播设置面板（原系统 Menu 的全部功能项）：不透明实底+单描边、零背景采样，
+    /// 弹幕/人数高频刷新时重绘成本极低，不再卡。外观保持圆角浮层。
+    private func morePanel(isLandscape: Bool) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                moreRow("清屏", "rectangle") { showMore = false; model.clean = true }
+                moreRow(isLandscape ? "退出横屏" : "横屏观看",
+                        isLandscape ? "rectangle.portrait" : "arrow.up.left.and.arrow.down.right",
+                        id: "live.room.landscape.menu") {
+                    showMore = false; orientation.switchFrom(isLandscape)
+                }
+                moreToggle("横屏弹幕", "text.bubble", $flyDanmakuOn, id: "live.room.flyDanmaku")
+                moreToggle("飘屏弹幕", "captions.bubble", $floatDanmaku, id: "live.room.floatDanmaku")
+                moreToggle("弹幕大字", "textformat.size", $bigDanmakuFont, id: "live.room.bigDanmakuFont")
+                moreToggle("静音", "speaker.slash", $model.muted, id: "live.room.muted")
+                moreToggle("后台播放", "speaker.wave.2", $backgroundSound, id: "live.room.backgroundSound")
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("清晰度", systemImage: "sparkles.tv")
+                        .font(.subheadline).foregroundStyle(DDPalette.textPrimary)
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 8) {
+                            qualityChip("自动", value: nil)
+                            ForEach(model.qualityOptions, id: \.self) { q in
+                                qualityChip(DYLiveModel.qualityName(q), value: q)
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .accessibilityIdentifier("live.room.quality")
+                moreRow(splitRole == .restoreSplit ? "分屏" : "整屏",
+                        splitRole == .restoreSplit ? "rectangle.split.1x2" : "rectangle.expand.vertical",
+                        id: "live.room.split", disabled: splitRole == .hidden) {
+                    showMore = false; splitAction()
+                }
+                moreRow("重新连接", "arrow.clockwise") { showMore = false; model.retry() }
+                moreRow("官网互动（礼物）", "safari") { showMore = false; onWeb(room.webURL) }
+            }
+            .padding(.vertical, 6)
+        }
+        .frame(width: 264)
+        .frame(maxHeight: 430)
+        .background(RoundedRectangle(cornerRadius: 20, style: .continuous).fill(DDPalette.elevated))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(DDPalette.separator, lineWidth: 1))
+        .shadow(color: .black.opacity(0.25), radius: 18, y: 6)
+        .accessibilityIdentifier("live.room.morePanel")
+    }
+
+    private func moreRow(_ title: String, _ icon: String, id: String? = nil,
+                         disabled: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .font(.subheadline).foregroundStyle(DDPalette.textPrimary)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                .padding(.horizontal, 14).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).disabled(disabled).opacity(disabled ? 0.4 : 1)
+        .accessibilityIdentifier(id ?? "live.room.more.\(title)")
+    }
+
+    private func moreToggle(_ title: String, _ icon: String, _ isOn: Binding<Bool>, id: String) -> some View {
+        Toggle(isOn: isOn) {
+            Label(title, systemImage: icon)
+                .font(.subheadline).foregroundStyle(DDPalette.textPrimary)
+        }
+        .tint(DDPalette.accent)
+        .frame(minHeight: 44).padding(.horizontal, 14)
+        .accessibilityIdentifier(id)
+    }
+
+    private func qualityChip(_ title: String, value: String?) -> some View {
+        let selected = model.quality == value
+        return Button { model.setQuality(value) } label: {
+            Text(title).font(.caption.weight(.semibold))
+                .foregroundStyle(selected ? Color.white : DDPalette.textPrimary)
+                .padding(.horizontal, 12).padding(.vertical, 7)
+                .background(Capsule().fill(selected ? DDPalette.accent : DDPalette.placeholder))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
     }
 
     var body: some View {
@@ -2989,43 +3118,14 @@ private struct DYLiveRoomPage: View {
                                     .buttonStyle(.plain)
                                     .accessibilityLabel("转发直播间")
                                     .accessibilityIdentifier("live.room.share")
-                                    Menu {
-                                    Button("清屏", systemImage: "rectangle") { model.clean = true }
-                                    Button((orientation.landscape || geo.size.width > geo.size.height) ? "退出横屏" : "横屏观看",
-                                           systemImage: (orientation.landscape || geo.size.width > geo.size.height) ? "rectangle.portrait" : "arrow.up.left.and.arrow.down.right") {
-                                        orientation.switchFrom(orientation.landscape || geo.size.width > geo.size.height)
-                                    }
-                                    .accessibilityIdentifier("live.room.landscape.menu")
-                                    Toggle("横屏弹幕", systemImage: "text.bubble", isOn: $flyDanmakuOn)
-                                        .accessibilityIdentifier("live.room.flyDanmaku")
-                                    Toggle("飘屏弹幕", systemImage: "captions.bubble", isOn: $floatDanmaku)
-                                        .accessibilityIdentifier("live.room.floatDanmaku")
-                                    Toggle("弹幕大字", systemImage: "textformat.size", isOn: $bigDanmakuFont)
-                                        .accessibilityIdentifier("live.room.bigDanmakuFont")
-                                    Toggle("静音", systemImage: "speaker.slash", isOn: $model.muted)
-                                    Toggle("后台播放", systemImage: "speaker.wave.2", isOn: $backgroundSound)
-                                        .accessibilityIdentifier("live.room.backgroundSound")
-                                    Menu("清晰度", systemImage: "sparkles.tv") {
-                                        Picker("清晰度", selection: Binding(get: { model.quality ?? "" },
-                                                                         set: { model.setQuality($0.isEmpty ? nil : $0) })) {
-                                            Text("自动").tag("")
-                                            ForEach(model.qualityOptions, id: \.self) { Text(DYLiveModel.qualityName($0)).tag($0) }
-                                        }
-                                    }
-                                    .accessibilityIdentifier("live.room.quality")
-                                    Button(splitRole == .restoreSplit ? "分屏" : "整屏",
-                                           systemImage: splitRole == .restoreSplit ? "rectangle.split.1x2" : "rectangle.expand.vertical",
-                                           action: splitAction)
-                                        .disabled(splitRole == .hidden)
-                                        .accessibilityIdentifier("live.room.split")
-                                    Button("重新连接", systemImage: "arrow.clockwise", action: model.retry)
-                                    Button("官网互动（礼物）", systemImage: "safari") { onWeb(room.webURL) }
-                                    } label: {
+                                    Button { showMore.toggle() } label: {
                                         Image(systemName: "ellipsis").font(.system(size: 18, weight: .bold))
                                             .foregroundStyle(DDPalette.textPrimary)
                                             .frame(width: 40, height: 40).ddMediaGlassCircle()
                                             .frame(width: 44, height: 44).contentShape(Circle())
                                     }
+                                    .buttonStyle(.plain)
+                                    .accessibilityLabel("直播设置")
                                     .accessibilityIdentifier("live.room.more")
                                 }
                             }
@@ -3104,6 +3204,18 @@ private struct DYLiveRoomPage: View {
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
             .foregroundStyle(foreground)
+            .overlay(alignment: .bottomTrailing) {
+                if showMore && isCurrent && model.entered && !model.clean {
+                    ZStack(alignment: .bottomTrailing) {
+                        Color.black.opacity(0.001).contentShape(Rectangle())
+                            .onTapGesture { showMore = false }
+                        morePanel(isLandscape: isLandscape)
+                            .padding(.trailing, hSize == .compact ? 70 : 18)
+                            .padding(.bottom, geo.safeAreaInsets.bottom + 62)
+                    }
+                    .frame(width: geo.size.width, height: geo.size.height, alignment: .bottomTrailing)
+                }
+            }
             .task(id: chromeIdleToken) {
                 guard isCurrent, model.entered, isLandscape, !model.clean, keyboardOverlap <= 0 else { return }
                 try? await ddSleep(seconds: Double(5))
@@ -3114,16 +3226,8 @@ private struct DYLiveRoomPage: View {
                 }
             }
             .ddOnChange(of: isLandscape) { _, _ in wakeChrome() }
-            .ddOnChange(of: model.entered) { _, _ in wakeChrome() }
-            .overlay(alignment: .topLeading) {
-                // 横屏按钮跟画面走：右边缘内缩（横屏时再让开刘海侧安全区），垂直居中。
-                // 不再顶进主播栏那一排，也不跟底部输入框/关闭按钮抢宽度。
-                if isCurrent, !model.clean, !chromeDimmed {
-                    landscapeButton
-                        .position(x: video.maxX - Self.landscapeButtonInset(geo, besideRail: avoidsRail && !model.entered),
-                                  y: video.midY)
-                }
-            }
+            .ddOnChange(of: model.entered) { _, entered in wakeChrome(); if !entered { showMore = false } }
+            .ddOnChange(of: room.id) { _, _ in showMore = false }
             .overlay(alignment: .topLeading) {
                 // 横屏挂机只留观看人数：主播名、点赞、输入框、返回键都收起来，弹幕照飞。
                 if chromeDimmed {
@@ -3176,14 +3280,6 @@ private struct DYLiveRoomPage: View {
     }
 
     private func topInsetForToast(_ geo: GeometryProxy) -> CGFloat { max(geo.safeAreaInsets.top, 20) + 56 }
-
-    /// 按钮中心到画面右边缘的距离。竖屏贴边 26pt；横屏刘海一侧安全区通常 44~59pt，
-    /// 再留 26pt 给按钮自身，整颗按钮刚好落在可用区域的边缘内，不会被系统手势区吞掉。
-    /// besideRail：右缘有功能栏（54pt 一列 + 外边距）时，按钮整颗落在这一列的左侧。
-    private static func landscapeButtonInset(_ geo: GeometryProxy, besideRail: Bool = false) -> CGFloat {
-        let edge = max(26, geo.safeAreaInsets.trailing + 26)
-        return besideRail ? max(edge, 94) : edge
-    }
 
     private var avatar: some View {
         CachedAsyncImage(url: room.avatar.flatMap(URL.init(string:)), thumbnailMaxPixel: 192) { $0.resizable().scaledToFill() }
@@ -3317,11 +3413,6 @@ private struct DYLiveRoomPage: View {
             }
         }
         .fixedSize()
-    }
-
-    /// 横屏观看 / 退出横屏：真旋转窗口并锁方向，实现见 DYLiveLandscape.swift
-    private var landscapeButton: some View {
-        DYLiveLandscapeButton(tint: theme.media.onMedia.color(for: scheme))
     }
 
     /// 铺满 / 还原（预览和进房都一直显示）：开着按统一规则（大铺满、小居中），关掉强制完整画面

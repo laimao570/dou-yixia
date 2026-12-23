@@ -268,7 +268,8 @@ extension DYLiveRoom {
         let meta = resolved.followMetadata.fillingEmpty(from: fallback.followMetadata)
         self.init(id: meta.id, webRid: meta.webRid, title: meta.title, owner: meta.owner, avatar: meta.avatar,
                   cover: meta.cover, viewers: meta.viewers, hls: resolved.hls, flv: resolved.flv, portrait: meta.portrait, def: resolved.def,
-                  ownerSec: meta.ownerSec, ownerUID: meta.ownerUID, ownerFollow: meta.ownerFollow)
+                  ownerSec: meta.ownerSec, ownerUID: meta.ownerUID, ownerFollow: meta.ownerFollow,
+                  product: resolved.product ?? fallback.product)
     }
 }
 

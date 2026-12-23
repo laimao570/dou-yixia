@@ -175,7 +175,7 @@ struct DYRelationsScreen: View {
             HStack(spacing: 6) {
                 Button { dismiss() } label: {
                     Image(systemName: "chevron.left").font(.headline.weight(.semibold)).foregroundStyle(DDPalette.textPrimary)
-                        .frame(width: 40, height: 40)
+                        .frame(width: DDBackButtonMetrics.size, height: DDBackButtonMetrics.size)
                 }
                 .accessibilityIdentifier("douyin.relations.back")
                 // 有总数时显示「已加载 / 总数」，否则显示已加载条数
@@ -184,7 +184,7 @@ struct DYRelationsScreen: View {
                     .font(.headline).foregroundStyle(DDPalette.textPrimary)
                 Spacer()
             }
-            .padding(.leading, 22).padding(.top, 10)
+            .padding(.leading, DDBackButtonMetrics.leading).padding(.top, DDBackButtonMetrics.topFromSafeTop)
 
             ScrollView {
                 LazyVStack(spacing: 0) {

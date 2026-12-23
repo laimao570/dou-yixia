@@ -2322,8 +2322,9 @@ struct DYSearchScreen: View {
                     .accessibilityIdentifier("douyin.search.submit")
                     .fixedSize(horizontal: true, vertical: false)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 18).padding(.bottom, 12)
+            .padding(.horizontal, DDBackButtonMetrics.leading)
+            // 38pt 钮中心落到安全区 + 25，与消息页返回钮同一高度基准
+            .padding(.top, 6).padding(.bottom, 12)
 
             if state.model != nil {
                 resultsSection
@@ -3528,7 +3529,7 @@ struct DYAuthorScreen: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.top, 8)
+        .padding(.top, DDBackButtonMetrics.topFromSafeTop)
         .background(alignment: .top) {
             // 图一样式：封面（没有就用头像）虚化铺在顶部，往下渐隐到背景色
             DYSelfProfileBackdrop(cover: user?.cover ?? displayAvatar)
@@ -3591,6 +3592,7 @@ struct DYAuthorScreen: View {
             .buttonStyle(.plain)
             .accessibilityLabel("返回")
             .accessibilityIdentifier("douyin.author.back")
+            .offset(x: DDBackButtonMetrics.leading - 16) // 页边距 16，钮左缘落回基准 12
             Spacer(minLength: 0)
             Text(displayName).font(.headline).lineLimit(1)
             Spacer(minLength: 0)

@@ -9,7 +9,7 @@ enum DYDragFollow {
     static func effective(_ translation: CGFloat, threshold: CGFloat) -> CGFloat {
         let a = abs(translation)
         guard a > threshold else { return 0 }
-        let lag = threshold * CGFloat(exp(-Double(a - threshold) / 48))
+        let lag = threshold * CGFloat(exp(-Double(a - threshold) / 24))
         return (translation < 0 ? -1 : 1) * (a - lag)
     }
 

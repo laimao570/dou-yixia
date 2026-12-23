@@ -841,7 +841,8 @@ struct DYCommentPlayerLayout<Video: View>: View {
                 if #available(iOS 27.1, *), usesClassicLayout {
                     DYNativeVideoActions(actions: showsComments || layout.showsPane ? nil : actions,
                                          isClean: cleanScreen, onToggleClean: { cleanScreen.toggle() },
-                                         onBack: onBack, backIdentifier: backIdentifier)
+                                         onBack: onBack, backIdentifier: backIdentifier,
+                                         containerSafeTop: geo.safeAreaInsets.top)
                         .id(horizontalCommentStatus || hidesCommentStatus)
                         .frame(width: layout.videoSize.width)
                         .frame(maxWidth: .infinity, alignment: .leading)

@@ -105,7 +105,7 @@ struct DouyinWebScreen: View {
                         Label("返回", systemImage: "chevron.backward")
                             .font(.system(size: theme.typography.pointSize(.headline), weight: .semibold))
                             .foregroundStyle(DDPalette.textPrimary)
-                            .padding(.horizontal, 14).frame(height: 40)
+                            .padding(.horizontal, 14).frame(height: DDBackButtonMetrics.size)
                             .ddSystemGlassStatic(in: .capsule)
                     }
                     .buttonStyle(.plain)
@@ -113,8 +113,8 @@ struct DouyinWebScreen: View {
                     handle
                 }
                 .themeShadow(.floatingPanel)
-                .padding(.leading, 10)
-                .padding(.top, 4)
+                .padding(.leading, DDBackButtonMetrics.leading)
+                .padding(.top, DDBackButtonMetrics.topFromSafeTop)
             }
         }
         // 网页版里可能登录 / 退出 / 切账号：关掉后下次进信息页重新核对账号

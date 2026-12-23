@@ -565,6 +565,17 @@ enum DDCapsule {
 /// 三种主页排列点进视频后的播放页统一 chrome（抖音沉浸式）：
 /// 顶部关注/推荐/直播 + 返回小胶囊、底部五项 dock，信息/进度/操作列
 /// 的底部留白与沉浸页一致，不因布局不同而漂移。
+/// 左上返回圆钮统一基准（以消息页「全部互动」为准，2026-12-23 洋洋定）：
+/// 44pt 圆钮、左缘 12、顶 = 窗口安全区顶 + 3（中心 = 安全区顶 + 25）。
+/// 凡自绘左上返回圆钮都按此落位；父级已含导航栏高度时用 offset 抵消多出的部分，
+/// 不许再各写各的 padding。系统导航栏返回（设置子页等）由系统定高，不在此列。
+enum DDBackButtonMetrics {
+    static let size: CGFloat = 44
+    static let leading: CGFloat = 12
+    static let topFromSafeTop: CGFloat = 3
+    static func top(safeTop: CGFloat) -> CGFloat { safeTop + topFromSafeTop }
+}
+
 enum DDPlayerChrome {
     static let bottomDockHeight: CGFloat = 50
     static let topBarHeight: CGFloat = 44

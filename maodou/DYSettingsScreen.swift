@@ -135,11 +135,13 @@ struct DYSettingsScreen: View {
                                        key: DYAutoPiP.storageKey, defaultValue: false,
                                        id: "settings.autoPip")
                     DDSettingPickerRow(icon: "play.rectangle.on.rectangle", tint: DDSettingTint.orange, title: "兜底内核",
-                                       key: DDFallbackKernel.key, defaultValue: DDFallbackKernel.vlc.rawValue,
+                                       subtitle: "自动：mpv 优先接管，起不来自动回退 VLC；选 VLC 则只用 VLC",
+                                       key: DDFallbackKernel.key, defaultValue: DDFallbackKernel.auto.rawValue,
                                        options: DDFallbackKernel.allCases.map { ($0.rawValue, $0.title) },
                                        id: "settings.fallbackKernel")
                     DDSettingPickerRow(icon: "wand.and.stars", tint: DDSettingTint.orange, title: "Anime4K 超分",
-                                       key: DDAnime4KMode.key, defaultValue: DDAnime4KMode.off.rawValue,
+                                       subtitle: "自动：mpv 播低清时自动开，高清/HDR/低电量自动关；选效率/画质：低清视频主动超分，更耗电",
+                                       key: DDAnime4KMode.key, defaultValue: DDAnime4KMode.auto.rawValue,
                                        options: DDAnime4KMode.allCases.map { ($0.rawValue, $0.title) },
                                        id: "settings.anime4k")
                 }
@@ -625,17 +627,18 @@ struct DDSettingPickerRow: View {
     let icon: String
     let tint: Color
     let title: String
+    var subtitle: String? = nil
     let options: [(String, String)]
     let id: String
     @AppStorage private var value: String
-    init(icon: String, tint: Color, title: String, key: String, defaultValue: String,
+    init(icon: String, tint: Color, title: String, subtitle: String? = nil, key: String, defaultValue: String,
          options: [(String, String)], id: String) {
-        self.icon = icon; self.tint = tint; self.title = title
+        self.icon = icon; self.tint = tint; self.title = title; self.subtitle = subtitle
         self.options = options; self.id = id
         _value = AppStorage(wrappedValue: defaultValue, key)
     }
     var body: some View {
-        DDSettingRow(icon: icon, tint: tint, title: title) {
+        DDSettingRow(icon: icon, tint: tint, title: title, subtitle: subtitle, expandableSubtitle: subtitle != nil) {
             Picker(title, selection: $value) {
                 ForEach(options, id: \.0) { Text($0.1).tag($0.0) }
             }
@@ -900,7 +903,7 @@ struct DDAboutScreen: View {
                 DDSettingRow(icon: "heart.fill", tint: DDSettingTint.gray, title: "liuliuya2333/LiLite（轻哩）",
                              subtitle: "借鉴") { EmptyView() }
             }
-            DDGlassSection(title: "第三方声明", footer: "兜底内核默认 VLC；mpv 为试点，起不来自动回退 VLC。Anime4K 仅 mpv 时生效，HDR 内容自动关闭。双内核与 Anime4K 三档借鉴轻哩，封装为自写，未复制其代码。LGPL 库的对应源码可从各上游仓库获取（见 README）。") {
+            DDGlassSection(title: "第三方声明", footer: "兜底内核默认自动（mpv 优先，起不来自动回退 VLC）。Anime4K 默认自动：mpv 播低清时开、高清/HDR/低电量关；手动效率/画质时低清视频主动走 mpv 超分。双内核与 Anime4K 三档借鉴轻哩，封装为自写，未复制其代码。LGPL 库的对应源码可从各上游仓库获取（见 README）。") {
                 DDSettingRow(icon: "shippingbox.fill", tint: DDSettingTint.gray, title: "MPVKit / mpv / FFmpeg",
                              subtitle: "LGPL-3.0（mpvkit/MPVKit 1.1.1，LGPL 版）") { EmptyView() }
                 DDSettingRow(icon: "shippingbox.fill", tint: DDSettingTint.gray, title: "VLCKit",

@@ -102,17 +102,20 @@ enum DYFollowLiveScripts {
     const arr = Array.isArray(d.data) ? d.data : ((d.data && d.data.data) || []);
 
     const liveProduct = (room) => { try {
-      const seen = new Set(); const stack = [room && room.anchor_info, room && room.ecom_data, room && room.commerce_info, room && room.promotions, room];
-      while (stack.length) { const x = stack.pop(); if (!x || typeof x !== 'object' || seen.has(x)) continue; seen.add(x);
-        if (typeof x.extra === 'string') { try { const l = JSON.parse(x.extra); (Array.isArray(l)?l:[l]).forEach(y=>stack.push(y)); } catch(e){} }
-        const pid = x.product_id || x.promotion_id;
-        const schema = x.product_detail_schema || x.jump_schema || x.detail_url || '';
-        if (pid && (x.title || x.elastic_title || x.name)) {
-          const img = (x.elastic_images && x.elastic_images[0] && ((x.elastic_images[0].url_list||[])[0] || x.elastic_images[0].uri)) || x.image || (x.img && ((x.img.url_list||[])[0])) || null;
-          return { id: String(x.product_id || pid), promotionId: x.promotion_id ? String(x.promotion_id) : null,
-            title: x.title || x.elastic_title || x.name || '商品', image: typeof img === 'string' ? img : null,
-            sales: typeof x.sales === 'number' ? x.sales : null,
-            detailURL: /^https:\/\//.test(schema) ? schema : ('https://haohuo.jinritemai.com/views/product/detail?id=' + String(x.product_id || pid)) };
+      const seen = new Set(); const stack = [room && room.anchor_info, room && room.ecom_data, room && room.commerce_info, room && room.promotions, room && room.ecommerce_info, room && room.shop_info, room];
+      let guard = 0;
+      while (stack.length && guard++ < 4000) { const x = stack.pop(); if (!x || typeof x !== 'object' || seen.has(x)) continue; seen.add(x);
+        for (const v of Object.values(x)) { if (typeof v === 'string' && v.length > 1 && (v[0] === '{' || v[0] === '[')) { try { const l = JSON.parse(v); (Array.isArray(l)?l:[l]).forEach(y=>stack.push(y)); } catch(e){} } }
+        const pid = x.product_id || x.promotion_id || x.goods_id || x.item_id || x.productId;
+        const title = x.title || x.elastic_title || x.name || x.product_name || x.goods_name || x.promotion_title || x.short_title;
+        const schema = x.product_detail_schema || x.jump_schema || x.detail_url || x.schema || x.url || '';
+        if (pid && title) {
+          const img = (x.elastic_images && x.elastic_images[0] && ((x.elastic_images[0].url_list||[])[0] || x.elastic_images[0].uri)) || x.image || x.cover || x.pic || (x.img && ((x.img.url_list||[])[0])) || (x.cover_image && ((x.cover_image.url_list||[])[0])) || null;
+          const sales = [x.sales, x.sales_count, x.sold_count, x.volume].find(n => typeof n === 'number');
+          return { id: String(x.product_id || x.goods_id || pid), promotionId: x.promotion_id ? String(x.promotion_id) : null,
+            title: String(title), image: typeof img === 'string' ? img : null,
+            sales: sales != null ? sales : null,
+            detailURL: /^https:\/\//.test(schema) ? schema : ('https://haohuo.jinritemai.com/views/product/detail?id=' + String(x.product_id || x.goods_id || pid)) };
         }
         Object.values(x).forEach(v => { if (v && typeof v === 'object') stack.push(v); });
       } } catch(e){} return null; };
@@ -147,17 +150,20 @@ enum DYFollowLiveScripts {
     const rm = d.data && d.data.data && d.data.data[0];
 
     const liveProduct = (room) => { try {
-      const seen = new Set(); const stack = [room && room.anchor_info, room && room.ecom_data, room && room.commerce_info, room && room.promotions, room];
-      while (stack.length) { const x = stack.pop(); if (!x || typeof x !== 'object' || seen.has(x)) continue; seen.add(x);
-        if (typeof x.extra === 'string') { try { const l = JSON.parse(x.extra); (Array.isArray(l)?l:[l]).forEach(y=>stack.push(y)); } catch(e){} }
-        const pid = x.product_id || x.promotion_id;
-        const schema = x.product_detail_schema || x.jump_schema || x.detail_url || '';
-        if (pid && (x.title || x.elastic_title || x.name)) {
-          const img = (x.elastic_images && x.elastic_images[0] && ((x.elastic_images[0].url_list||[])[0] || x.elastic_images[0].uri)) || x.image || (x.img && ((x.img.url_list||[])[0])) || null;
-          return { id: String(x.product_id || pid), promotionId: x.promotion_id ? String(x.promotion_id) : null,
-            title: x.title || x.elastic_title || x.name || '商品', image: typeof img === 'string' ? img : null,
-            sales: typeof x.sales === 'number' ? x.sales : null,
-            detailURL: /^https:\/\//.test(schema) ? schema : ('https://haohuo.jinritemai.com/views/product/detail?id=' + String(x.product_id || pid)) };
+      const seen = new Set(); const stack = [room && room.anchor_info, room && room.ecom_data, room && room.commerce_info, room && room.promotions, room && room.ecommerce_info, room && room.shop_info, room];
+      let guard = 0;
+      while (stack.length && guard++ < 4000) { const x = stack.pop(); if (!x || typeof x !== 'object' || seen.has(x)) continue; seen.add(x);
+        for (const v of Object.values(x)) { if (typeof v === 'string' && v.length > 1 && (v[0] === '{' || v[0] === '[')) { try { const l = JSON.parse(v); (Array.isArray(l)?l:[l]).forEach(y=>stack.push(y)); } catch(e){} } }
+        const pid = x.product_id || x.promotion_id || x.goods_id || x.item_id || x.productId;
+        const title = x.title || x.elastic_title || x.name || x.product_name || x.goods_name || x.promotion_title || x.short_title;
+        const schema = x.product_detail_schema || x.jump_schema || x.detail_url || x.schema || x.url || '';
+        if (pid && title) {
+          const img = (x.elastic_images && x.elastic_images[0] && ((x.elastic_images[0].url_list||[])[0] || x.elastic_images[0].uri)) || x.image || x.cover || x.pic || (x.img && ((x.img.url_list||[])[0])) || (x.cover_image && ((x.cover_image.url_list||[])[0])) || null;
+          const sales = [x.sales, x.sales_count, x.sold_count, x.volume].find(n => typeof n === 'number');
+          return { id: String(x.product_id || x.goods_id || pid), promotionId: x.promotion_id ? String(x.promotion_id) : null,
+            title: String(title), image: typeof img === 'string' ? img : null,
+            sales: sales != null ? sales : null,
+            detailURL: /^https:\/\//.test(schema) ? schema : ('https://haohuo.jinritemai.com/views/product/detail?id=' + String(x.product_id || x.goods_id || pid)) };
         }
         Object.values(x).forEach(v => { if (v && typeof v === 'object') stack.push(v); });
       } } catch(e){} return null; };
@@ -591,6 +597,7 @@ struct DYLiveEnterStreams: Equatable {
     var likeCount: Int? = nil
     var viewers: String? = nil
     var totalViewers: String? = nil
+    var product: DYAweme.Product? = nil
 
     /// 回包里的房间状态：2 在播，4 已下播；回包不对返回 nil
     static func roomStatus(_ data: Data) -> Int? {
@@ -641,12 +648,59 @@ struct DYLiveEnterStreams: Equatable {
             }
         }
         let stats = room["stats"] as? [String: Any]
+        // 小黄车：列表/推荐卡常不带电商字段，进房回包里再深扫一遍（真实字段才显示，不编造）
+        let product = Self.extractProduct(room)
         let viewers = (stats?["user_count_str"] as? String) ?? (room["user_count_str"] as? String)
         return DYLiveEnterStreams(id: id, flv: flv, hls: hls,
                                   def: su["default_resolution"] as? String,
                                   likeCount: (room["like_count"] as? NSNumber)?.intValue,
                                   viewers: viewers?.isEmpty == false ? viewers : nil,
-                                  totalViewers: (stats?["total_user_str"] as? String).flatMap { $0.isEmpty ? nil : $0 })
+                                  totalViewers: (stats?["total_user_str"] as? String).flatMap { $0.isEmpty ? nil : $0 }, product: product)
+    }
+    /// 深扫房间字典找挂车商品：anchor_info/ecom_data/commerce_info/promotions 等，
+    /// JSON 字符串字段也展开；只认带商品 id + 标题的真实节点。
+    static func extractProduct(_ room: [String: Any]) -> DYAweme.Product? {
+        var stack: [Any] = [room["anchor_info"] as Any, room["ecom_data"] as Any,
+                            room["commerce_info"] as Any, room["promotions"] as Any,
+                            room["ecommerce_info"] as Any, room["shop_info"] as Any, room]
+        var seen = Set<ObjectIdentifier>(); var guardCount = 0
+        func str(_ v: Any?) -> String? {
+            if let s = v as? String, !s.isEmpty { return s }
+            if let n = v as? NSNumber { return n.stringValue }
+            return nil
+        }
+        while let x = stack.popLast(), guardCount < 4000 {
+            guardCount += 1
+            guard let d = x as? [String: Any] else {
+                if let a = x as? [Any] { stack.append(contentsOf: a) }
+                continue
+            }
+            let oid = ObjectIdentifier(d as NSDictionary)
+            if seen.contains(oid) { continue }; seen.insert(oid)
+            for v in d.values {
+                if let s = v as? String, s.hasPrefix("{") || s.hasPrefix("["),
+                   let obj = try? JSONSerialization.jsonObject(with: Data(s.utf8)) {
+                    if let arr = obj as? [Any] { stack.append(contentsOf: arr) } else { stack.append(obj) }
+                } else if v is [String: Any] || v is [Any] { stack.append(v) }
+            }
+            let pid = str(d["product_id"]) ?? str(d["promotion_id"]) ?? str(d["goods_id"]) ?? str(d["item_id"])
+            let title = str(d["title"]) ?? str(d["elastic_title"]) ?? str(d["name"])
+                ?? str(d["product_name"]) ?? str(d["goods_name"]) ?? str(d["promotion_title"])
+            if let pid, let title {
+                let schema = str(d["product_detail_schema"]) ?? str(d["jump_schema"]) ?? str(d["detail_url"]) ?? ""
+                var img = str(d["image"]) ?? str(d["cover"]) ?? str(d["pic"])
+                if img == nil, let imgs = d["elastic_images"] as? [[String: Any]], let first = imgs.first {
+                    img = (first["url_list"] as? [String])?.first ?? str(first["uri"])
+                }
+                let sales = (d["sales"] as? NSNumber)?.intValue ?? (d["sales_count"] as? NSNumber)?.intValue
+                return DYAweme.Product(id: str(d["product_id"]) ?? str(d["goods_id"]) ?? pid, title: title,
+                                       image: img, sales: sales,
+                                       promotionId: str(d["promotion_id"]),
+                                       detailURL: schema.hasPrefix("https://") ? schema
+                                           : "https://haohuo.jinritemai.com/views/product/detail?id=\(str(d["product_id"]) ?? pid)")
+            }
+        }
+        return nil
     }
 }
 

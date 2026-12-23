@@ -1562,6 +1562,21 @@ struct PlayerPage: View {
                        engineHandoff: !nativeAudio && DDSeamlessController.handoffWanted)
     }
 
+    /// 手动选超分效率/画质时，低清（≤720p）当前页主动走 mpv+Anime4K，让超分真生效；
+    /// 自动档不改主力管线（仍 AVPlayer，只在兜底 mpv 时跟随），高清永远 AVPlayer。
+    /// 头部缓存/接续/PiP 连播等复杂管线不切，避免破坏秒开与连播。
+    private var shouldRouteLowResToMPV: Bool {
+        guard isActive, DDAnime4KMode.current.routesLowResToMPV,
+              headEndSeconds == nil, continuationURL == nil, pipChainHooks == nil,
+              !cleanScreen else { return false }
+        guard let quality else { return false }
+        // quality 形如 "gear_name 720p h265=0 1234k"
+        for token in quality.split(separator: " ") where token.hasSuffix("p") {
+            if let v = Int(token.dropLast()) { return v <= 720 }
+        }
+        return false
+    }
+
     private func setup(prepared: AVPlayer? = nil) {
         let localURL = offlineContext?.localOnly == true ? offlineContext?.localURL() : nil
         if offlineContext?.localOnly == true, localURL == nil {
@@ -1574,6 +1589,12 @@ struct PlayerPage: View {
             startVLC(); return
         }
         #endif
+        if shouldRouteLowResToMPV {
+            if knownDuration > 0 { duration = knownDuration }
+            DYLiveModel.log("DDMPV route lowres q=\(quality ?? "-") mode=\(DDAnime4KMode.current.rawValue)")
+            startMPV(resumeAt: initialResumePosition)
+            return
+        }
         if isActive { DYStreamStore.shared.activate(id, at: initialResumePosition ?? 0) }
         let candidate = prepared ?? preparedPlayer?()
         let pre = localURL == nil || (candidate?.currentItem?.asset as? AVURLAsset)?.url == localURL ? candidate : nil
@@ -2310,7 +2331,7 @@ struct PlayerPage: View {
     /// 兜底接管（AVPlayer 两次起不来 / 状态 failed）：唯一入口，按设置分发 VLC / mpv（默认 VLC）。
     /// 直播间不走这里（仍 VLC），信息流主力 AVPlayer 不动。
     private func startVLC(resumeAt: Double? = nil, allowMPV: Bool = true) {
-        if allowMPV, DDFallbackKernel.current == .mpv {
+        if allowMPV, DDFallbackKernel.current.usesMPVFirst {
             startMPV(resumeAt: resumeAt)
             return
         }

@@ -10,39 +10,50 @@ import Libmpv
 
 // MARK: - 设置：兜底内核 / Anime4K 三档
 
-/// AVPlayer 起播失败时接管的兜底内核。默认 VLC（现行为不变），mpv 为试点选项。
+/// AVPlayer 起播失败时接管的兜底内核。默认「自动」：mpv 优先接管，
+/// 6 秒起不来自动回退 VLC（看门狗保留）；手动选 VLC/mpv 则按选择走。
 enum DDFallbackKernel: String, CaseIterable {
-    case vlc, mpv
+    case auto, vlc, mpv
     static let key = "douyin_fallback_kernel_v1"
-    var title: String { self == .vlc ? "VLC" : "mpv" }
+    var title: String { switch self { case .auto: return "自动"; case .vlc: return "VLC"; case .mpv: return "mpv" } }
+    /// 自动与 mpv 都先走 mpv（自动带回退看门狗）；只有手动 VLC 才直走 VLC。
+    var usesMPVFirst: Bool { self != .vlc }
     static var current: DDFallbackKernel {
-        DDFallbackKernel(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .vlc
+        DDFallbackKernel(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .auto
     }
 }
 
-/// Anime4K 超分三档（默认关闭，仅兜底内核为 mpv 时生效）。
+/// Anime4K 超分（默认「自动」）。自动：mpv 播放时短边 ≤720p 自动效率档，
+/// 高清/HDR/低电量/过热自动关，不白耗电。手动效率/画质：低清（≤720p）视频
+/// 主动走 mpv 超分（可感知，起播略慢更耗电），高清仍走 AVPlayer 主力。
 /// 着色器来自 bloc97/Anime4K v4.0.1（MIT），构建时由 scripts/fetch-anime4k.sh 下载进包。
 /// 两条链都是官方 Mode A 结构（Clamp → Restore → Upscale x2 → AutoDownscalePre → Upscale x2），
 /// 效率档用 M/S 小网络，画质档用官方 VL/M 网络；同一文件在一条链里只出现一次（上游要求）。
 enum DDAnime4KMode: String, CaseIterable {
-    case off, efficient, quality
+    case auto, off, efficient, quality
     static let key = "douyin_anime4k_mode_v1"
     var title: String {
-        switch self { case .off: return "关闭"; case .efficient: return "效率"; case .quality: return "画质" }
+        switch self { case .auto: return "自动"; case .off: return "关闭"; case .efficient: return "效率"; case .quality: return "画质" }
     }
     static var current: DDAnime4KMode {
-        DDAnime4KMode(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .off
+        DDAnime4KMode(rawValue: UserDefaults.standard.string(forKey: key) ?? "") ?? .auto
     }
     /// 实际生效档：低内存机型（DDCompatPerf.isLowMemory，物理内存 <3GB）画质档
     /// 自动降为效率档，避免 VL 大网络把老机型拖卡/发热；设置里选的值不变，
     /// 设置页 Anime4K 行与关于页第三方声明均有注明。效率/关闭档不降。
     var effective: DDAnime4KMode {
-        (self == .quality && DDCompatPerf.isLowMemory) ? .efficient : self
+        switch self {
+        case .auto: return .efficient   // 先挂效率链，尺寸已知后高清再摘（见控制器）
+        case .quality: return DDCompatPerf.isLowMemory ? .efficient : .quality
+        case .off, .efficient: return self
+        }
     }
+    /// 手动效率/画质才主动把低清视频切到 mpv；自动档不改主力管线，只在 mpv 时跟随。
+    var routesLowResToMPV: Bool { self == .efficient || self == .quality }
     var shaderFiles: [String] {
         switch self {
         case .off: return []
-        case .efficient:
+        case .auto, .efficient:
             return ["Anime4K_Clamp_Highlights", "Anime4K_Restore_CNN_M", "Anime4K_Upscale_CNN_x2_M",
                     "Anime4K_AutoDownscalePre_x2", "Anime4K_AutoDownscalePre_x4", "Anime4K_Upscale_CNN_x2_S"]
         case .quality:
@@ -148,6 +159,7 @@ final class MPVPlayerController: ObservableObject {
     private var knownDuration: Double = 0
     private var endFired = false
     private var hdrShaderCleared = false
+    private var autoShaderCleared = false
     private var videoWidth: Int64 = 0
     private var videoHeight: Int64 = 0
 
@@ -216,6 +228,7 @@ final class MPVPlayerController: ObservableObject {
         stopHandleOnly()
         endFired = false
         hdrShaderCleared = false
+        autoShaderCleared = false
         guard let mpv = mpv_create() else { onError?(); return }
         handle = mpv
         #if DEBUG
@@ -240,7 +253,14 @@ final class MPVPlayerController: ObservableObject {
         if let ua = headers["User-Agent"] { mpv_set_option_string(mpv, "user-agent", ua) }
         if let referer = headers["Referer"] { mpv_set_option_string(mpv, "referrer", referer) }
         // Anime4K：仅 mpv 兜底时挂链；文件没 fetch 到就跳过（不影响播放）。
-        let anime4k = DDAnime4KMode.current.effective
+        var anime4k = DDAnime4KMode.current.effective
+        if DDAnime4KMode.current == .auto,
+           ProcessInfo.processInfo.isLowPowerModeEnabled
+            || ProcessInfo.processInfo.thermalState == .serious
+            || ProcessInfo.processInfo.thermalState == .critical {
+            anime4k = .off   // 自动档省电优先：低电量/过热不挂超分
+            DYLiveModel.log("DDMPV anime4k auto off lowpower/thermal")
+        }
         if anime4k != .off {
             if let shaders = anime4k.glslShadersOption {
                 mpv_set_option_string(mpv, "glsl-shaders", shaders)
@@ -416,6 +436,13 @@ final class MPVPlayerController: ObservableObject {
     private func publishVideoSize() {
         if videoWidth > 0, videoHeight > 0 {
             videoSize = CGSize(width: CGFloat(videoWidth), height: CGFloat(videoHeight))
+            // 自动档：高清（短边 >720）摘掉超分链，不白耗 GPU；低清保留效率档。
+            if DDAnime4KMode.current == .auto, !autoShaderCleared,
+               min(videoWidth, videoHeight) > 720, let handle {
+                autoShaderCleared = true
+                mpv_set_property_string(handle, "glsl-shaders", "")
+                DYLiveModel.log("DDMPV anime4k auto off hd \(videoWidth)x\(videoHeight)")
+            }
         }
     }
 }

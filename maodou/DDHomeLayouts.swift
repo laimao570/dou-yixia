@@ -515,6 +515,7 @@ struct DDLayoutHomeView: View {
     @State private var homeFanBurstIndex: Int? = nil
     @State private var homeFanBurstToken = 0
     @State private var homeFanMovedOut = false
+    @State private var homeFanScrubOffset: CGSize = .zero
     @State private var homeFanGeneration = 0
     /// 每日推荐/全部计算缓存：数据签名不变直接复用，签名变才重算一次。
     @State private var rowCache = DDHomeRowCache()
@@ -1896,7 +1897,7 @@ struct DDLayoutHomeView: View {
     private func collapseHomeFan() {
         homeFanGeneration += 1
         homeFanHighlight = nil
-        withAnimation(DYFanMotion.collapse) { homeFanExpanded = false }
+        withAnimation(DYFanMotion.collapse) { homeFanExpanded = false; homeFanScrubOffset = .zero }
     }
 
     private func homeFanSelect(_ index: Int, burst: Bool) {
@@ -1936,16 +1937,26 @@ struct DDLayoutHomeView: View {
     private func homeFanScrubBegan() {
         homeFanMovedOut = false
         homeFanHighlight = nil
+        homeFanScrubOffset = .zero
         withAnimation(DYFanMotion.expand) { homeFanExpanded = true }
     }
 
     private func homeFanScrubChanged(_ offset: CGSize) {
-        if hypot(offset.width, offset.height) > 56 { homeFanMovedOut = true }
+        // 高亮项牵引直写跟手（旧写法主页扇形根本没传牵引，滑选时外圈纹丝不动）
+        if homeFanScrubOffset != offset { DYDragFollow.direct { homeFanScrubOffset = offset } }
+        if hypot(offset.width, offset.height) > 56 && !homeFanMovedOut { homeFanMovedOut = true }
         let hit = DYFanScrub.hitIndex(offset: offset, angles: Self.homeFanAngles,
                                       radius: Self.homeFanRadius, inner: 56, maxDistance: 56)
         guard hit != homeFanHighlight else { return }
         if homeFanHighlight != hit { homeFanHighlight = hit } // 同值不写状态，滑选逐帧不整簇重绘
         if hit != nil { UISelectionFeedbackGenerator().selectionChanged() }
+    }
+
+    private func homeFanPull(_ index: Int) -> CGSize {
+        let rad = Self.homeFanAngles[index] * Double.pi / 180
+        let dx = homeFanScrubOffset.width - CGFloat(cos(rad)) * Self.homeFanRadius
+        let dy = homeFanScrubOffset.height - CGFloat(-sin(rad)) * Self.homeFanRadius
+        return CGSize(width: min(30, max(-30, dx)), height: min(30, max(-30, dy)))
     }
 
     private func homeFanScrubEnded(_ offset: CGSize) {
@@ -2019,7 +2030,8 @@ struct DDLayoutHomeView: View {
                                     angle: Self.homeFanAngles[index],
                                     radius: Self.homeFanRadius, expandsLeft: true, expandsUp: true,
                                     total: 4, highlighted: homeFanHighlight == index,
-                                    burstToken: homeFanBurstIndex == index ? homeFanBurstToken : 0))
+                                    burstToken: homeFanBurstIndex == index ? homeFanBurstToken : 0,
+                                    pullOffset: homeFanHighlight == index ? homeFanPull(index) : .zero))
         .accessibilityLabel(title)
         .accessibilityIdentifier("douyin.homeFan.\(index)")
     }
