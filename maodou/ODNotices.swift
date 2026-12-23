@@ -33,14 +33,13 @@ struct ODNotice: Codable, Identifiable, Equatable {
 /// 新条目 id 没读过 → 通知入口亮红点；popup=false 不弹窗打扰。
 enum DDUpdateNotices {
     static let all: [ODNotice] = [
-        ODNotice(id: "update-1.4.9", title: "\(DDBrand.displayName) 1.4.9 更新",
+        ODNotice(id: "update-1.4.10", title: "\(DDBrand.displayName) 1.4.10 更新",
                  body: """
 本次更新：
 【修复】
-· 液态玻璃恢复：悬浮钮/扇形/菜单钮/底部胶囊真液态玻璃折射高光、独立清透轮廓，只去双重描边重影；玻璃四档切换立刻可见
-· 内圈滑外圈：按住直接滑向外圈立即展开，高亮磁吸放大回弹、松手触发，不再卡顿无动效
-【优化】
-· 全局流畅：真玻璃采样只给个位数悬浮层，卡片面板零采样；滑选不逐帧重绘整页
+· 历史/喜欢/收藏/作品点哪条播哪条，封面与视频不再错位
+· 横滑快进与进度拖动修复，松手落点起播
+· 偶现无声音修复，出声权与音频会话及时恢复
 """, date: "2026-12-23", popup: false)
     ]
 }

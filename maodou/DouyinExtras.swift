@@ -1346,7 +1346,7 @@ struct DYGrid: View {
           ScrollViewReader { proxy in
             ScrollView {
                 LazyVGrid(columns: cols, spacing: 2) {
-                    ForEach(Array(items.enumerated()), id: \.element.id) { i, a in
+                    ForEach(Array(DYAwemeDedupe.unique(items).enumerated()), id: \.element.id) { i, a in
                         gridButton(i, a)
                     }
                 }
@@ -1485,6 +1485,11 @@ private struct DYBottomYKey: PreferenceKey {
 /// Lives with the presentation request so a window transfer can remount the
 /// player without restoring the original grid selection or losing progress.
 @MainActor
+enum DYAwemeDedupe {
+    static func unique(_ items: [DYAweme]) -> [DYAweme] {
+        var seen = Set<String>(); return items.filter { !$0.id.isEmpty && seen.insert($0.id).inserted }
+    }
+}
 final class DYListPlayback: ObservableObject {
     @Published var items: [DYAweme]
     @Published var currentID: String?
@@ -1496,8 +1501,10 @@ final class DYListPlayback: ObservableObject {
     private var offlineCheckpoint: DYOfflineVideoStore.PlaybackCheckpoint?
 
     init(items: [DYAweme], start: Int) {
-        self.items = items
-        currentID = items.indices.contains(start) ? items[start].id : items.first?.id
+        let unique = DYAwemeDedupe.unique(items)
+        self.items = unique
+        // 精确交接：网格与播放器同用去重列表同一下标（历史重复条目曾让封面与播放错位）
+        currentID = unique.indices.contains(start) ? unique[start].id : unique.first?.id
         var initialLiked = Set(items.filter { $0.userDigged == 1 }.map(\.id))
         for (id, value) in DYLikeSyncCenter.shared.overrides {
             if value { initialLiked.insert(id) } else { initialLiked.remove(id) }
@@ -1508,7 +1515,8 @@ final class DYListPlayback: ObservableObject {
 
     func mergeIncoming(_ incoming: [DYAweme], prepend: Bool) {
         let seen = Set(items.map(\.id))
-        let fresh = incoming.filter { !seen.contains($0.id) }
+        var seenNow = seen
+        let fresh = incoming.filter { !$0.id.isEmpty && seenNow.insert($0.id).inserted }
         guard !fresh.isEmpty else { return }
         for item in fresh {
             if DYLikeSyncCenter.shared.overrides[item.id] ?? (item.userDigged == 1) {
@@ -1542,7 +1550,7 @@ final class DYListPlayback: ObservableObject {
         let newItems = saved.filter { !oldIDs.contains($0.id) }
         liked.formUnion(newItems.filter { $0.userDigged == 1 }.map(\.id))
         collected.formUnion(newItems.filter { $0.isCollect == 1 }.map(\.id))
-        items = saved
+        items = DYAwemeDedupe.unique(saved)
         if !saved.contains(where: { $0.id == currentID }) {
             currentID = saved.isEmpty ? nil : saved[min(oldIndex, saved.count - 1)].id
         }
@@ -1687,6 +1695,7 @@ struct DYListPlayer: View {
                 return
             }
             guard let i = playback.items.firstIndex(where: { $0.id == new }) else { return }
+            if let new { DDAudioFloor.commit(new, via: "list-current") }
             if offlineLibrary {
                 let id = playback.items[i].id
                 scrollPos = id
@@ -1708,6 +1717,7 @@ struct DYListPlayer: View {
             }
         }
         .onAppear {
+            if let id = playback.currentID { DDAudioFloor.commit(id, via: "list-appear"); DDAudioSessionGate.ensureActive() }
             if !offlineLibrary, let i = playback.items.firstIndex(where: { $0.id == playback.currentID }) {
                 preloader.update(playback.items, current: i)
                 noteItemsWatched(playback.items)
@@ -1716,6 +1726,13 @@ struct DYListPlayer: View {
         }
         .onReceive(DYLikeSyncCenter.shared.$lastChange) { change in
             playback.applyExternalLikeChange(change)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .dyRequestActivateVideo)) { note in
+            guard let id = note.object as? String, playback.items.contains(where: { $0.id == id }) else { return }
+            if playback.currentID != id { playback.currentID = id }
+            scrollPos = id
+            DDAudioFloor.commit(id, via: "list-seek-activate")
+            DDAudioSessionGate.ensureActive()
         }
         .onDisappear {
             scrollEndTask?.cancel()
@@ -2170,7 +2187,7 @@ final class DYPagedModel: ObservableObject {
         defer { loading = false }
         do {
             let r = try await fetch("0")
-            let playable = r.items.filter { $0.play != nil || !$0.images.isEmpty }
+            let playable = DYAwemeDedupe.unique(r.items.filter { $0.play != nil || !$0.images.isEmpty })
             let serverHasMore = r.hasMore && !r.items.isEmpty && r.cursor != "0"
             hasLoadedFirstPage = true
             if let reconcile {
@@ -2198,7 +2215,7 @@ final class DYPagedModel: ObservableObject {
         defer { loading = false }
         do {
             let r = try await fetch(reqCursor)
-            let playable = r.items.filter { $0.play != nil || !$0.images.isEmpty }
+            let playable = DYAwemeDedupe.unique(r.items.filter { $0.play != nil || !$0.images.isEmpty })
             let serverHasMore = r.hasMore && !r.items.isEmpty && r.cursor != reqCursor
             if reqCursor == "0", !hasLoadedFirstPage, let reconcile {
                 hasLoadedFirstPage = true
@@ -4216,7 +4233,7 @@ final class DYPagedModelHolder: ObservableObject {
         for k in DYListKind.allCases {
             do {
                 let r = try await b.myList(k, cursor: "0")
-                let playable = r.items.filter { $0.play != nil || !$0.images.isEmpty }.count
+                let playable = DYAwemeDedupe.unique(r.items.filter { $0.play != nil || !$0.images.isEmpty }).count
                 log("\(k.title) ok n=\(r.items.count) playable=\(playable) more=\(r.hasMore) cur=\(r.cursor) first=\(r.items.first?.desc.prefix(16) ?? "-")")
                 if r.hasMore {
                     let r2 = try await b.myList(k, cursor: r.cursor)

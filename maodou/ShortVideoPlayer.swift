@@ -1241,6 +1241,12 @@ struct PlayerPage: View {
     }
 
     private func beginSeekGesture() {
+        if duration <= 0 {
+            if let v = vlc, v.duration > 0 { duration = v.duration }
+            else if let m = mpv, m.duration > 0 { duration = m.duration }
+            else if let d = player?.currentItem?.duration.seconds, d.isFinite, d > 0 { duration = d }
+            else if knownDuration > 0 { duration = knownDuration }
+        }
         guard duration > 0 else { return }
         // 能看见、能拖，就把这一条切成当前条；否则 seek 被 canControlPlayback 拦掉，
         // 只剩预览小图在动，松手后画面不动（真机日志：DDSEEKNET ... 未起播 tcs=0）。
@@ -1275,6 +1281,7 @@ struct PlayerPage: View {
         previewGen &+= 1; pendingPreviewTime = nil
         let target = seekPreview
         let probe = DDSeekProbe.drain()
+        DDAudioFloor.commit(id, via: "seek"); DDAudioSessionGate.ensureActive()
         seekTo(target); seeking = false; previewImage = nil; seekFingerX = nil
         guard let p = player, vlc == nil else { return }
         let t0 = Date(), gen = seekGen

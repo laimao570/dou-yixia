@@ -1,6 +1,11 @@
 # 猫抖 改动说明（Kai 版）
 
-只保留最新版本 **1.4.9**。命名标准：Release 标题「猫抖 版本号」不带改版次数，双包包名 `maodou-版本号-unsigned.ipa`（iOS 26）/ `maodou-ios15-版本号-unsigned.ipa`（iOS 15，猫抖 for iOS15）不带 build 号。更新说明按「修复 / 优化 / 新增」分类。
+只保留最新版本 **1.4.10**。命名标准：Release 标题「猫抖 版本号」不带改版次数，双包包名 `maodou-版本号-unsigned.ipa`（iOS 26）/ `maodou-ios15-版本号-unsigned.ipa`（iOS 15，猫抖 for iOS15）不带 build 号。更新说明按「修复 / 优化 / 新增」分类。
+
+## 1.4.10
+
+### 修复
+- 历史错位/快进/无声（2026-12-23 真机）：历史重复条目致 ForEach 身份冲突、firstIndex 恒落首个重复项；DYAwemeDedupe 网格/分页模型/播放器统一去重同下标。列表页未提交 DDAudioFloor 且 seek 激活通知无人接、duration=0 时 beginSeek 直接返回；补 commit+ensureActive、激活通知、时长从播放器补齐。说明只留最新 1.4.10 build51。
 
 ## 1.4.9
 
