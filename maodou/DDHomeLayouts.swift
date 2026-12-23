@@ -18,7 +18,7 @@ enum DDLiveCoverMode {
 /// 与播放页内部 chrome（DDChromeMode）解耦：点开视频后仍是原有全屏播放
 /// （DYListPlayer / 沉浸页），功能不丢。
 enum DDHomeLayout: String, CaseIterable, Identifiable {
-    case douyin, bilibili, youtube
+    case douyin, bilibili, youtube, ins
     static let key = DDBrand.key("home_layout_v1")
     /// 第十四轮追加：设置 → 界面模式开关。打开（默认）= 允许模式切换，各界面左上角
     /// 显示模式切换按钮；关闭 = 左上角不显示，并固定抖音模式（设置里关时切回抖音，
@@ -36,6 +36,7 @@ enum DDHomeLayout: String, CaseIterable, Identifiable {
         case .douyin: "布局一"
         case .bilibili: "布局二"
         case .youtube: "布局三"
+        case .ins: "布局四"
         }
     }
     var subtitle: String {
@@ -43,6 +44,7 @@ enum DDHomeLayout: String, CaseIterable, Identifiable {
         case .douyin: "每日推荐"
         case .bilibili: "双列卡片"
         case .youtube: "单列大卡片"
+        case .ins: "故事大卡"
         }
     }
     var symbol: String {
@@ -50,6 +52,7 @@ enum DDHomeLayout: String, CaseIterable, Identifiable {
         case .douyin: "play.rectangle"
         case .bilibili: "rectangle.grid.2x2"
         case .youtube: "play.rectangle.on.rectangle"
+        case .ins: "camera.circle"
         }
     }
     var accent: Color {
@@ -57,6 +60,7 @@ enum DDHomeLayout: String, CaseIterable, Identifiable {
         case .douyin: DDPalette.accent
         case .bilibili: Color(red: 0.98, green: 0.45, blue: 0.60)
         case .youtube: Color(red: 1.0, green: 0.0, blue: 0.0)
+        case .ins: Color(red: 0.85, green: 0.25, blue: 0.55)
         }
     }
     /// 第十四轮追加：每次冷启动默认抖音，不记上次模式。本次运行内仍可从左上角
@@ -1157,12 +1161,15 @@ struct DDLayoutHomeView: View {
         // 洋洋 2026-12-21：朋友/直播三布局统一改朋友圈时间线排版
         // （头像左+名字、文案、媒体大图、来源/时间、分隔线）；
         // 推荐/关注排版不变。Netflix 仍保留海报+页签，只换页签下方列表。
-        if homeSection == .friends || homeSection == .live {
+        if layout == .ins {
+            insList
+        } else if homeSection == .friends || homeSection == .live {
             if layout == .douyin { ncatHome } else { timelineList }
         } else {
             switch layout {
             case .youtube: youtubeList
             case .bilibili: bilibiliGrid
+            case .ins: insList
             case .douyin:
                 // Netflix 统一布局：推荐/关注都在大海报下同一网格，
                 // 数据按页签取（sectionItems）。
@@ -1218,6 +1225,76 @@ struct DDLayoutHomeView: View {
                 Task { await loadMoreCurrent() }
             }
         }
+    }
+
+
+    // MARK: 布局四 Ins 故事大卡（洋洋 2026-12-23）
+    /// 顶部故事圈：关注/朋友真实头像（关注流作者去重），点开该作者最新作品精确交接；
+    /// 下方大卡片一条条刷，点封面全屏、点文案静音预览。四页签同口径，数据走 sectionItems。
+    private var storyItems: [DYAweme] {
+        var seen = Set<String>()
+        return followHolder.model(bridge).items.filter { item in
+            let key = item.author.secUid ?? item.author.uid ?? item.author.name
+            return !key.isEmpty && seen.insert(key).inserted
+        }.prefix(30).map { $0 }
+    }
+
+    private var insList: some View {
+        LazyVStack(alignment: .leading, spacing: 0) {
+            if !storyItems.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 14) {
+                        ForEach(storyItems) { item in
+                            Button { open(item) } label: {
+                                VStack(spacing: 5) {
+                                    DDLayoutAvatar(url: item.author.avatar, size: 58)
+                                        .padding(3)
+                                        .overlay {
+                                            Circle().stroke(
+                                                LinearGradient(colors: [.orange, .pink, .purple],
+                                                               startPoint: .bottomLeading, endPoint: .topTrailing),
+                                                lineWidth: 2.5)
+                                        }
+                                    Text(item.author.name)
+                                        .font(.caption2).foregroundStyle(fg)
+                                        .lineLimit(1).frame(width: 64)
+                                }
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(item.author.name)
+                            .accessibilityHint("点开最新作品")
+                        }
+                    }
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                }
+                Rectangle().fill(DDPalette.separator).frame(height: 0.5)
+            }
+            ForEach(Array(displayItems.enumerated()), id: \.element.id) { index, item in
+                DDStableContent(key: [item.id, String(selectedCardID == item.id),
+                                      String(previewPlayer.ready && previewPlayer.currentID == item.id),
+                                      String(item.stats.digg), String(item.stats.comment),
+                                      String(item.stats.collect), String(item.stats.share),
+                                      item.cover ?? "", item.author.name]) {
+                    DDInsCard(item: item, fg: fg, subFg: subFg,
+                              titleActive: selectedCardID == item.id,
+                              previewPlayer: previewPlayer,
+                              action: { open(item) },
+                              authorAction: { authorTarget = item.author },
+                              titleAction: { toggleCardPreview(item) })
+                }
+                .equatable()
+                .id(item.id)
+                .onAppear { cardAppeared(index: index) }
+                .onDisappear { if selectedCardID == item.id { selectedCardID = nil } }
+            }
+        }
+        .padding(.top, 2)
+        .padding(.bottom, Self.floatingBarClearance)
+        .frame(maxWidth: 760)
+        .frame(maxWidth: .infinity)
+        .onAppear { ensureLoaded(.follow) }
+        .accessibilityIdentifier("douyin.home.ins")
     }
 
     // MARK: YouTube 单列大卡
@@ -3163,4 +3240,115 @@ private struct DDTimelineRow: View {
     }
 }
 
+/// 布局四 Ins 大卡：作者行（点头像/名字进作者页）+ 大媒体（点开全屏，
+/// 点文案静音预览）+ 点赞/评论/收藏/分享真实计数 + 文案。颜色随系统，
+/// 分隔线单线，无额外描边重影。
+private struct DDInsCard: View {
+    let item: DYAweme
+    let fg: Color
+    let subFg: Color
+    var titleActive: Bool = false
+    @ObservedObject var previewPlayer: DDNetflixPreviewPlayer
+    let action: () -> Void
+    let authorAction: () -> Void
+    let titleAction: () -> Void
+
+    private var mediaAspect: CGFloat {
+        guard item.width > 0, item.height > 0 else { return 4 / 5 }
+        return min(max(CGFloat(item.width / item.height), 4 / 5), 16 / 9)
+    }
+    private var caption: String {
+        let d = item.desc.trimmingCharacters(in: .whitespacesAndNewlines)
+        return d.isEmpty ? (item.live?.title ?? "") : d
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button(action: authorAction) {
+                HStack(spacing: 10) {
+                    DDLayoutAvatar(url: item.author.avatar, size: 36)
+                        .padding(2)
+                        .overlay {
+                            Circle().stroke(
+                                LinearGradient(colors: [.orange, .pink, .purple],
+                                               startPoint: .bottomLeading, endPoint: .topTrailing),
+                                lineWidth: 2)
+                        }
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(item.author.name.isEmpty ? "直播间" : item.author.name)
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(fg).lineLimit(1)
+                        if let t = item.publicationText() {
+                            Text(t).font(.caption2).foregroundStyle(subFg).lineLimit(1)
+                        } else if item.live != nil {
+                            Text("正在直播").font(.caption2).foregroundStyle(subFg).lineLimit(1)
+                        }
+                    }
+                    Spacer(minLength: 8)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(item.author.name)
+            .accessibilityHint("点开作者主页")
+
+            Button(action: action) {
+                DDLayoutCover(item: item, maxPixel: 1080, aspect: mediaAspect, completeFrame: true)
+                    .overlay {
+                        if titleActive, DDNetflixPreviewPlayer.url(for: item) != nil {
+                            DDNetflixPreviewLayer(player: previewPlayer.player) {
+                                previewPlayer.markReady(id: item.id)
+                            }
+                            .opacity(previewPlayer.ready && previewPlayer.currentID == item.id ? 1 : 0)
+                            .animation(.easeIn(duration: 0.2), value: previewPlayer.ready)
+                        }
+                    }
+                    .overlay(alignment: .bottomTrailing) { DDDurationBadge(item: item).padding(8) }
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(caption.isEmpty ? item.author.name : caption)
+            .accessibilityHint(item.live != nil ? "点开直播间" : "点开全屏播放")
+
+            HStack(spacing: 18) {
+                stat("heart", item.stats.digg)
+                stat("bubble.right", item.stats.comment)
+                stat("star", item.stats.collect)
+                stat("arrowshape.turn.up.right", item.stats.share)
+                Spacer(minLength: 8)
+                if let viewers = item.liveViewersText {
+                    Text("\(viewers) 人在看").font(.footnote).foregroundStyle(subFg).lineLimit(1)
+                }
+            }
+            .padding(.horizontal, 14).padding(.top, 10)
+
+            if !caption.isEmpty {
+                Button(action: titleAction) {
+                    Text(caption)
+                        .font(.subheadline).foregroundStyle(fg)
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(3).truncationMode(.tail)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 14).padding(.top, 6)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(titleActive ? "预览播放中，再点文案停止" : "点文案开始静音预览")
+            }
+            Rectangle().fill(DDPalette.separator).frame(height: 0.5)
+                .padding(.top, 14)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func stat(_ symbol: String, _ value: Int) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol).font(.system(size: 20, weight: .regular))
+            if value > 0 { Text(DYFormat.count(value)).font(.footnote.weight(.medium)) }
+        }
+        .foregroundStyle(fg)
+        .lineLimit(1).fixedSize()
+    }
+}
 

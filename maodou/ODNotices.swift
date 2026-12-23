@@ -33,14 +33,14 @@ struct ODNotice: Codable, Identifiable, Equatable {
 /// 新条目 id 没读过 → 通知入口亮红点；popup=false 不弹窗打扰。
 enum DDUpdateNotices {
     static let all: [ODNotice] = [
-        ODNotice(id: "update-1.5.1", title: "\(DDBrand.displayName) 1.5.1 更新",
+        ODNotice(id: "update-1.5.2", title: "\(DDBrand.displayName) 1.5.2 更新",
                  body: """
 本次更新：
-【修复】
-· 推荐不再混入已关注作者，已关注的在关注页看
-· 悬浮按钮彩虹环与视频进度对齐：时长按整条视频算，进度跟画面走
-· 拖动松手立刻对齐真实落点，彩虹环跟手不慢半拍
-· 循环重播进度立刻归零
+【新增】
+· 布局四（Ins 样式）：顶部故事圈，点头像看最新作品
+· 大卡片一条条刷：作者、点赞评论收藏分享、文案齐全
+· 点封面全屏播放，点文案静音预览
+· 推荐/关注/朋友/直播都能用，冷启动仍是布局一
 """, date: "2026-12-23", popup: false)
     ]
 }

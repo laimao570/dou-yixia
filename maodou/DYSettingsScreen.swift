@@ -868,7 +868,7 @@ struct DDAboutScreen: View {
             DDGlassSection(title: "核心亮点") {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
-                        DDHighlightCard(icon: "rectangle.grid.2x2.fill", title: "三种布局", subtitle: "布局一 · 布局二 · 布局三")
+                        DDHighlightCard(icon: "rectangle.grid.2x2.fill", title: "四种布局", subtitle: "布局一 · 布局二 · 布局三 · 布局四")
                         DDHighlightCard(icon: "circle.lefthalf.fill", title: "透明玻璃", subtitle: "通透、字清")
                         DDHighlightCard(icon: "bolt.fill", title: "流畅优先", subtitle: "高刷预加载")
                         DDHighlightCard(icon: "checkmark.seal.fill", title: "真实数据", subtitle: "官方接口")

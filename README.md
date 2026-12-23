@@ -27,20 +27,19 @@ iPhone / iPad 原生第三方抖音客户端 · 一套代码双包：猫抖（iO
 
 ## 🆕 最新版本更新
 
-### `v1.5.1`
+### `v1.5.2`
 
-一套代码双包同号发布：iOS 26 设备下 `maodou-1.5.1-unsigned.ipa`（猫抖），
-iOS 15–25 设备下 `maodou-ios15-1.5.1-unsigned.ipa`（猫抖 for iOS15）。
+一套代码双包同号发布：iOS 26 设备下 `maodou-1.5.2-unsigned.ipa`（猫抖），
+iOS 15–25 设备下 `maodou-ios15-1.5.2-unsigned.ipa`（猫抖 for iOS15）。
 
-### 修复
+### 新增
 
-- 推荐不再混入已关注作者作品，已关注的只在关注页看
-- 悬浮按钮彩虹环与视频进度对齐（无底部进度条）：时长按整条视频算，环跟画面走，拖动松手对齐落点
+- 布局四（Ins 样式）：顶部故事圈（关注/朋友真实头像，点开最新作品）+ 大卡片一条条刷，作者行、真实点赞/评论/收藏/分享计数、文案齐全，点封面全屏、点文案静音预览；推荐/关注/朋友/直播四页签同口径，冷启动仍默认布局一
 
 ## 目录
 
 - [一、全量功能清单（附入口与用法）](#一全量功能清单附入口与用法)
-  - [1. 三种排列与统一视频页](#1-三种排列与统一视频页)
+  - [1. 四种排列与统一视频页](#1-四种排列与统一视频页)
   - [2. 流畅度与播放](#2-流畅度与播放)
   - [3. 消息与群聊](#3-消息与群聊)
   - [4. 智能推荐](#4-智能推荐)
@@ -55,7 +54,7 @@ iOS 15–25 设备下 `maodou-ios15-1.5.1-unsigned.ipa`（猫抖 for iOS15）。
 
 ## 一、全量功能清单（附入口与用法）
 
-### 1. 三种排列与统一视频页
+### 1. 四种排列与统一视频页
 
 主体还是抖音，只换主页排列。默认布局一，底栏「布局」切换；底栏「首页 / 消息 / 发现 / 我的」。
 
@@ -65,6 +64,7 @@ iOS 15–25 设备下 `maodou-ios15-1.5.1-unsigned.ipa`（猫抖 for iOS15）。
 <tr><td valign="top" nowrap><b>布局一（默认）</b></td><td valign="top" nowrap>大海报 + 缩略图，海报点标题进视频、点其他区域换一条，点封面预览、全屏</td><td valign="top" nowrap>底栏「布局」</td></tr>
 <tr><td valign="top" nowrap><b>布局二</b></td><td valign="top" nowrap>双列卡片，一屏多看</td><td valign="top" nowrap>底栏「布局」</td></tr>
 <tr><td valign="top" nowrap><b>布局三</b></td><td valign="top" nowrap>单列大卡片</td><td valign="top" nowrap>底栏「布局」</td></tr>
+<tr><td valign="top" nowrap><b>布局四</b></td><td valign="top" nowrap>Ins 样式：故事圈 + 大卡片流</td><td valign="top" nowrap>底栏「布局」</td></tr>
 <tr><td valign="top" nowrap><b>统一视频页</b></td><td valign="top" nowrap>同一沉浸页，返回停原位</td><td valign="top" nowrap>点任意卡片</td></tr>
 <tr><td valign="top" nowrap><b>三频道共用排列</b></td><td valign="top" nowrap>推荐 / 朋友 / 直播同一套</td><td valign="top" nowrap>底栏「发现」</td></tr>
 </table>
