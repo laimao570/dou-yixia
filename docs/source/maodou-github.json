@@ -11,17 +11,17 @@
       "name": "猫抖",
       "bundleIdentifier": "com.maodou.app",
       "type": "1",
-      "version": "1.4.10",
-      "versionDate": "2026-12-23T07:45:43Z",
-      "versionDescription": "猫抖 1.4.10\n修复：历史/喜欢/收藏/作品点开精确交接，列表重复条目去重，网格与播放器同一下标，点哪条播哪条，封面与视频不再错位。\n修复：快进可用，历史点开页与全屏横滑快进/进度拖动正常，时长未就绪时先补齐再拖，松手落点起播。\n修复：偶现无声音，列表播放页打开/切条/快进时提交出声权并激活音频会话，不再被残留静音状态误伤。\n未签名 IPA，需要自行签名安装。非抖音官方，仅供个人学习交流。",
+      "version": "1.5.1",
+      "versionDate": "2026-12-23T09:52:34Z",
+      "versionDescription": "猫抖 1.5.1\n修复：推荐不再混入已关注作者作品，已关注的只在关注页看，推荐三布局与沉浸页都过滤。\n修复：悬浮按钮彩虹环与视频进度对齐，时长统一按整条视频算，进度按画面时间走，拖动松手立刻对齐真实落点，拖动时环跟手不慢半拍，循环重播进度立刻归零。\n未签名 IPA，需要自行签名安装。非抖音官方，仅供个人学习交流。",
       "subtitle": "多种方式刷抖音 · 布局一 / 布局二 / 布局三",
       "localizedDescription": "猫抖：多种方式刷抖音。布局一、布局二、布局三三种首页布局，液态玻璃界面，真实官方数据。iOS 26 起。安装包为未签名 IPA，需要用自己的证书签名后安装。非抖音官方，仅供个人学习交流。",
       "lock": "0",
-      "downloadURL": "https://github.com/laimao570/maodou/releases/download/v1.4.10/maodou-1.4.10-unsigned.ipa",
+      "downloadURL": "https://github.com/laimao570/maodou/releases/download/v1.5.1/maodou-1.5.1-unsigned.ipa",
       "isLanZouCloud": "0",
       "iconURL": "https://raw.githubusercontent.com/laimao570/maodou/main/maodou/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "tintColor": "1677FF",
-      "size": "27134013"
+      "size": "27137445"
     }
   ]
 }
