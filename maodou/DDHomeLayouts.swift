@@ -495,6 +495,8 @@ struct DDLayoutHomeView: View {
     @ObservedObject private var bottomBarReveal = DYBottomBarReveal.shared
     @State private var web: DYWebTarget?
     @State private var refreshing = false
+    /// 爪爪下拉/抓娃娃刷趣味层（洋洋 1.5.3）：偏移隔离盒只重画爪子层
+    @StateObject private var pullPlayBox = DDPullOffsetBox()
     /// 下拉兜底触发锁：一次下拉只触发一次，回顶后重新武装（洋洋 2026-12-21 下拉无反应）
     @State private var pullArmed = true
     /// 朋友页连续翻关注流找关系作品时保持加载态，不先闪「没有新作品」
@@ -1055,6 +1057,9 @@ struct DDLayoutHomeView: View {
     @ViewBuilder
     private var content: some View {
         channelContent
+            .overlay(alignment: .top) {
+                DDPullPlayOverlay(box: pullPlayBox, refreshing: refreshing)
+            }
     }
 
     @ViewBuilder
@@ -1119,6 +1124,7 @@ struct DDLayoutHomeView: View {
                 // 下拉兜底：海报横滑层/嵌套滚动吞掉 refreshable 时，
                 // 外层偏移量拉过阈值直接触发同一次 refresh()，锁防重复。
                 .onPreferenceChange(DDHomePullOffsetKey.self) { offset in
+                    pullPlayBox.set(offset)
                     if offset < 12 { pullArmed = true }
                     if offset > 72, pullArmed, !refreshing {
                         pullArmed = false

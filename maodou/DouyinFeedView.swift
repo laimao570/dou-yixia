@@ -1820,6 +1820,8 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
     /// 播放速度（更多 → 倍速）：全局速度，长按锁定只作用于单条视频，不写这里
     @AppStorage("douyin_playback_rate_v1") private var playbackRate = 1.0
     @State var noticeUnread = 0
+    /// 猫尾巴扫屏令牌（洋洋 1.5.3）：切条 +1 播一次扫屏
+    @State private var tailSweepToken = 0
     @State private var wideToken = UUID()
 
     @AppStorage(DYDuoStatusPrefs.outerShowKey) private var outerStatusShown = false
@@ -1842,6 +1844,10 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
         ZStack(alignment: .top) {
             layoutRoot
                 .ignoresSafeArea(edges: [.top, .horizontal])
+            if DDCatPlay.on(DDCatPlay.tailKey) {
+                DDTailSweepView(token: tailSweepToken)
+                    .ignoresSafeArea()
+            }
             if !(tab == .live && (live.clean || live.entered)), !commentsOpen, !immersiveOn {
                 VStack(spacing: 6) {
                     topBar
@@ -2030,6 +2036,7 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
             // ⚠️ 宽屏（Duo 内屏）首次布局时 ScrollView 会把 scrollPosition 回写成 nil → 没有「当前条」→ 全部不播、上滑也不认。
             // 列表非空时把 nil 顶回上一个；刷新 / 重载会先清空列表再置 nil，不受影响。
             if new == nil, let old, feed.items.contains(where: { $0.id == old }) { currentID = old; return }
+            if let old, let new, old != new { tailSweepToken += 1 }
             // 2A 提前起播时收尾动画还没停：等它停了再同步滚动位置，免得和收尾动画抢位置
             let wait = DYPagingDelegate.settleEndsAt - CACurrentMediaTime()
             if wait > 0 {
@@ -4146,6 +4153,13 @@ struct DYUpstreamVideoPage: View {
     @AppStorage("douyin_muted_v1") private var muted = false
     @AppStorage("douyin_bg_play_v1") private var bgPlay = false
     @State private var heart = false
+    @State private var starBurst = false
+    /// 点赞/收藏落点锚：引用盒存全局位置，拖动悬浮菜单不触发整页重绘
+    @State private var clusterAnchorBox = DYAnchorBox()
+    @State private var pageAnchorBox = DYAnchorBox()
+    private func likeCollectTarget(star: Bool) -> CGPoint? {
+        DYLikeCollectBurst.target(cluster: clusterAnchorBox.rect, page: pageAnchorBox.rect, star: star)
+    }
     @State private var shareCoversOfflineVideo = false
     /// 转发对话框开着没有、分享键在屏幕上的位置（对话框的尖角指着它）
     @State private var showForwardBubble = false
@@ -4206,7 +4220,7 @@ struct DYUpstreamVideoPage: View {
                                         onDoubleTap: {
                                             onDoubleTap()
                                             heart = true
-                                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { heart = false }
+                                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.05) { heart = false }
                                         },
                                         onDoubleTapTop: onDoubleTapTop,
                                         onSavePosition: onSavePosition, onClose: {}, fillWidth: autoFit,
@@ -4237,19 +4251,16 @@ struct DYUpstreamVideoPage: View {
                                onDoubleTap: {
                                    onDoubleTap()
                                    heart = true
-                                   DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { heart = false }
+                                   DispatchQueue.main.asyncAfter(deadline: .now() + 1.05) { heart = false }
                                },
                                onDoubleTapTop: onDoubleTapTop)
             }
 
             if heart {
-                Image(systemName: "heart.fill")
-                    .font(.system(size: theme.typography.pointSize(.splash)))
-                    .scaleEffect(1.7)
-                    .foregroundStyle(theme.status.danger.color(for: scheme))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .transition(.scale.combined(with: .opacity))
-                    .allowsHitTesting(false)
+                DYLikeCollectBurst(star: false, target: likeCollectTarget(star: false))
+            }
+            if starBurst {
+                DYLikeCollectBurst(star: true, target: likeCollectTarget(star: true))
             }
 
             if commentsOpen {
@@ -4274,12 +4285,25 @@ struct DYUpstreamVideoPage: View {
                 .animation(.easeOut(duration: 0.15), value: boost.boosting)
             }
         }
+        .ddOnGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { pageAnchorBox.rect = $0 }
         .overlay(alignment: .bottom) {
             if dm.showInput {
                 DYDanmakuBar(model: dm, focused: $danmakuFocused, onSend: sendDanmaku).padding(.bottom, max(insets.bottom, 12) + 6)
             }
         }
         .ddSensoryFeedback(.impact(weight: .light), trigger: liked) { old, new in !old && new }
+        .ddOnChange(of: liked) { old, new in
+            if !old && new && isCurrent && !heart {
+                heart = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.05) { heart = false }
+            }
+        }
+        .ddOnChange(of: collected) { old, new in
+            if !old && new && isCurrent {
+                starBurst = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.05) { starBurst = false }
+            }
+        }
         .modifier(DYForwardBubblePresentation(item: item, isPresented: $showForwardBubble, anchor: shareAnchor,
                                               fromOfflineLibrary: usesOfflineFile,
                                               onlineActionsAllowed: offlinePlayback?.onlineActionsAllowed != false))
@@ -4422,8 +4446,9 @@ struct DYUpstreamVideoPage: View {
                     onLike: onLike, onComments: onComments, onCollect: onCollect,
                     onShare: { DYForwardBubblePresentation.set($showForwardBubble, true) },
                     onScrubBegan: { boost.end() },
-                    onPrefetchComments: { if let bridge { DYCommentMemory.shared.prefetch(item.id, bridge: bridge) } })
-                    .ddOnGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { shareAnchor = $0 }
+                    onPrefetchComments: { if let bridge { DYCommentMemory.shared.prefetch(item.id, bridge: bridge) } },
+                    landingIndex: heart ? 0 : (starBurst ? 2 : nil),
+                    onAnchorChange: { shareAnchor = $0; clusterAnchorBox.rect = $0 })
                     .opacity(chromeHidden ? 0 : 1)
                     .allowsHitTesting(!chromeHidden)
                     .accessibilityHidden(chromeHidden)
@@ -4517,6 +4542,13 @@ struct DYClassicVideoPage: View {
     @Environment(\.ddScale) private var ui
     @AppStorage("douyin_autoplay_v1") private var autoNext = false
     @State private var heart = false
+    @State private var starBurst = false
+    /// 点赞/收藏落点锚：引用盒存全局位置，拖动悬浮菜单不触发整页重绘
+    @State private var clusterAnchorBox = DYAnchorBox()
+    @State private var pageAnchorBox = DYAnchorBox()
+    private func likeCollectTarget(star: Bool) -> CGPoint? {
+        DYLikeCollectBurst.target(cluster: clusterAnchorBox.rect, page: pageAnchorBox.rect, star: star)
+    }
     @State private var showShare = false
     @State private var showOptions = false
     @FocusState private var danmakuFocused: Bool
@@ -4572,7 +4604,7 @@ struct DYClassicVideoPage: View {
                                         onDoubleTap: {
                                             onDoubleTap()
                                             heart = true
-                                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { heart = false }
+                                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.05) { heart = false }
                                         },
                                         onDoubleTapTop: onDoubleTapTop,
                                         onSavePosition: onSavePosition, onClose: {}, fillWidth: autoFit,
@@ -4614,19 +4646,16 @@ struct DYClassicVideoPage: View {
                                onDoubleTap: {
                                    onDoubleTap()
                                    heart = true
-                                   DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { heart = false }
+                                   DispatchQueue.main.asyncAfter(deadline: .now() + 1.05) { heart = false }
                                },
                                onDoubleTapTop: onDoubleTapTop)
             }
 
-            if heart && !cleanScreen {
-                Image(systemName: "heart.fill")
-                    .font(.system(size: theme.typography.pointSize(.splash)))
-                    .scaleEffect(1.7)
-                    .foregroundStyle(theme.status.danger.color(for: scheme))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .transition(.scale.combined(with: .opacity))
-                    .allowsHitTesting(false)
+            if heart {
+                DYLikeCollectBurst(star: false, target: likeCollectTarget(star: false))
+            }
+            if starBurst {
+                DYLikeCollectBurst(star: true, target: likeCollectTarget(star: true))
             }
 
             if !cleanScreen && !inlineCommentVisible {
@@ -4658,17 +4687,32 @@ struct DYClassicVideoPage: View {
                     onLike: onLike, onComments: onComments, onCollect: onCollect,
                     onShare: { showShare = true },
                     onScrubBegan: { boost.end() },
-                    onPrefetchComments: { if let bridge { DYCommentMemory.shared.prefetch(item.id, bridge: bridge) } })
+                    onPrefetchComments: { if let bridge { DYCommentMemory.shared.prefetch(item.id, bridge: bridge) } },
+                    landingIndex: heart ? 0 : (starBurst ? 2 : nil),
+                    onAnchorChange: { clusterAnchorBox.rect = $0 })
                     .padding(.trailing, 72)
                     .padding(.bottom, bottomBar > 0 ? bottomBar + 32 : max(insets.bottom, 24) + 48)
             }
         }
         .preference(key: DYTouchpadActionsKey.self,
                     value: DYDuoMetrics.isDuoHardware && isCurrent && !inlineNavigation ? DYTouchpadActions(id: item.id, view: AnyView(actions(DDPalette.textPrimary).padding(.vertical, 8).ddMediaGlassCapsule())) : nil)
+        .ddOnGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { pageAnchorBox.rect = $0 }
         .overlay(alignment: .bottom) {
             if dm.showInput { DYDanmakuBar(model: dm, focused: $danmakuFocused, onSend: sendDanmaku).padding(.bottom, max(insets.bottom, 0) + 4) }
         }
         .ddSensoryFeedback(.impact(weight: .light), trigger: liked) { old, new in !old && new }
+        .ddOnChange(of: liked) { old, new in
+            if !old && new && isCurrent && !heart {
+                heart = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.05) { heart = false }
+            }
+        }
+        .ddOnChange(of: collected) { old, new in
+            if !old && new && isCurrent {
+                starBurst = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.05) { starBurst = false }
+            }
+        }
         .dyBottomSheet(isPresented: $showShare, kind: .share) {
             DYForwardScreen(item: item, fromOfflineLibrary: usesOfflineFile,
                             onlineActionsAllowed: offlinePlayback?.onlineActionsAllowed != false)
@@ -4862,6 +4906,122 @@ struct DYClassicVideoPage: View {
 /// 不再惊动整个视频页（播放器/信息/弹幕）整树重算；
 /// 外圈用静态玻璃（零逐帧采样）+ 深色底衬，不挂图标/文字阴影；
 /// 松手立即触发，不再等释放特效播完。
+
+/// 落点锚引用盒：存全局位置不触发视图失效，拖动悬浮菜单不重绘整页。
+final class DYAnchorBox { var rect: CGRect = .zero }
+
+/// 点赞红心 / 收藏黄星特效（洋洋定）：只在「加上」时播，取消不播；
+/// 屏幕中央弹出爆开粒子，随后弧线飞入右侧点赞/收藏按钮落点
+/// （半包围菜单展开位，落入时该按钮单独弹出露计数并弹跳，见
+/// DYVideoInteractionCluster.landingIndex），约 0.9 秒自毁，不卡顿。
+struct DYLikeCollectBurst: View {
+    let star: Bool
+    /// 落点（页面坐标）；量不到锚时为 nil，走右下兜底位
+    var target: CGPoint? = nil
+    @State private var pop = false
+    @State private var fly = false
+    @State private var arc = false
+    @State private var landed = false
+
+    /// 半包围菜单展开位相对中心头像的偏移（angles 90°/210°、radius 74，
+    /// 与 DYFanItemModifier 同公式）：点赞正上方，收藏左下方。
+    static func fanOffset(star: Bool) -> CGSize {
+        star ? CGSize(width: -64, height: 37) : CGSize(width: 0, height: -74)
+    }
+
+    /// 由整簇布局位置 + 页面位置算落点。几何 frame 不含拖动 .offset
+    /// 渲染位移，须叠加悬浮菜单存下的拖动位移才是按钮真实位置。
+    static func target(cluster: CGRect, page: CGRect, star: Bool) -> CGPoint? {
+        guard cluster != .zero, page != .zero else { return nil }
+        let drag = CGSize(
+            width: UserDefaults.standard.double(forKey: DYFloatingSearch.immersiveKey + "_x"),
+            height: UserDefaults.standard.double(forKey: DYFloatingSearch.immersiveKey + "_y"))
+        let fan = fanOffset(star: star)
+        return CGPoint(x: cluster.midX + drag.width + fan.width - page.minX,
+                       y: cluster.midY + drag.height + fan.height - page.minY)
+    }
+
+    private var tint: Color { star ? .yellow : .red }
+    private var icon: String { star ? "star.fill" : "heart.fill" }
+
+    var body: some View {
+        GeometryReader { geo in
+            let start = CGPoint(x: geo.size.width / 2, y: geo.size.height / 2)
+            let end = target ?? CGPoint(x: geo.size.width - 86,
+                                        y: geo.size.height - (star ? 150 : 224))
+            ZStack {
+                // 弹出粒子：中央爆开后淡出
+                ForEach(0..<10, id: \.self) { i in
+                    Image(systemName: icon)
+                        .font(.system(size: i % 3 == 0 ? 22 : 15))
+                        .foregroundStyle(tint)
+                        .position(start)
+                        .offset(x: pop ? cos(Double(i) * .pi / 5) * 92 : 0,
+                                y: pop ? sin(Double(i) * .pi / 5) * 92 - 24 : 0)
+                        .opacity(pop ? 0 : 1)
+                        .rotationEffect(.degrees(pop && star ? 160 : 0))
+                        .animation(.easeOut(duration: 0.55), value: pop)
+                }
+                // 拖尾小图标：同弧线延迟跟飞
+                ForEach(0..<3, id: \.self) { i in
+                    Image(systemName: icon)
+                        .font(.system(size: 20 - CGFloat(i) * 4))
+                        .foregroundStyle(tint)
+                        .position(fly ? end : start)
+                        .offset(y: arc ? -72 : 0)
+                        .opacity(fly && !landed ? 0.7 - Double(i) * 0.18 : 0)
+                        .animation(.easeInOut(duration: 0.45).delay(0.07 * Double(i + 1)), value: fly)
+                        .animation(.easeInOut(duration: 0.22).delay(0.07 * Double(i + 1)), value: arc)
+                        .animation(.easeOut(duration: 0.15), value: landed)
+                }
+                // 落入扩散环
+                if landed {
+                    DYLandingRing(tint: tint).position(end)
+                }
+                // 主图标：中央弹出 → 弧线飞入按钮 → 缩到按钮图标大小淡出
+                Image(systemName: icon)
+                    .font(.system(size: 96))
+                    .foregroundStyle(tint)
+                    .shadow(color: tint.opacity(0.45), radius: 18)
+                    .scaleEffect(fly ? 0.22 : (pop ? 1.15 : 0.3))
+                    .rotationEffect(.degrees(fly ? (star ? 320 : -12) : (pop ? -8 : 8)))
+                    .position(fly ? end : start)
+                    .offset(y: arc ? -72 : 0)
+                    .opacity(landed ? 0 : 1)
+                    .animation(.spring(response: 0.28, dampingFraction: 0.55), value: pop)
+                    .animation(.easeInOut(duration: 0.45), value: fly)
+                    .animation(.easeInOut(duration: 0.22), value: arc)
+                    .animation(.easeOut(duration: 0.15), value: landed)
+            }
+        }
+        .allowsHitTesting(false)
+        .onAppear {
+            pop = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.28) {
+                fly = true
+                arc = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) { arc = false }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { landed = true }
+            }
+        }
+    }
+}
+
+/// 落入按钮那一刻的扩散环：出现即扩散淡出。
+private struct DYLandingRing: View {
+    let tint: Color
+    @State private var go = false
+    var body: some View {
+        Circle()
+            .stroke(tint, lineWidth: 3)
+            .frame(width: 52, height: 52)
+            .scaleEffect(go ? 1.7 : 0.5)
+            .opacity(go ? 0 : 0.85)
+            .allowsHitTesting(false)
+            .onAppear { withAnimation(.easeOut(duration: 0.32)) { go = true } }
+    }
+}
+
 /// 悬浮菜单外圈彩虹进度环：单独订阅 DDMenuProgress，进度变化只重画这一圈。
 private struct DYMenuRainbowRingReader: View {
     @ObservedObject private var progress = DDMenuProgress.shared
@@ -5033,6 +5193,10 @@ private struct DYVideoInteractionCluster: View {
     let onScrubBegan: () -> Void
     /// 展开/高亮评论时预取评论首屏，松手打开即有内容（治打开延迟）
     var onPrefetchComments: () -> Void = {}
+    /// 红心/黄星落入的项（0 点赞 / 2 收藏）：落入期间该项单独弹出露计数、落地弹跳
+    var landingIndex: Int? = nil
+    /// 整簇布局位置（全局坐标，不含拖动 offset）回报给页面算落点
+    var onAnchorChange: (CGRect) -> Void = { _ in }
 
     @Environment(\.appTheme) private var theme
     @Environment(\.colorScheme) private var scheme
@@ -5041,6 +5205,7 @@ private struct DYVideoInteractionCluster: View {
     @State private var burstIndex: Int? = nil
     @State private var burstToken = 0
     @State private var scrubOffset: CGSize = .zero
+    @State private var landingBounce = false
     @State private var avatarImage: UIImage?
     private static let selection = UISelectionFeedbackGenerator()
 
@@ -5056,7 +5221,9 @@ private struct DYVideoInteractionCluster: View {
          onAuthor: @escaping () -> Void, onLike: @escaping () -> Void,
          onComments: @escaping () -> Void, onCollect: @escaping () -> Void,
          onShare: @escaping () -> Void, onScrubBegan: @escaping () -> Void,
-         onPrefetchComments: @escaping () -> Void = {}) {
+         onPrefetchComments: @escaping () -> Void = {},
+         landingIndex: Int? = nil,
+         onAnchorChange: @escaping (CGRect) -> Void = { _ in }) {
         self.authorName = authorName; self.avatarURL = avatarURL
         self.liked = liked; self.collected = collected
         self.diggCount = diggCount; self.commentCount = commentCount
@@ -5064,6 +5231,7 @@ private struct DYVideoInteractionCluster: View {
         self.isActive = isActive; self.blocksTap = blocksTap
         self.onAuthor = onAuthor; self.onLike = onLike; self.onComments = onComments
         self.onCollect = onCollect; self.onShare = onShare; self.onScrubBegan = onScrubBegan; self.onPrefetchComments = onPrefetchComments
+        self.landingIndex = landingIndex; self.onAnchorChange = onAnchorChange
         _avatarImage = State(initialValue: avatarURL.flatMap {
             ImageCache.shared.memoryThumb($0, maxPixel: 144)
         })
@@ -5113,6 +5281,18 @@ private struct DYVideoInteractionCluster: View {
             onFanScrubEnded: scrubEnded,
             onFanScrubCancelled: { collapse() }))
         .frame(width: 58, height: 58)
+        .ddOnGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { onAnchorChange($0) }
+        .ddOnChange(of: landingIndex) { _, landing in
+            landingBounce = false
+            guard landing != nil else { return }
+            // 红心/黄星约 0.73 秒落入：按钮在那一刻弹跳，计数随按钮一起露出来
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.72) {
+                withAnimation(.spring(response: 0.22, dampingFraction: 0.45)) { landingBounce = true }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.20) {
+                    withAnimation(.spring(response: 0.25, dampingFraction: 0.7)) { landingBounce = false }
+                }
+            }
+        }
         .ddOnChange(of: isActive) { _, active in if !active { collapse() } }
         .task(id: avatarURL) {
             guard let avatarURL else { avatarImage = nil; return }
@@ -5168,7 +5348,9 @@ private struct DYVideoInteractionCluster: View {
 
     private func item(index: Int, name: String, id: String, icon: String,
                       tint: Color, count: Int) -> some View {
-        Button { select(index, burst: false) } label: {
+        let landing = landingIndex == index
+        let shown = expanded || landing
+        return Button { select(index, burst: false) } label: {
             VStack(spacing: 0) {
                 Image(systemName: icon)
                     .font(.system(size: 19, weight: .semibold, design: .rounded))
@@ -5181,21 +5363,24 @@ private struct DYVideoInteractionCluster: View {
             .frame(width: 46, height: 46)
             .contentShape(Circle())
             // 菜单玻璃标准配方（四档适配，消息页共用），静态零采样
-            .ddMenuGlassCircle(light: !expanded)
+            .ddMenuGlassCircle(light: !shown)
             .overlay {
-                if highlightIndex == index {
-                    Circle().stroke(DDPalette.accent, lineWidth: 3)
+                if highlightIndex == index || landing {
+                    Circle().stroke(landing ? (index == 0 ? Color.red : Color.yellow) : DDPalette.accent, lineWidth: 3)
                 }
             }
+            .scaleEffect(landing && landingBounce ? 1.32 : 1)
         }
         .buttonStyle(DYFanPressStyle())
-        .modifier(DYFanItemModifier(expanded: expanded, index: index, angle: Self.angles[index],
+        .modifier(DYFanItemModifier(expanded: shown, index: index, angle: Self.angles[index],
                                     radius: Self.radius, expandsLeft: true, expandsUp: true,
-                                    total: 4, highlighted: highlightIndex == index,
+                                    total: 4, highlighted: highlightIndex == index || landing,
                                     burstToken: burstIndex == index ? burstToken : 0, pullOffset: highlightIndex == index ? pullTowardFinger(index) : .zero,
                                     stagger: 0.012, highlightScale: 1.12,
                                     expandAnimation: Self.expandMotion,
                                     collapseAnimation: Self.collapseMotion))
+        // 落入弹出只露脸不吃点按，免得特效期间误触把点赞/收藏取消掉
+        .allowsHitTesting(expanded)
         .accessibilityLabel("\(name)，\(DYFormat.count(count))")
         .accessibilityIdentifier(id)
     }

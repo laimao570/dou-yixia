@@ -131,6 +131,18 @@ struct DYSettingsScreen: View {
                                            id: "douyin.danmaku.opacity")
                         .padding(.leading, DDSettingsMetrics.subRowIndent)
                     }
+                    DDSettingToggleRow(icon: "pawprint.fill", tint: DDSettingTint.orange, title: "抓娃娃刷",
+                                       subtitle: "下拉刷新时爪子落下夹起一条视频卡",
+                                       key: DDCatPlay.clawKey, defaultValue: true,
+                                       id: "settings.catplay.claw")
+                    DDSettingToggleRow(icon: "pawprint", tint: DDSettingTint.orange, title: "爪爪下拉",
+                                       subtitle: "下拉时猫爪从顶部伸下来扒拉",
+                                       key: DDCatPlay.pawKey, defaultValue: true,
+                                       id: "settings.catplay.paw")
+                    DDSettingToggleRow(icon: "wind", tint: DDSettingTint.orange, title: "猫尾巴扫屏",
+                                       subtitle: "切视频时猫尾巴横扫转场",
+                                       key: DDCatPlay.tailKey, defaultValue: true,
+                                       id: "settings.catplay.tail")
                     DDSettingToggleRow(icon: "pip.enter", tint: DDSettingTint.orange, title: "离开应用时自动画中画",
                                        key: DYAutoPiP.storageKey, defaultValue: false,
                                        id: "settings.autoPip")

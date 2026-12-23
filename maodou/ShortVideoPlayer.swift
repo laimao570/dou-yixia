@@ -458,6 +458,8 @@ struct PlayerPage: View {
     @StateObject private var pictureInPicture = DYPictureInPicture()
     @State private var imgGen: AVAssetImageGenerator?
     @State private var duration: Double = 0
+    /// 彩虹环分母：实测时长没到时先用接口整条时长，切条归零后不拿上条口径
+    private var menuDuration: Double { duration > 0 ? duration : knownDuration }
     /// 播放进度放进单独的对象里：PlayerPage 不订阅它，每 0.25 秒更新进度时不再整页重算
     ///（真机分析：SwiftUI 重算占主线程约 1/3，PlayerPage.body 排第一）。只有进度条（DDClockReader）跟着刷。
     @State private var clock = DDPlaybackClock()
@@ -469,7 +471,7 @@ struct PlayerPage: View {
             // 右下悬浮菜单外圈彩虹进度：只有当前页发布，拖动中由 seekPreview 发布
             if isActive && !seeking {
                 DDMenuProgress.shared.update(
-                    fraction: duration > 0 ? newValue / duration : 0, seeking: false)
+                    id: id, fraction: menuDuration > 0 ? newValue / menuDuration : 0, seeking: false)
             }
         }
     }
@@ -488,7 +490,7 @@ struct PlayerPage: View {
             seekBox.preview = newValue
             if isActive && seeking {
                 DDMenuProgress.shared.update(
-                    fraction: duration > 0 ? newValue / duration : 0, seeking: true)
+                    id: id, fraction: menuDuration > 0 ? newValue / menuDuration : 0, seeking: true)
             }
         }
     }
@@ -818,7 +820,8 @@ struct PlayerPage: View {
         .clipped()
         .ddOnChange(of: duration) { _, _ in publishMenuProgress() }
         .ddOnChange(of: seeking) { _, _ in publishMenuProgress() }
-        .ddOnChange(of: isActive) { _, active in if active { publishMenuProgress() } }
+        .ddOnChange(of: isActive, initial: true) { _, active in if active { DDMenuProgress.shared.claim(id); publishMenuProgress() } }
+        .ddOnChange(of: id) { _, newID in if isActive { DDMenuProgress.shared.claim(newID); publishMenuProgress() } }
         .task(id: offlinePosition) {
             offlineBadgeVisible = offlinePosition != nil
             guard offlineBadgeVisible else { return }
@@ -958,7 +961,8 @@ struct PlayerPage: View {
         // ⚠️ 不能在 current 的 setter 里直接推：setter 常在播放器时间回调里调，那个闭包捕获的是旧的 PlayerPage 副本，
         // 里面的 isActive 是挂回调时的值（预热时 = false）→ 极简模式进度环永远不动。
         // onReceive 每次都用当前这一版视图跑，且不会让 PlayerPage 整页重算。
-        .onReceive(clock.$current) { _ in if touchpadEngaged { syncTouchpad() } } // 未接触控板时别每 0.25s clear 一次
+        .onReceive(clock.$current) { _ in if touchpadEngaged { syncTouchpad() }; if isActive && !seeking { publishMenuProgress() } }
+        .onReceive(seekBox.$preview) { _ in if isActive && seeking { publishMenuProgress() } }
         .ddOnChange(of: touchpadEngaged) { _, _ in syncTouchpad() }
         .ddOnChange(of: isPlaying) { _, _ in syncTouchpad(); syncScreenAwake() }
         .ddOnChange(of: userPaused) { _, paused in
@@ -1415,7 +1419,7 @@ struct PlayerPage: View {
         guard isActive else { return }
         let pos = seeking ? seekPreview : current
         DDMenuProgress.shared.update(
-            fraction: duration > 0 ? pos / duration : 0, seeking: seeking)
+            id: id, fraction: menuDuration > 0 ? pos / menuDuration : 0, seeking: seeking)
     }
 
     /// 统一时长口径：接口时长 knownDuration 是整条视频的真实时长；
@@ -3091,7 +3095,18 @@ enum DYResumePolicy {
     static let shared = DDMenuProgress()
     @Published private(set) var fraction: Double = 0
     @Published private(set) var seeking = false
-    func update(fraction newFraction: Double, seeking newSeeking: Bool) {
+    /// 当前条目 ID：切条立刻归零并换绑，旧条目迟到的 tick 进度一律拒收，
+    /// 不许盖掉新条目（换视频后彩虹环还沿用上条进度的根因）。
+    private(set) var ownerID: String?
+    func claim(_ id: String) {
+        guard ownerID != id else { return }
+        ownerID = id
+        fraction = 0
+        seeking = false
+    }
+    func update(id: String, fraction newFraction: Double, seeking newSeeking: Bool) {
+        if ownerID == nil { ownerID = id }
+        guard ownerID == id else { return }
         let clamped = newFraction.isFinite ? max(0, min(1, newFraction)) : 0
         guard abs(clamped - fraction) > 0.0005 || newSeeking != seeking else { return }
         fraction = clamped
