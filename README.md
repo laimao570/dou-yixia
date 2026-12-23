@@ -188,7 +188,7 @@ open maodou.xcodeproj
 <table width="100%">
 <colgroup><col width="14%"><col width="86%"></colgroup>
 <tr><th align="left" nowrap>版本</th><th align="left" nowrap>内容</th></tr>
-<tr><td valign="top" nowrap>v1.4.8</td><td valign="top" nowrap><b>修复</b>：悬浮按钮跟手、返回键高度统一（以消息页为准）、直播上下滑换台/横竖屏卡顿/退出声音/设置菜单卡顿/小黄车缺失；<b>优化</b>：删手势说明弹窗、底栏拖动更跟手、内核/超分自动档（低清自动超分）</td></tr>
+<tr><td valign="top" nowrap>v1.4.8</td><td valign="top" nowrap><b>修复</b>：悬浮按钮跟手、按钮重影修复（单层轮廓）、返回键高度统一（以消息页为准）、直播上下滑换台/横竖屏卡顿/退出声音/设置菜单卡顿/小黄车缺失；<b>优化</b>：删手势说明弹窗、底栏拖动更跟手、内核/超分自动档（低清自动超分）</td></tr>
 </table>
 
 ---

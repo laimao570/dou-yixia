@@ -156,28 +156,14 @@ final class DDScrollGate: ObservableObject {
 struct DDGlassRefractionEdge<S: Shape>: View {
     let shape: S
     var body: some View {
-        // 第二十五轮丝滑优化：旧版 7 层描边+4 次 mask 离屏，扇形四五颗同屏
-        // 展开/移动逐帧重绘卡顿。减到 3 层零 mask：周界折射带、上亮下暗
-        // 渐变描边（高光+内影一层画完）、最外细边。观感口径不变、全玻璃共用。
-        ZStack {
-            shape.stroke(AngularGradient(colors: [DDPalette.glassRefraction,
-                                                 DDPalette.glassEdgeShade,
-                                                 DDPalette.glassRefraction,
-                                                 DDPalette.glassEdgeShade,
-                                                 DDPalette.glassRefraction],
-                                         center: .center),
-                         lineWidth: 5)
-                .opacity(0.22)
-            shape.stroke(LinearGradient(colors: [DDPalette.glassEdgeLight,
-                                                DDPalette.glassEdgeShade],
-                                        startPoint: .top, endPoint: .bottom),
-                         lineWidth: 2.2)
-                .opacity(0.55)
-            shape.stroke(LinearGradient(colors: [DDPalette.glassHighlight, DDPalette.glassStroke],
-                                        startPoint: .top, endPoint: .bottom),
-                         lineWidth: 1.0)
-        }
-        .allowsHitTesting(false)
+        // 1.4.8 重影修复（洋洋：所有按钮都有搜索钮的毛病）：旧版三层描边
+        // （5pt 折射带 + 2.2pt 渐变边 + 1pt 外边）叠在同一轮廓上，静止就
+        // 双重描边重影。改单层 1pt 渐变描边（上亮下暗保留清透高光感），
+        // 与搜索钮修法一致：单层清晰轮廓、零叠加、零采样不卡。
+        shape.stroke(LinearGradient(colors: [DDPalette.glassHighlight, DDPalette.glassStroke],
+                                    startPoint: .top, endPoint: .bottom),
+                     lineWidth: 1.0)
+            .allowsHitTesting(false)
     }
 }
 
@@ -374,39 +360,23 @@ private struct DDLiquidGlassModifierImpl<S: Shape>: ViewModifier {
                                          : Glass.clear.interactive(interactive),
                                      in: shape)
                 } else {
-                    base.glassEffect(.identity, in: shape)
+                    // 非 hero 面不用 glassEffect(.identity)：identity 仍画一圈
+                    // 高光边，与单层描边叠成双重轮廓（重影根源之一）。
+                    base
                 }
             } else if let legacyMaterial {
-                base
-                    .background(legacyMaterial, in: shape)
-                    .overlay {
-                        if !light {
-                            shape.stroke(DDPalette.glassStroke.opacity(0.6), lineWidth: 0.5)
-                                .allowsHitTesting(false)
-                        }
-                    }
+                // iOS 15-25：material 垫底 + 下方单层描边，不再额外叠一圈
+                // 0.5pt 描边（旧版与折射边叠成双重轮廓重影）。
+                base.background(legacyMaterial, in: shape)
             } else {
                 base
             }
         }
-            // 悬浮阴影只投边缘描边且只给 hero 面：阴影是离屏渲染，
-            // 一屏几十颗静态面各投一份是常驻拖帧源，静态面靠折射边立体感足够。
+            // 单层描边：hero 真玻璃自带边缘高光，不再叠描边/阴影，
+            // 避免玻璃边+描边+阴影三重轮廓；静态面只画一层 1pt 描边。
             .overlay {
-                if !light {
-                    // 滑动中 hero 停采样也停阴影：阴影离屏合成压在移动画面上是拖帧源
-                    // 阴影恒定不随滑动闸开关：半径/透明度来回切会让离屏阴影
-                    // 反复重建，胶囊偶现一帧卡顿；恒定阴影可被系统缓存复用。
+                if !light, !on {
                     DDGlassRefractionEdge(shape: shape)
-                        .shadow(color: .black.opacity(hero ? 0.14 : 0),
-                                radius: hero ? 8 : 0, y: hero ? 3 : 0)
-                }
-            }
-            // 透明侧（含混合悬浮钮）专属加深一圈描边，单层 stroke 零采样；
-            // 浅磨砂/常规不进此分支，观感像素不变。
-            .overlay {
-                if effective == .clear, !light {
-                    shape.stroke(onMedia ? Color.white.opacity(0.68) : DDPalette.glassClearStroke, lineWidth: 1)
-                        .allowsHitTesting(false)
                 }
             }
     }
