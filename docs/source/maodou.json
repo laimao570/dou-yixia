@@ -11,17 +11,17 @@
       "name": "猫抖",
       "bundleIdentifier": "com.maodou.app",
       "type": "1",
-      "version": "1.4.7",
-      "versionDate": "2026-12-22T23:01:00Z",
-      "versionDescription": "猫抖 1.4.7\n优化：开屏动画与猫系列统一：蓝底、图标轻晃、时长节奏一致。\n未签名 IPA，需要自行签名安装。非抖音官方，仅供个人学习交流。",
+      "version": "1.4.8",
+      "versionDate": "2026-12-23T03:46:48+00:00",
+      "versionDescription": "猫抖 1.4.8\n修复：悬浮按钮落指即1:1跟手、扇形滑选高亮全量牵引；全App按钮/胶囊/输入框单层清晰轮廓不再重影；返回键高度统一。\n修复：直播上下滑换台、横竖屏切换卡顿、退出直播声音残留、设置菜单卡顿；带货直播小黄车补齐；去掉直播间右方横屏按钮。\n优化：底部胶囊拖动更跟手，删首次手势说明弹窗；兜底内核与Anime4K超分默认自动。\n未签名 IPA，需要自行签名安装。非抖音官方，仅供个人学习交流。",
       "subtitle": "多种方式刷抖音 · 布局一 / 布局二 / 布局三",
       "localizedDescription": "猫抖：多种方式刷抖音。布局一、布局二、布局三三种首页布局，液态玻璃界面，真实官方数据。iOS 26 起。安装包为未签名 IPA，需要用自己的证书签名后安装。非抖音官方，仅供个人学习交流。",
       "lock": "0",
-      "downloadURL": "https://github.com/laimao570/maodou/releases/download/v1.4.7/maodou-1.4.7-unsigned.ipa",
+      "downloadURL": "https://github.com/laimao570/maodou/releases/download/v1.4.8/maodou-1.4.8-unsigned.ipa",
       "isLanZouCloud": "0",
       "iconURL": "https://raw.githubusercontent.com/laimao570/maodou/main/maodou/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "tintColor": "1677FF",
-      "size": "27123269"
+      "size": "27135387"
     }
   ]
 }
