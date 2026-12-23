@@ -1484,12 +1484,13 @@ private struct DYBottomYKey: PreferenceKey {
 
 /// Lives with the presentation request so a window transfer can remount the
 /// player without restoring the original grid selection or losing progress.
-@MainActor
 enum DYAwemeDedupe {
-    static func unique(_ items: [DYAweme]) -> [DYAweme] {
+    // 纯函数去重，无共享状态，不绑主 actor，任何上下文可同步调用
+    nonisolated static func unique(_ items: [DYAweme]) -> [DYAweme] {
         var seen = Set<String>(); return items.filter { !$0.id.isEmpty && seen.insert($0.id).inserted }
     }
 }
+@MainActor
 final class DYListPlayback: ObservableObject {
     @Published var items: [DYAweme]
     @Published var currentID: String?
