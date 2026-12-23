@@ -33,15 +33,13 @@ struct ODNotice: Codable, Identifiable, Equatable {
 /// 新条目 id 没读过 → 通知入口亮红点；popup=false 不弹窗打扰。
 enum DDUpdateNotices {
     static let all: [ODNotice] = [
-        ODNotice(id: "update-1.5.3", title: "\(DDBrand.displayName) 1.5.3 更新",
+        ODNotice(id: "update-1.5.4", title: "\(DDBrand.displayName) 1.5.4 更新",
                  body: """
 本次更新：
 【修复】
-· 换视频后悬浮按钮彩虹环立刻归零
-· 不再沿用上条视频的进度
-【新增】
-· 红心弧线落入点赞、黄星落入收藏，按钮弹跳露计数
-· 抓娃娃刷、爪爪下拉、猫尾巴扫屏（设置可关）
+· 推荐不再重复推送
+· 去掉抓娃娃刷、爪爪下拉、猫尾巴扫屏
+· 刷新换新一批，看过的不再回来
 """, date: "2026-12-23", popup: false)
     ]
 }

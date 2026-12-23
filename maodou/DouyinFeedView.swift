@@ -1561,7 +1561,7 @@ final class DYFeedModel: ObservableObject {
     /// 启动时把本地已缓存、没看过、又不在列表里的放到候选池最前（秒开）
     func seedPool(_ cached: [DYAweme]) {
         let have = Set(items.map(\.id)).union(pool.map(\.id))
-        pool = allowedRecommendations(cached).filter { !have.contains($0.id) } + pool
+        pool = unseen(allowedRecommendations(cached)).filter { !have.contains($0.id) } + pool
     }
 
     private func trimPool() {
@@ -1618,6 +1618,7 @@ final class DYFeedModel: ObservableObject {
                 let newCollected = Set(fresh.filter { $0.isCollect == 1 }.map(\.id)).subtracting(collected)
                 if !newCollected.isEmpty { collected.formUnion(newCollected) }
                 // 智能推荐：抖音原生批次入池前按本地兴趣画像重排（关/冷启动=原生顺序）
+                DYSeenHistory.shared.markBatch(fresh.map(\.id))
                 pool.append(contentsOf: DDRecommendRanker.shared.rerank(fresh, recent: Array(items.suffix(12))))
                 hasMore = r.hasMore || !r.items.isEmpty
                 added += fill(want - added)
@@ -1820,8 +1821,6 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
     /// 播放速度（更多 → 倍速）：全局速度，长按锁定只作用于单条视频，不写这里
     @AppStorage("douyin_playback_rate_v1") private var playbackRate = 1.0
     @State var noticeUnread = 0
-    /// 猫尾巴扫屏令牌（洋洋 1.5.3）：切条 +1 播一次扫屏
-    @State private var tailSweepToken = 0
     @State private var wideToken = UUID()
 
     @AppStorage(DYDuoStatusPrefs.outerShowKey) private var outerStatusShown = false
@@ -1844,10 +1843,6 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
         ZStack(alignment: .top) {
             layoutRoot
                 .ignoresSafeArea(edges: [.top, .horizontal])
-            if DDCatPlay.on(DDCatPlay.tailKey) {
-                DDTailSweepView(token: tailSweepToken)
-                    .ignoresSafeArea()
-            }
             if !(tab == .live && (live.clean || live.entered)), !commentsOpen, !immersiveOn {
                 VStack(spacing: 6) {
                     topBar
@@ -2036,7 +2031,6 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
             // ⚠️ 宽屏（Duo 内屏）首次布局时 ScrollView 会把 scrollPosition 回写成 nil → 没有「当前条」→ 全部不播、上滑也不认。
             // 列表非空时把 nil 顶回上一个；刷新 / 重载会先清空列表再置 nil，不受影响。
             if new == nil, let old, feed.items.contains(where: { $0.id == old }) { currentID = old; return }
-            if let old, let new, old != new { tailSweepToken += 1 }
             // 2A 提前起播时收尾动画还没停：等它停了再同步滚动位置，免得和收尾动画抢位置
             let wait = DYPagingDelegate.settleEndsAt - CACurrentMediaTime()
             if wait > 0 {
@@ -6840,7 +6834,8 @@ extension DYFeedModel {
             waited += 1
         }
         try Task.checkCancellation()
-        let previous = Set(items.map(\.id))
+        let previous = Set(items.map(\.id)).union(pool.map(\.id))
+        DYSeenHistory.shared.markBatch(Array(previous))
         let replacement = DYFeedModel(defaults: defaults)
         replacement.screenWide = screenWide
         await replacement.loadMore(bridge, want: want, pullDownRefresh: true, maxPages: 4)
@@ -6851,7 +6846,7 @@ extension DYFeedModel {
             var rounds = 0
             while replacement.items.filter({ !previous.contains($0.id) }).count
                     + replacement.pool.filter({ !previous.contains($0.id) }).count < freshTarget,
-                  rounds < 2 {
+                  rounds < 4 {
                 rounds += 1
                 let before = replacement.items.count + replacement.pool.count
                 await replacement.loadMore(bridge, want: want, maxPages: 4)
@@ -6859,18 +6854,12 @@ extension DYFeedModel {
                 // 官方不再给新条（零增长）就停，不无限打接口
                 if replacement.items.count + replacement.pool.count <= before { break }
             }
-            // 先留官方原批兜底，再排除当前条只留新条
-            let officialItems = replacement.items
-            let officialPool = replacement.pool
+            // 只留新条：官方回的全是看过的就如实为空，调用方保留当前画面提示，
+            // 绝不把同一批放回来装刷新成功（洋洋：推荐每次都是重复的）
             replacement.items.removeAll { previous.contains($0.id) }
             replacement.pool.removeAll { previous.contains($0.id) }
             if replacement.items.count < want {
                 replacement.fill(want - replacement.items.count, relaxed: true)
-            }
-            if replacement.items.isEmpty, !officialItems.isEmpty {
-                // 官方回的全是当前条：按官方顺序替换，不报失败、不保留旧序装没刷新
-                replacement.items = officialItems
-                replacement.pool = officialPool
             }
         }
         return replacement
@@ -6879,8 +6868,9 @@ extension DYFeedModel {
     func replaceRecommendations(with replacement: DYFeedModel) {
         guard !replacement.items.isEmpty else { return }
         reset()
-        items = allowedRecommendations(replacement.items)
-        pool = allowedRecommendations(replacement.pool)
+        var seenIDs = Set<String>()
+        items = allowedRecommendations(replacement.items).filter { seenIDs.insert($0.id).inserted }
+        pool = allowedRecommendations(replacement.pool).filter { seenIDs.insert($0.id).inserted }
         liked.formUnion(replacement.liked)
         collected.formUnion(replacement.collected)
     }

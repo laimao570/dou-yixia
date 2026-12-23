@@ -64,6 +64,9 @@ final class DYSeenHistory: @unchecked Sendable {
         scheduleSave()
     }
 
+    /// 批量记下已展示/已排入推荐的条目：刷新换批时整批排除，不再推回来
+    func markBatch(_ ids: [String]) { for id in ids { mark(id) } }
+
     func contains(_ id: String) -> Bool {
         lock.lock(); defer { lock.unlock() }
         ensureScope()
