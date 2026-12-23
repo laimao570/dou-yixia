@@ -30,6 +30,7 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
     func rememberFollow(_ author: DYAweme.Author, followed: Bool) {
         if let sec = author.secUid, !sec.isEmpty { authorFollowStates[sec] = followed }
         if let uid = author.uid, !uid.isEmpty { authorFollowStates[uid] = followed }
+        DYFollowStateStore.remember(secUid: author.secUid, uid: author.uid, followed: followed)
     }
     let web: WKWebView
     private final class ReadyWait {
@@ -1380,6 +1381,29 @@ private struct DouyinBridgeHost: UIViewRepresentable {
 
 // MARK: - 推荐流
 
+/// 本地关注同步状态（App 内关注/取关立刻记下）：推荐过滤时本地状态优先于接口旧字段，
+/// 刚关注的作者马上不再进推荐，刚取关的也不被接口残留 follow=1 误拦。
+@MainActor
+enum DYFollowStateStore {
+    private(set) static var states: [String: Bool] = [:]
+    static func remember(secUid: String?, uid: String?, followed: Bool) {
+        if let secUid, !secUid.isEmpty { states[secUid] = followed }
+        if let uid, !uid.isEmpty { states[uid] = followed }
+    }
+    /// 是否已关注：本地同步状态优先，其次接口真实字段（follow>0 已关注/互关，special>0 特别关注）
+    static func isFollowed(_ item: DYAweme) -> Bool {
+        if let sec = item.author.secUid, let v = states[sec] { return v }
+        if let uid = item.author.uid, let v = states[uid] { return v }
+        if (item.author.follow ?? 0) > 0 || (item.author.special ?? 0) > 0 { return true }
+        if let live = item.live {
+            if let sec = live.ownerSec, let v = states[sec] { return v }
+            if let uid = live.ownerUID, let v = states[uid] { return v }
+            if (live.ownerFollow ?? 0) > 0 { return true }
+        }
+        return false
+    }
+}
+
 @MainActor
 final class DYFeedModel: ObservableObject {
     @Published var items: [DYAweme] = []
@@ -1413,7 +1437,20 @@ final class DYFeedModel: ObservableObject {
 
     func allowedRecommendations(_ candidates: [DYAweme]) -> [DYAweme] {
         let filter = DYHashtagFilter(rawValue: defaults.string(forKey: DYHashtagFilter.storageKey) ?? "")
-        return withoutDisabledLive(candidates.filter { !filter.blocks(description: $0.desc, knownNames: $0.hashtagNames ?? []) })
+        // 推荐不混已关注作者（洋洋：我的关注放到关注里就行）：三布局网格/沉浸/海报共用此入口，
+        // 关注页走独立列表不受影响。关注状态以接口真实字段为准，本地同步状态优先。
+        return withoutDisabledLive(candidates.filter {
+            !DYFollowStateStore.isFollowed($0)
+                && !filter.blocks(description: $0.desc, knownNames: $0.hashtagNames ?? [])
+        })
+    }
+
+    /// 本地关注状态变化后清掉已加载推荐里的已关注作者（正在播的那条保留，免得关注完画面被抽走；
+    /// 下次刷新它也不会再回来）。候选池全清。
+    func purgeFollowedAuthors() {
+        pool = allowedRecommendations(pool)
+        guard let keep = handoffCurrentID else { return }
+        items = items.filter { $0.id == keep || !DYFollowStateStore.isFollowed($0) }
     }
 
     /// 看过的不再推荐（开关「不再推荐看过的视频」，App 启动时注入 DYSeenHistory；脚本测试里默认什么都没看过）
@@ -2724,6 +2761,13 @@ struct DYVideoPage: View {
 final class DYFeedShared: ObservableObject {
     let bridge = DouyinBridge()
     let feed = DYFeedModel()
+    private var followSink: AnyCancellable?
+    init() {
+        // App 内关注/取关后，已加载推荐立刻清掉已关注作者，不等下次刷新
+        followSink = bridge.$authorFollowStates.dropFirst().sink { [weak self] _ in
+            self?.feed.purgeFollowedAuthors()
+        }
+    }
 }
 
 /// 主页常驻层冻结：被沉浸页盖住期间 Equatable 恒等，SwiftUI 跳过 body 重算；
@@ -4902,7 +4946,8 @@ final class DYMenuRainbowRingView: UIView {
     func set(_ fraction: Double) {
         let target = max(0, min(1, fraction))
         guard abs(target - last) > 0.0005 else { return }
-        let animate = last >= 0 && abs(target - last) < 0.2
+        // 拖动中不补间：手指到哪环到哪，补间会让环慢半拍跟不上预览时间
+        let animate = !seeking && last >= 0 && abs(target - last) < 0.2
         last = target
         for mask in [lineMask, glowMask] {
             if animate {

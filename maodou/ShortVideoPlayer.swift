@@ -1235,17 +1235,17 @@ struct PlayerPage: View {
         }
         if let v = vlc { current = v.current }
         else if let m = mpv { current = m.current }
-        else if let aSec = seamAudio.currentMediaTime { current = aSec }
-        else if let p = player { current = p.currentTime().seconds } else { return false }
+        else if let p = player { current = p.currentTime().seconds }
+        else if let aSec = seamAudio.currentMediaTime { current = aSec } else { return false }
         return current.isFinite
     }
 
     private func beginSeekGesture() {
         if duration <= 0 {
-            if let v = vlc, v.duration > 0 { duration = v.duration }
-            else if let m = mpv, m.duration > 0 { duration = m.duration }
-            else if let d = player?.currentItem?.duration.seconds, d.isFinite, d > 0 { duration = d }
-            else if knownDuration > 0 { duration = knownDuration }
+            if let v = vlc { adoptDuration(v.duration) }
+            else if let m = mpv { adoptDuration(m.duration) }
+            else if let d = player?.currentItem?.duration.seconds { adoptDuration(d) }
+            if duration <= 0, knownDuration > 0 { duration = knownDuration }
         }
         guard duration > 0 else { return }
         // 能看见、能拖，就把这一条切成当前条；否则 seek 被 canControlPlayback 拦掉，
@@ -1416,6 +1416,16 @@ struct PlayerPage: View {
         let pos = seeking ? seekPreview : current
         DDMenuProgress.shared.update(
             fraction: duration > 0 ? pos / duration : 0, seeking: seeking)
+    }
+
+    /// 统一时长口径：接口时长 knownDuration 是整条视频的真实时长；
+    /// 头部缓存/分段文件里播放器报的 item.duration 只是那一段的长度，
+    /// 直接采纳会让进度环/HUD 按段长算、飞快走满（进度与画面对不上主因）。
+    /// 候选时长明显短于整条时长（<80%）时不采纳；其余以播放器实测为准。
+    private func adoptDuration(_ candidate: Double) {
+        guard candidate.isFinite, candidate > 0 else { return }
+        if knownDuration > 0, candidate < knownDuration * 0.8 { return }
+        if abs(duration - candidate) > 0.01 { duration = candidate }
     }
 
     private var seekHUD: some View {
@@ -2370,7 +2380,7 @@ struct PlayerPage: View {
             if playbackIsActive { DDNowPlaying.note(id, pos, owner: playbackID) }
             dmClockStore.sync(pos, playing: v.isPlaying && !seeking, rate: Double(v.mediaPlayer.rate))
             if !rateBoost, v.isPlaying, v.mediaPlayer.rate != Float(effectiveRate) { v.setRate(Float(effectiveRate)) }
-            if v.duration > 0, abs(duration - v.duration) > 0.01 { duration = v.duration }
+            adoptDuration(v.duration)
         }
         v.onEnd = { [weak v] in
             DispatchQueue.main.async {
@@ -2445,7 +2455,7 @@ struct PlayerPage: View {
             refreshNowPlaying(pos)
             if playbackIsActive { DDNowPlaying.note(id, pos, owner: playbackID) }
             dmClockStore.sync(pos, playing: m.isPlaying && !seeking, rate: Double(effectiveRate))
-            if m.duration > 0, abs(duration - m.duration) > 0.01 { duration = m.duration }
+            adoptDuration(m.duration)
         }
         m.onEnd = { [weak m] in
             DispatchQueue.main.async {
@@ -2511,7 +2521,9 @@ struct PlayerPage: View {
         watchStalls(p)
         timeToken = p.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.25, preferredTimescale: 600), queue: .main) { t in
             MainActor.assumeIsolated {
-                let pos = seamAudio.currentMediaTime ?? t.seconds
+                // 进度显示以画面时间轴为准：独立音频引擎的 currentMediaTime 是「听到的位置」
+                //（含延迟扣除/锚点漂移），拿它画进度会与画面差一截。
+                let pos = t.seconds
                 if !seeking && pendingOfflineSeek == nil && seekInFlight == nil { current = pos }
                 if !firstFrame, t.seconds > 0.02 { firstFrame = true }
                 recordOfflinePosition(pos)
@@ -2556,7 +2568,7 @@ struct PlayerPage: View {
                 if seamAudio.mode == .fallbackAVPlayer, !rateBoost, p.rate > 0, p.rate != Float(effectiveRate), !AVPlayer.softRatePending {
                     seamAudio.setRate(Float(effectiveRate))
                 }
-                if let d = p.currentItem?.duration.seconds, d.isFinite, d > 0, abs(duration - d) > 0.01 { duration = d } // 每 0.25s 无条件写会整页失效
+                if let d = p.currentItem?.duration.seconds { adoptDuration(d) }
                 // 头部缓存 → 在线流：提前预热，到点直接交接（不等 ended，避免尾部没数据干等）
                 if offlineContext?.localOnly != true, let h = headEndSeconds, h > 0, !continued {
                     if nextPlayer == nil, t.seconds > h - 4 { primeContinuation() }
@@ -2602,6 +2614,7 @@ struct PlayerPage: View {
                     p.seek(to: .zero, toleranceBefore: .zero, toleranceAfter: .zero) { _ in
                         DispatchQueue.main.async {
                             guard canControlPlayback, isPlaying, player === p else { return }
+                            current = 0   // 循环重播进度立刻归零，不停在片尾
                             if seamAudio.isEngaged {
                                 seamAudio.loopToZero(rate: playRate, muted: outMuted)
                             } else if isPlaying {
@@ -2762,6 +2775,8 @@ struct PlayerPage: View {
                 guard done else { return }
                 guard let player, self.player === player else { return }
                 let landed = player.currentTime().seconds
+                // 落地即对齐：容差 seek 实际落点可差 ±0.5s，进度立刻认真实落点，不等下个 tick 跳变
+                if landed.isFinite, !seeking { current = landed }
                 if pendingOfflineSeek == pos {
                     pendingOfflineSeek = nil
                     if canControlPlayback { savePosition(landed.isFinite ? landed : pos) }

@@ -33,13 +33,14 @@ struct ODNotice: Codable, Identifiable, Equatable {
 /// 新条目 id 没读过 → 通知入口亮红点；popup=false 不弹窗打扰。
 enum DDUpdateNotices {
     static let all: [ODNotice] = [
-        ODNotice(id: "update-1.4.10", title: "\(DDBrand.displayName) 1.4.10 更新",
+        ODNotice(id: "update-1.5.1", title: "\(DDBrand.displayName) 1.5.1 更新",
                  body: """
 本次更新：
 【修复】
-· 历史/喜欢/收藏/作品点哪条播哪条，封面与视频不再错位
-· 横滑快进与进度拖动修复，松手落点起播
-· 偶现无声音修复，出声权与音频会话及时恢复
+· 推荐不再混入已关注作者，已关注的在关注页看
+· 悬浮按钮彩虹环与视频进度对齐：时长按整条视频算，进度跟画面走
+· 拖动松手立刻对齐真实落点，彩虹环跟手不慢半拍
+· 循环重播进度立刻归零
 """, date: "2026-12-23", popup: false)
     ]
 }
