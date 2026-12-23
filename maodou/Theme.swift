@@ -299,8 +299,14 @@ private struct DDLiquidGlassModifierImpl<S: Shape>: ViewModifier {
             ? (role == .floating ? .clear : .regular) : style
         // 真液态玻璃只在 iOS 26+ 且 hero 面采样；iOS 15–25 永远走
         // 下面的 material 磨砂兜底，底衬分档与折射边与新系统共用。
-        let on = hero && sampling && DDLiquidGlass.enabled && !paging
+        // 1.4.9 恢复真液态玻璃（洋洋：玻璃特效都去哪了）：1.4.8 为去重影把
+        // 非 hero 面全改静态平涂，折射/高光没了、档位切换也看不出。真玻璃
+        // 只给数量受控的悬浮层（底部胶囊/悬浮圆钮/扇形/菜单钮，同屏个位数），
+        // 带字卡片/面板仍静态底衬保滚动流畅。去重影靠「真玻璃自带边缘 +
+        // 不再叠描边」单轮廓，不是去掉玻璃。
+        let on = sampling && DDLiquidGlass.enabled && !paging && !light
             && DDLiquidGlass.liquidAvailable
+            && (hero || role == .floating || onMedia)
         // iOS 15 磨砂浓度映射（四档）：透明 = ultraThin 最透，
         // 浅磨砂 = thin，常规 = thin + 更实的常规底衬，混合已由
         // effective 分成透明侧/常规侧。低内存机型除 hero 外不叠
@@ -323,15 +329,18 @@ private struct DDLiquidGlassModifierImpl<S: Shape>: ViewModifier {
                 if onMedia {
                     // 菜单标准底衬（视频页）：四档深浅只差雾面实度，
                     // 深浅色同配方，中心/外圈/两页完全一致
+                    // 真玻璃采样时底衬大幅减薄，让折射透出来；四档拉开差距，
+                    // 切换形态一眼可见（旧档差 0.55/0.62/0.72 几乎看不出，
+                    // 这是「切换没反应」的观感根源）。静态兜底保持原实度。
                     switch effective {
                     case .regular:
-                        shape.fill(Color.black.opacity(0.72))
+                        shape.fill(Color.black.opacity(on ? 0.46 : 0.72))
                         shape.fill(Color.white.opacity(0.08))
                     case .frosted:
-                        shape.fill(Color.black.opacity(0.62))
+                        shape.fill(Color.black.opacity(on ? 0.34 : 0.62))
                         shape.fill(Color.white.opacity(0.05))
                     default: // 透明 + 混合悬浮钮
-                        shape.fill(Color.black.opacity(0.55))
+                        shape.fill(Color.black.opacity(on ? 0.22 : 0.55))
                     }
                 } else if !on {
                     switch effective {
@@ -341,12 +350,9 @@ private struct DDLiquidGlassModifierImpl<S: Shape>: ViewModifier {
                     }
                 } else if effective == .frosted {
                     shape.fill(DDPalette.glassFrost)
-                } else if effective == .clear {
-                    // hero 真采样透明侧以前零底衬（底胶囊/展开扇形字直接压
-                    // 花画面，最看不清），补同一层透明底衬；常规 hero 靠
-                    // Glass.regular 自带雾面，不补、不动。
-                    shape.fill(DDPalette.glassClearFill)
                 }
+                // 透明档真玻璃零底衬纯折射、常规档靠 Glass.regular 自带雾面，
+                // 两档与浅磨砂拉开差距，切换可见；可读性由玻璃自身高光/雾面保。
                 if let tintOverlay { shape.fill(tintOverlay.opacity(0.22)) }
             }
         // 玻璃本体分流：iOS 26+ 保留 Liquid Glass（.glassEffect 只
@@ -409,7 +415,8 @@ extension View {
     /// 控件层且数量受控）。真采样全 App 只剩底部胶囊一颗，展开扇形
     /// 4-5 颗外圈压在视频/滚动背景上逐帧采样是展开瞬间掉帧源。
     func ddLiquidGlassFan(expanded: Bool) -> some View {
-        modifier(DDLiquidGlassModifier(shape: Circle(), sampling: false, role: .floating, hero: false, light: !expanded))
+        // 展开才真采样（4 颗外圈，数量受控）；收起 light 停采样零成本
+        modifier(DDLiquidGlassModifier(shape: Circle(), sampling: expanded, role: .floating, hero: false, light: !expanded))
     }
 }
 

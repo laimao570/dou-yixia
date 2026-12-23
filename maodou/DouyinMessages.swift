@@ -2545,8 +2545,11 @@ struct DYMessagesScreen: View {
     private func fanScrubChanged(_ offset: CGSize) {
         // 跟手直写：旧写法把手指偏移包进 0.20 弹簧，牵引永远追着手指跑、
         // 慢半拍。关动画事务直写，高亮项位置与手指同帧。
-        DYDragFollow.direct { fanScrubOffset = offset }
         let hit = Self.fanHitIndex(offset)
+        if hit != nil { // 没高亮不写状态，整页不逐帧重绘
+            let q = CGSize(width: offset.width.rounded(), height: offset.height.rounded())
+            if fanScrubOffset != q { DYDragFollow.direct { fanScrubOffset = q } }
+        }
         guard hit != fanHighlightIndex else { return }
         fanHighlightIndex = hit
         if hit != nil { UISelectionFeedbackGenerator().selectionChanged() }
@@ -2579,7 +2582,8 @@ struct DYMessagesScreen: View {
         let rad = Self.fanAngles[index] * Double.pi / 180
         let dx = fanScrubOffset.width - CGFloat(cos(rad)) * Self.fanRadius
         let dy = fanScrubOffset.height - CGFloat(-sin(rad)) * Self.fanRadius
-        return CGSize(width: min(30, max(-30, dx)), height: min(30, max(-30, dy)))
+        // 磁吸牵引 0.55 系数限幅 18：1:1 全量拖着外圈跑会抖、像卡住
+        return CGSize(width: min(18, max(-18, dx * 0.55)), height: min(18, max(-18, dy * 0.55)))
     }
 
     /// 第十三轮追加：原整排悬浮胶囊（互动/粉丝/系统/陌生人）合并进右方搜索圆钮。

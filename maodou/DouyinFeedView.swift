@@ -5160,7 +5160,8 @@ private struct DYVideoInteractionCluster: View {
         let rad = Self.angles[index] * Double.pi / 180
         let dx = scrubOffset.width - CGFloat(cos(rad)) * Self.radius
         let dy = scrubOffset.height - CGFloat(-sin(rad)) * Self.radius
-        return CGSize(width: min(30, max(-30, dx)), height: min(30, max(-30, dy)))
+        // 磁吸牵引 0.55 系数限幅 18：1:1 全量拖着外圈跑会抖、像卡住
+        return CGSize(width: min(18, max(-18, dx * 0.55)), height: min(18, max(-18, dy * 0.55)))
     }
 
     private func collapse(animated: Bool = true) {
@@ -5216,12 +5217,16 @@ private struct DYVideoInteractionCluster: View {
     private func scrubChanged(_ offset: CGSize) {
         // 高亮项牵引 offset 由手指直驱：原来每事件套 spring(response:0.12)，
         // 牵引永远慢手指一截、停手还滑一段。关动画直写，松手回收走 collapse 弹簧。
-        if scrubOffset != offset {
-            var tx = Transaction(); tx.disablesAnimations = true
-            withTransaction(tx) { scrubOffset = offset }
-        }
         let hit = DYFanScrub.hitIndex(offset: offset, angles: Self.angles,
                                       radius: Self.radius, inner: 42, maxDistance: 42)
+        // 性能隔离：没高亮时牵引不可见，不写状态整簇重绘；高亮时量化 1pt
+        if hit != nil {
+            let q = CGSize(width: offset.width.rounded(), height: offset.height.rounded())
+            if scrubOffset != q {
+                var tx = Transaction(); tx.disablesAnimations = true
+                withTransaction(tx) { scrubOffset = q }
+            }
+        }
         guard hit != highlightIndex else { return }
         highlightIndex = hit
         if hit != nil { Self.selection.selectionChanged() }

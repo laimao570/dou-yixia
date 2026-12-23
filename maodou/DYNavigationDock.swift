@@ -884,9 +884,21 @@ private final class DYSearchGestureView: UIView, UIGestureRecognizerDelegate {
             }
             switch mode {
             case .undecided:
-                // 落指即预跟随：判定（轻点/移位/滑选）还没出来，按钮先 1:1
-                // 贴着手指走，不等阈值、不跳变；判定为轻点/滑选时 onDragReset
-                // 直写回收。过 3pt 才正式进移位（放大+震动+收扇形），功能判定不变。
+                if onFanScrubBegan != nil {
+                    // 1.4.9 内圈滑外圈修复（洋洋：非常卡顿、没动效、切换没反应）：
+                    // 1.4.8 预跟随在未判定阶段逐事件写 dragTranslation，整簇
+                    // （外圈+玻璃+彩虹环）逐帧重绘；滑过 3pt 又判成移位取消
+                    // 长按，扇形根本不展开；好不容易进滑选还要 onDragReset
+                    // 把内圈弹回原位。改：滑选钮未判定阶段零状态写入，滑出
+                    // 12pt 立即展开扇形进滑选（不等长按），内圈原地不动、
+                    // 外圈弹簧弹出，手指继续滑到外圈高亮松手触发。
+                    guard dist > 12 else { return }
+                    holdWork?.cancel()
+                    enterScrub()
+                    onFanScrubChanged?(scrubOffset)
+                    return
+                }
+                // 非滑选悬浮钮：落指即预跟随 1:1 贴指，过 3pt 正式移位
                 onDragChanged(CGSize(width: dx, height: dy))
                 guard dist > 3 else { return }
                 holdWork?.cancel()
@@ -896,6 +908,16 @@ private final class DYSearchGestureView: UIView, UIGestureRecognizerDelegate {
             case .dragMove:
                 onDragChanged(CGSize(width: dx, height: dy))
             case .scrub:
+                // 拖出扇形范围很远 = 想挪位置：回收扇形转移位，悬浮钮
+                // 仍可拖到别处（滑选不堵死移位功能）
+                if hypot(scrubOffset.width, scrubOffset.height) > 170 {
+                    onFanScrubCancelled?()
+                    mode = .dragMove
+                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                    onDragBegan()
+                    onDragChanged(CGSize(width: dx, height: dy))
+                    return
+                }
                 // 不节流：原来位移不足 2pt 的事件被吞，高亮切换/牵引慢半拍
                 // 且步进。下游只在高亮变化时写状态，牵引 offset 直写不动画。
                 onFanScrubChanged?(scrubOffset)
@@ -1194,10 +1216,13 @@ struct DYClassicBottomBar<More: View>: View {
 
     private func channelFanScrubChanged(_ offset: CGSize) {
         // 高亮项牵引直写跟手（旧写法主页/经典扇形根本没传牵引，滑选时外圈纹丝不动）
-        if channelFanScrubOffset != offset { DYDragFollow.direct { channelFanScrubOffset = offset } }
-        if !channelFanMovedOut, hypot(offset.width, offset.height) > 56 { channelFanMovedOut = true } // 同值不写，滑选逐帧不整簇重绘
+        if !channelFanMovedOut, hypot(offset.width, offset.height) > 56 { channelFanMovedOut = true }
         let hit = DYFanScrub.hitIndex(offset: offset, angles: Self.channelFanAngles,
                                       radius: Self.channelFanRadius, inner: 56, maxDistance: 56)
+        if hit != nil {
+            let q = CGSize(width: offset.width.rounded(), height: offset.height.rounded())
+            if channelFanScrubOffset != q { DYDragFollow.direct { channelFanScrubOffset = q } }
+        }
         guard hit != channelFanHighlight else { return }
         if channelFanHighlight != hit { channelFanHighlight = hit } // 同值不写状态，滑选逐帧不整簇重绘
         if hit != nil { UISelectionFeedbackGenerator().selectionChanged() }
@@ -1207,7 +1232,8 @@ struct DYClassicBottomBar<More: View>: View {
         let rad = Self.channelFanAngles[index] * Double.pi / 180
         let dx = channelFanScrubOffset.width - CGFloat(cos(rad)) * Self.channelFanRadius
         let dy = channelFanScrubOffset.height - CGFloat(-sin(rad)) * Self.channelFanRadius
-        return CGSize(width: min(30, max(-30, dx)), height: min(30, max(-30, dy)))
+        // 磁吸牵引 0.55 系数限幅 18：1:1 全量拖着外圈跑会抖、像卡住
+        return CGSize(width: min(18, max(-18, dx * 0.55)), height: min(18, max(-18, dy * 0.55)))
     }
 
     private func channelFanScrubEnded(_ offset: CGSize) {

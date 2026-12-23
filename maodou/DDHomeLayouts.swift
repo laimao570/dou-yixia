@@ -1943,10 +1943,13 @@ struct DDLayoutHomeView: View {
 
     private func homeFanScrubChanged(_ offset: CGSize) {
         // 高亮项牵引直写跟手（旧写法主页扇形根本没传牵引，滑选时外圈纹丝不动）
-        if homeFanScrubOffset != offset { DYDragFollow.direct { homeFanScrubOffset = offset } }
         if hypot(offset.width, offset.height) > 56 && !homeFanMovedOut { homeFanMovedOut = true }
         let hit = DYFanScrub.hitIndex(offset: offset, angles: Self.homeFanAngles,
                                       radius: Self.homeFanRadius, inner: 56, maxDistance: 56)
+        if hit != nil {
+            let q = CGSize(width: offset.width.rounded(), height: offset.height.rounded())
+            if homeFanScrubOffset != q { DYDragFollow.direct { homeFanScrubOffset = q } }
+        }
         guard hit != homeFanHighlight else { return }
         if homeFanHighlight != hit { homeFanHighlight = hit } // 同值不写状态，滑选逐帧不整簇重绘
         if hit != nil { UISelectionFeedbackGenerator().selectionChanged() }
@@ -1956,7 +1959,8 @@ struct DDLayoutHomeView: View {
         let rad = Self.homeFanAngles[index] * Double.pi / 180
         let dx = homeFanScrubOffset.width - CGFloat(cos(rad)) * Self.homeFanRadius
         let dy = homeFanScrubOffset.height - CGFloat(-sin(rad)) * Self.homeFanRadius
-        return CGSize(width: min(30, max(-30, dx)), height: min(30, max(-30, dy)))
+        // 磁吸牵引 0.55 系数限幅 18：1:1 全量拖着外圈跑会抖、像卡住
+        return CGSize(width: min(18, max(-18, dx * 0.55)), height: min(18, max(-18, dy * 0.55)))
     }
 
     private func homeFanScrubEnded(_ offset: CGSize) {
