@@ -33,14 +33,17 @@ struct ODNotice: Codable, Identifiable, Equatable {
 /// 新条目 id 没读过 → 通知入口亮红点；popup=false 不弹窗打扰。
 enum DDUpdateNotices {
     static let all: [ODNotice] = [
-        ODNotice(id: "update-1.5.4", title: "\(DDBrand.displayName) 1.5.4 更新",
+        ODNotice(id: "update-1.5.5", title: "\(DDBrand.displayName) 1.5.5 更新",
                  body: """
 本次更新：
 【修复】
-· 推荐不再重复推送
-· 去掉抓娃娃刷、爪爪下拉、猫尾巴扫屏
-· 刷新换新一批，看过的不再回来
-""", date: "2026-12-23", popup: false)
+· 视频下滑后评论区跟随当前视频，不再停在上一条
+· 刷着刷着闪退已修：长刷自动回收内存
+· 卡退重进不再自动续播卡退前的视频
+【优化】
+· 悬浮按钮先动先拖，按住不动才呼出外圈
+· 历史反复点开返回卡退已修
+""", date: "2026-12-24", popup: false)
     ]
 }
 

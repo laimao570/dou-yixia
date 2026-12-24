@@ -17,7 +17,7 @@ final class DYCoverArt {
     let blurred: CGImage
     init(blurred: CGImage) { self.blurred = blurred }
 
-    private static let cache: NSCache<NSURL, DYCoverArt> = { let c = NSCache<NSURL, DYCoverArt>(); c.countLimit = 120; return c }()
+    private static let cache: NSCache<NSURL, DYCoverArt> = { let c = NSCache<NSURL, DYCoverArt>(); c.countLimit = 60; c.totalCostLimit = 8 * 1024 * 1024; return c }()
     private static let ci = CIContext(options: [.cacheIntermediates: false])
     /// 封面模糊铺底的亮度（宁暗勿亮）
     static let blurBrightness: Double = 0.38

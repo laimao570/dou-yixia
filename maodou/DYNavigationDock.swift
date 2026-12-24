@@ -486,7 +486,7 @@ struct DYDraggableSearchButton: ViewModifier {
     /// 不再经 UIKit tap——展开后点搜索收不回的根因修复（消息/视频两页）。
     var fanExpanded: Bool = false
     /// 长按进入扇形滑选的等待时长（视频菜单传更短值，减少点按迟滞感）
-    var holdDuration: TimeInterval = 0.22
+    var holdDuration: TimeInterval = 0.28
     /// 轻点本身就是展开扇形的界面（消息页头像内圈）：长按判定再快，
     /// 正常点按（80~300ms）也会先被判进滑选、松手又回收，看着像点不动。
     /// 打开后：滑选态在 0.35 秒内于内圈松手按轻点算，展开保持；
@@ -515,7 +515,7 @@ struct DYDraggableSearchButton: ViewModifier {
          onTap: @escaping () -> Void, onLongPress: @escaping () -> Void = {},
          onDragStart: @escaping () -> Void = {},
          fanExpanded: Bool = false,
-         holdDuration: TimeInterval = 0.22,
+         holdDuration: TimeInterval = 0.28,
          tapThroughScrub: Bool = false,
          bottomClearance: CGFloat = 0,
          onFanScrubBegan: (() -> Void)? = nil,
@@ -710,7 +710,7 @@ private struct DYSearchGestureOverlay: UIViewRepresentable {
     var onDragChanged: (CGSize) -> Void
     var onDragEnded: (CGSize) -> Void
     var fanExpanded: Bool = false
-    var holdDuration: TimeInterval = 0.22
+    var holdDuration: TimeInterval = 0.28
     var tapThroughScrub = false
     var onFanScrubBegan: (() -> Void)? = nil
     var onFanScrubChanged: ((CGSize) -> Void)? = nil
@@ -756,7 +756,7 @@ private final class DYSearchGestureView: UIView, UIGestureRecognizerDelegate {
     var onDragChanged: (CGSize) -> Void = { _ in }
     var onDragEnded: (CGSize) -> Void = { _ in }
     var fanExpanded: Bool = false
-    var holdDuration: TimeInterval = 0.22
+    var holdDuration: TimeInterval = 0.28
     var tapThroughScrub = false
     var onFanScrubBegan: (() -> Void)? = nil
     var onFanScrubChanged: ((CGSize) -> Void)? = nil
@@ -884,27 +884,19 @@ private final class DYSearchGestureView: UIView, UIGestureRecognizerDelegate {
             }
             switch mode {
             case .undecided:
-                if onFanScrubBegan != nil {
-                    // 1.4.9 内圈滑外圈修复（洋洋：非常卡顿、没动效、切换没反应）：
-                    // 1.4.8 预跟随在未判定阶段逐事件写 dragTranslation，整簇
-                    // （外圈+玻璃+彩虹环）逐帧重绘；滑过 3pt 又判成移位取消
-                    // 长按，扇形根本不展开；好不容易进滑选还要 onDragReset
-                    // 把内圈弹回原位。改：滑选钮未判定阶段零状态写入，滑出
-                    // 12pt 立即展开扇形进滑选（不等长按），内圈原地不动、
-                    // 外圈弹簧弹出，手指继续滑到外圈高亮松手触发。
-                    guard dist > 12 else { return }
-                    holdWork?.cancel()
-                    enterScrub()
-                    onFanScrubChanged?(scrubOffset)
-                    return
-                }
-                // 非滑选悬浮钮：落指即预跟随 1:1 贴指，过 3pt 正式移位
-                onDragChanged(CGSize(width: dx, height: dy))
-                guard dist > 3 else { return }
+                // 1.5.5 手势界定（洋洋：想拖动结果呼出外圈）：先动先拖——
+                // 未判定阶段移动超过 10pt 立即判拖动移位并取消长按计时，
+                // 不再滑出就展开外圈；外圈只在按住不动满 holdDuration 后
+                // 呼出，展开后再从内圈滑到外圈高亮、松手触发（内圈滑
+                // 外圈保留）。未判定阶段零状态写入免整簇逐帧重绘，判拖动
+                // 那一刻整段位移一次写回跟上手指，之后 1:1 跟手。
+                guard dist > 10 else { return }
                 holdWork?.cancel()
+                generation += 1
                 mode = .dragMove
                 UIImpactFeedbackGenerator(style: .light).impactOccurred()
                 onDragBegan()
+                onDragChanged(CGSize(width: dx, height: dy))
             case .dragMove:
                 onDragChanged(CGSize(width: dx, height: dy))
             case .scrub:
@@ -1263,7 +1255,7 @@ struct DYClassicBottomBar<More: View>: View {
                 .scaleEffect(channelFanExpanded ? 1.06 : 1)
                 .animation(channelFanExpanded ? DYFanMotion.expand : DYFanMotion.collapse, value: channelFanExpanded)
                 .accessibilityAddTraits(.isButton)
-                .accessibilityHint(channelFanExpanded ? "轻点回收频道菜单" : "轻点搜索，按住拖到外围松开选频道，短按拖动移动")
+                .accessibilityHint(channelFanExpanded ? "轻点回收频道菜单" : "轻点搜索，按住不动展开再滑到外围松开选频道，直接拖动移动")
                 .accessibilityAction { channelFanMainTap() }
                 .accessibilityLabel(channelFanExpanded ? "收起频道菜单" : "搜索")
                 .accessibilityIdentifier("douyin.home.search")

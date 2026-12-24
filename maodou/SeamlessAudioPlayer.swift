@@ -531,12 +531,16 @@ final class DDAudioPreloadPool {
     static let shared = DDAudioPreloadPool()
     private var byID: [String: DDAudioStream] = [:]
     private var byAsset: [ObjectIdentifier: String] = [:]
+    private var order: [String] = []
+    private static let cap = 4   // 预解码流含解码缓冲，长刷不封顶会累积到闪退
 
     func prewarm(id: String, asset: AVURLAsset, item: AVPlayerItem) {
         // 起播不用引擎，就不预解码音频（省掉滑动时主线程上的解码）
         guard DDSeamlessController.engineWanted, byID[id] == nil else { return }
+        while byID.count >= Self.cap, let old = order.first { discard(id: old) }
         let stream = DDAudioStream(asset: asset)
         byID[id] = stream
+        order.append(id)
         byAsset[ObjectIdentifier(asset)] = id
         Task { @MainActor in
             _ = await stream.prepareAndPrewarm(videoItem: item)
@@ -546,10 +550,12 @@ final class DDAudioPreloadPool {
     func take(for asset: AVURLAsset) -> DDAudioStream? {
         guard let id = byAsset.removeValue(forKey: ObjectIdentifier(asset)),
               let stream = byID.removeValue(forKey: id) else { return nil }
+        order.removeAll { $0 == id }
         return stream
     }
 
     func discard(id: String) {
+        order.removeAll { $0 == id }
         guard let stream = byID.removeValue(forKey: id) else { return }
         byAsset.removeValue(forKey: ObjectIdentifier(stream.asset))
         stream.cancel()
@@ -559,6 +565,7 @@ final class DDAudioPreloadPool {
         for (_, s) in byID { s.cancel() }
         byID.removeAll()
         byAsset.removeAll()
+        order.removeAll()
     }
 }
 

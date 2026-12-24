@@ -556,6 +556,19 @@ final class DYStreamStore: @unchecked Sendable {
         if removed > 0 {
             DYLiveModel.log("DDSTREAM trim removed=\(removed) freed=\(freed / 1024 / 1024)MB kept=\(kept) keptMB=\(keptBytes / 1024 / 1024)")
         }
+        // 内存登记表同口径回收：以前只删磁盘文件，items/playhead/buffered/entries
+        // 每刷一条多一份、永不释放，长刷累积到闪退。只留忙碌/当前/下一条与最近 40 份登记。
+        lock.lock()
+        let liveIDs = Set(entries.values.map(\.id)).union(nextIDs).union(current.map { [$0] } ?? [])
+        items = items.filter { liveIDs.contains($0.key) }
+        playhead = playhead.filter { liveIDs.contains($0.key) }
+        buffered = buffered.filter { liveIDs.contains($0.key) }
+        if entries.count > 40 {
+            let stale = entries.values.filter { $0.id != current && !busy.contains($0.key) }
+                .sorted { $0.lastUsed < $1.lastUsed }
+            for e in stale.prefix(entries.count - 40) { entries[e.key] = nil }
+        }
+        lock.unlock()
     }
 
     /// 整条缓存已就位：删掉这条视频的半截文件（播放器那边下次读会走整条文件）
@@ -576,7 +589,7 @@ final class DYStreamStore: @unchecked Sendable {
     }
 
     func clearAll() {
-        lock.lock(); entries = [:]; lock.unlock()
+        lock.lock(); entries = [:]; items = [:]; playhead = [:]; buffered = [:]; nextIDs = []; lock.unlock()
         try? FileManager.default.removeItem(at: Self.dir)
         try? FileManager.default.createDirectory(at: Self.dir, withIntermediateDirectories: true)
     }

@@ -659,6 +659,7 @@ struct DYCommentSheet: View {
 
     var body: some View {
         DYCommentPanel(bridge: bridge, aweme: aweme, onClose: onClose, focus: focus)
+            .id(aweme.id)
             .dyDisableVerticalToolbar()
     }
 }

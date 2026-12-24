@@ -1637,6 +1637,21 @@ final class DYFeedModel: ObservableObject {
     }
 
     func reset() { items = []; hasMore = true; error = nil; pool = []; mixCredit = 1 - Self.portraitTarget }
+
+    /// 长刷防闪退：推荐列表只增不减时，分页器 ids/body、主页网格 diff、loadMore 去重集合
+    /// 全随条数线性变贵，条目与封面/播放器资源累积到系统内存上限被杀（刷着刷着闪退）。
+    /// 超过上限只裁当前条很久以前的历史（保留身后 80 条可回滑），当前条与后面不动。
+    func trimHistory(around currentID: String?) {
+        guard items.count > 220, let currentID,
+              let i = items.firstIndex(where: { $0.id == currentID }), i > 80 else { return }
+        let drop = i - 80
+        items.removeFirst(drop)
+        let keep = Set(items.map(\.id)).union(pool.map(\.id))
+        liked.formIntersection(keep)
+        collected.formIntersection(keep)
+        handoffPositions = handoffPositions.filter { keep.contains($0.key) }
+        DYLiveModel.log("DDTRIM feed drop=\(drop) left=\(items.count)")
+    }
 }
 
 private struct DyOpenCommentAuthorKey: EnvironmentKey {
@@ -2118,6 +2133,12 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
             enterFeedLive(room)
         })
         .ddOnChange(of: showComments) { _, shown in if shown { searchSession = nil } }
+        // 关注页评论对象只在打开时赋值过：评论开着下滑切条时跟随当前条，别停在上一条
+        .ddOnChange(of: followCurrentID) { _, id in
+            guard tab == .follow, showComments, let id, followCommentItem?.id != id,
+                  let item = followList.model(bridge).items.first(where: { $0.id == id }) else { return }
+            followCommentItem = item
+        }
         .environment(\.dyOpenCommentAuthor, { a in showComments = false; authorTarget = a })
         .environment(\.dyOpenSettings, { showSettings = true })
         // 点开设置同一帧就暂停底层视频/弹幕，别等 sheet 内容 onAppear 才停（动画期间抢 GPU/主线程）
@@ -2911,6 +2932,11 @@ struct DouyinFeedScreen: View {
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
+            // 内存警告先卸可再生缓存（图片/封面/音频预解码/直播暖机），当前播放不动，防被系统杀掉闪退
+            ImageCache.shared.purgeMemory()
+            DDAudioPreloadPool.shared.clear()
+            DYFeedLiveWarm.shared.release(reason: "memory")
+            DYStreamStore.shared.scheduleTrim()
             // 内存吃紧且沉浸页正隐藏：真正拆掉常驻层释放播放器，下次进入重建
             guard immersiveMounted, !immersiveVisible else { return }
             immersiveMounted = false
@@ -5269,7 +5295,7 @@ private struct DYVideoInteractionCluster: View {
             onTap: centerTap,
             onDragStart: { collapse() },
             fanExpanded: expanded,
-            holdDuration: 0.15,
+            holdDuration: 0.28,
             onFanScrubBegan: scrubBegan,
             onFanScrubChanged: scrubChanged,
             onFanScrubEnded: scrubEnded,
@@ -5581,6 +5607,9 @@ struct DYCommentPanel: View {
     let fillsPane: Bool
     let trailingInset: CGFloat
     let horizontalStatus: Bool
+    /// 面板当前绑定的视频 id：切条时先按旧 id 存记忆再整表重置，评论绝不串到下一条
+    @State private var boundAwemeID: String
+    @State private var loadGeneration = 0
     @State private var items: [DYComment] = []
     @State private var cursor = 0
     @State private var hasMore = true
@@ -5656,6 +5685,7 @@ struct DYCommentPanel: View {
         self.trailingInset = trailingInset
         self.horizontalStatus = horizontalStatus
         self.focus = focus?.awemeID == aweme.id ? focus : nil
+        _boundAwemeID = State(initialValue: aweme.id)
     }
 
     @Environment(\.dyExpandedCaptionID) private var expandedCaptionID
@@ -5741,6 +5771,7 @@ struct DYCommentPanel: View {
             if usesClassicComments { classicBody } else { upstreamBody }
         }
         .accessibilityValue(usesClassicComments ? "经典评论" : "上游评论")
+        .ddOnChange(of: aweme.id) { old, _ in resetForNewAweme(oldID: old) }
         .dyReloginSheet(isPresented: $showRelogin, bridge: bridge) { ok in
             sendErr = ok ? "已核验账号资料；评论权限未确认，草稿已保留，请勿连续重发" : "未完成账号核验；原登录和草稿未自动清理"
         }
@@ -5907,19 +5938,40 @@ struct DYCommentPanel: View {
         }
     }
 
+    /// 视频下滑切条而评论面板没被重建时（底部面板/关注页等身份不变的入口）：
+    /// 旧评论整表清掉、按新视频重新拉，回复目标/草稿/楼中楼一并换绑。
+    private func resetForNewAweme(oldID: String) {
+        guard boundAwemeID != aweme.id else { return }
+        saveCommentPosition(for: oldID)
+        boundAwemeID = aweme.id
+        loadGeneration += 1
+        items = []; cursor = 0; hasMore = true; total = aweme.stats.comment
+        loading = false; error = nil
+        replies = [:]; replyCursor = [:]; replyMore = [:]; replyLoading = []; replyErr = [:]
+        replyTo = nil; replyParent = nil; highlight = nil; focusMiss = false
+        pending = [:]; confirmResend = nil; sendErr = nil
+        digged = []; diggShown = [:]; translated = [:]
+        restoredFromMemory = false; pendingRestoreID = nil; restoringScroll = false
+        topBox.id = nil; listAtTop = true
+        draft = ""; draftKey = nil; restoreDraft()
+        DYLiveModel.log("DDCOMMENT rebind \(oldID.suffix(6)) -> \(aweme.id.suffix(6))")
+        Task { await load() }
+    }
+
     /// 关掉评论区：把已加载的评论、楼中楼和当前位置存下，同一条视频再打开时原样恢复
-    private func saveCommentPosition() {
+    private func saveCommentPosition(for id: String? = nil) {
         guard focus == nil, !items.isEmpty else { return }
+        let saveID = id ?? boundAwemeID
         // 没确认的本地评论不进记忆：重开评论区时它会变成一条看起来已发出的普通评论
         let keep = { (c: DYComment) in !DYPendingSend.isLocal(c.id) }
         // 记忆只留前 60 条 + 对应楼中楼：刷深后原样恢复几百条会让重开时一次性构建卡住
         let keptItems = Array(items.filter(keep).prefix(60))
         let keptIDs = Set(keptItems.map(\.id))
-        DYCommentMemory.shared.put(aweme.id, .init(
+        DYCommentMemory.shared.put(saveID, .init(
             items: keptItems, cursor: cursor, hasMore: hasMore, total: total,
             replies: replies.filter { keptIDs.contains($0.key) }.mapValues { $0.filter(keep) }, replyCursor: replyCursor, replyMore: replyMore,
             digged: digged, diggShown: diggShown, topID: topVisibleID))
-        DYLiveModel.log("DDCOMMENTMEM save aweme=\(aweme.id.suffix(6)) n=\(items.count) top=\(topVisibleID?.suffix(6) ?? "-")")
+        DYLiveModel.log("DDCOMMENTMEM save aweme=\(saveID.suffix(6)) n=\(items.count) top=\(topVisibleID?.suffix(6) ?? "-")")
     }
 
     /// 打开评论区：数据恢复后滚回上次看到的那条（不带动画）。
@@ -6645,8 +6697,10 @@ struct DYCommentPanel: View {
         guard !replyLoading.contains(c.id) else { return }
         replyLoading.insert(c.id)
         defer { replyLoading.remove(c.id) }
+        let targetID = aweme.id
         do {
-            let r = try await bridge.fetchReplies(aweme.id, commentID: c.id, cursor: replyCursor[c.id] ?? 0)
+            let r = try await bridge.fetchReplies(targetID, commentID: c.id, cursor: replyCursor[c.id] ?? 0)
+            guard aweme.id == targetID else { return }
             DYLiveModel.log("DDREPLY cid=\(c.id) n=\(r.items.count) first=\(r.items.first?.text ?? "-")")
             let seen = Set((replies[c.id] ?? []).map(\.id))
             replies[c.id, default: []].append(contentsOf: r.items.filter { !seen.contains($0.id) })
@@ -6675,12 +6729,16 @@ struct DYCommentPanel: View {
             return
         }
         guard !loading, hasMore else { return }
+        let targetID = aweme.id
+        let generation = loadGeneration
         loading = true
-        defer { loading = false }
+        defer { if generation == loadGeneration { loading = false } }
         do {
             let first = cursor == 0 && items.isEmpty
             let ins = first ? focus.map { f in [f.parentCid, f.cid].compactMap { $0 }.joined(separator: ",") } : nil
-            let r = try await bridge.fetchComments(aweme.id, cursor: cursor, insert: ins)
+            let r = try await bridge.fetchComments(targetID, cursor: cursor, insert: ins)
+            // 上一条视频的请求迟到回来：整批丢弃，绝不 append 进当前视频的评论区
+            guard aweme.id == targetID, generation == loadGeneration else { return }
             let seen = Set(items.map(\.id))
             items.append(contentsOf: r.items.filter { !seen.contains($0.id) })
             if let f = focus, first { applyFocus(f, page: r.items) }
@@ -6695,6 +6753,7 @@ struct DYCommentPanel: View {
             }
             #endif
         } catch {
+            guard aweme.id == targetID, generation == loadGeneration else { return }
             self.error = error.localizedDescription
             hasMore = false
         }
@@ -7008,7 +7067,17 @@ extension DYFeedModel {
         // 拿旧条目起播会一直等到超时（实测有条等了 56.93 秒）。
         // 启动先用「已缓存、还没看过」的本地视频秒开，随后由 loadMore 拉新推荐。
         // 冷启动只读一次缓存目录：原来下面又读一遍，启动主线程上白做一次文件扫描。
-        let cached = DYVideoCache.pendingSnapshot()
+        var cached = DYVideoCache.pendingSnapshot()
+        // 卡退/被杀后重进不自动续播卡退前那条（洋洋 2026-12-24）：saveSession 存的当前条
+        // 可能还没来得及 markWatched（focusCurrent 里延迟 450ms 才记，崩溃就丢了），
+        // 缓存索引里仍是「没看过」，启动秒开池会把它排到第一条自己播起来。
+        // 冷启动把上次会话当前条排除出秒开池并记入已看，首屏播新拉的推荐。
+        if let lastID = DYFeedSession.load()?.currentID {
+            cached.removeAll { $0.id == lastID }
+            DYSeenHistory.shared.mark(lastID)
+            Task { await DYVideoCache.shared.markWatched(lastID) }
+            DYLiveModel.log("DDCACHE 冷启动排除上次会话当前条 id=\(lastID.suffix(6))")
+        }
         if items.isEmpty, !cached.isEmpty {
             seedPool(cached)
             // 先按竖横比例排；比例凑不齐也照原顺序补满——推荐还没拉回来之前，只有这些本地缓存的能播。

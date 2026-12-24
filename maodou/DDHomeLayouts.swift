@@ -2068,7 +2068,7 @@ struct DDLayoutHomeView: View {
                 .scaleEffect(homeFanExpanded ? 1.06 : 1)
                 .animation(homeFanExpanded ? DYFanMotion.expand : DYFanMotion.collapse, value: homeFanExpanded)
                 .accessibilityAddTraits(.isButton)
-                .accessibilityHint(homeFanExpanded ? "轻点回收频道菜单" : "轻点搜索，按住拖到外围松开选频道，短按拖动移动")
+                .accessibilityHint(homeFanExpanded ? "轻点回收频道菜单" : "轻点搜索，按住不动展开再滑到外围松开选频道，直接拖动移动")
                 .accessibilityAction { homeFanMainTap() }
                 .accessibilityLabel(homeFanExpanded ? "收起频道菜单" : "搜索")
                 .accessibilityIdentifier("douyin.home.search")

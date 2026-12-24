@@ -658,10 +658,15 @@ extension DYRecommendFeedHost {
             positions[id] = max(0, DDNowPlaying.time)
         }
         feed.noteCurrent(id, positions: positions)   // 切换界面模式后另一套根视图接手（main f76e636）
+        feed.trimHistory(around: id)   // 长刷裁历史，防内存累积闪退（当前条与身后 80 条不动）
         // 存档只留当前条前后各 20 条：启动并不恢复整表（旧地址会 403），
         // 以前每 5 秒把几百条全编码写盘，纯浪费 CPU/IO 还发热
         let i = feed.items.firstIndex(where: { $0.id == id }) ?? 0
         let window = Array(feed.items[max(0, i - 20)...min(feed.items.count - 1, i + 20)])
+        // 进度字典同口径只留窗口内，长刷不累积
+        let windowIDs = Set(window.map(\.id))
+        positions = positions.filter { windowIDs.contains($0.key) }
+        resume = positions
         DYFeedSession(items: window, currentID: id, positions: positions).saveInBackground()
     }
 

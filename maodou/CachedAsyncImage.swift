@@ -21,6 +21,9 @@ final class ImageCache {
     private let diskDir: URL
     private let io = DispatchQueue(label: "imagecache.disk", qos: .utility)
 
+    /// 内存警告时只清内存层（磁盘层保留，滑回来秒读）
+    func purgeMemory() { cache.removeAllObjects() }
+
     /// 储存空间页「清理缓存」
     func clear() async -> Bool {
         cache.removeAllObjects()
@@ -31,8 +34,8 @@ final class ImageCache {
     }
 
     init() {
-        cache.countLimit = 240
-        cache.totalCostLimit = 128 * 1024 * 1024 // 128MB（原来 200MB，内存压力大时系统回收+发热）
+        cache.countLimit = 180
+        cache.totalCostLimit = 80 * 1024 * 1024 // 80MB：与播放器缓冲叠加时给系统留余量，防长刷闪退
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         diskDir = caches.appendingPathComponent("ImageCache", isDirectory: true)
         try? FileManager.default.createDirectory(at: diskDir, withIntermediateDirectories: true)

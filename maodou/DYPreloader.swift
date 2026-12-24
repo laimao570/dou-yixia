@@ -36,6 +36,21 @@ final class DYPreloader {
     /// 连续预热失败（双重重试都挂）时临时缩小窗口：网络已经被几条同时预热拖垮时，
     /// 再硬顶 5 条只会让正在播的这条也超时。60 秒内 2 次失败 → 2 分钟内只预热 2 条。
     private var failureTimes: [Date] = []
+    /// 列表播放页关闭后永久停用：迟到的归还/预热不再把播放器塞回已清理的池子
+    private var closed = false
+    /// 全局只保留一个活跃预热池：主页池还占着解码会话时列表页再开一个，
+    /// 反复进出历史/喜欢/收藏/作品会叠加解码器与缓冲，内存被系统杀掉卡退。
+    private final class WeakBox { weak var value: DYPreloader?; init(_ v: DYPreloader) { value = v } }
+    private static var registry: [ObjectIdentifier: WeakBox] = [:]
+    private func becomeActivePool() {
+        let me = ObjectIdentifier(self)
+        for (key, box) in Self.registry where key != me {
+            if let other = box.value { other.clear() } else { Self.registry[key] = nil }
+        }
+        Self.registry[me] = WeakBox(self)
+    }
+    /// 列表页销毁时调用：清理并停用，之后 update/giveBack 一律拒绝
+    func close() { closed = true; clear() }
     private var penaltyUntil: Date?
     #if DEBUG
     var disabled = ProcessInfo.processInfo.environment["WUWEI_DEBUG_DOUYIN_NOPRELOAD"] == "1"
@@ -44,7 +59,8 @@ final class DYPreloader {
     #endif
 
     func update(_ items: [DYAweme], current index: Int, localOnly: Bool = false) {
-        guard !disabled, items.indices.contains(index) else { return }
+        guard !disabled, !closed, items.indices.contains(index) else { return }
+        becomeActivePool()
         // 同一条视频上的重复调用什么也不做：分页器每次重算几何都会调到，
         // 以前每帧都重建窗口数组、Set 和播放器字典。
         // 去重签名要带上预热窗口的 id：重排/过滤后当前条和总条数没变、但后面顺序变了时，
@@ -88,6 +104,7 @@ final class DYPreloader {
         }
         let near = Set(items[max(0, index - 1)...min(items.count - 1, index + 1)].map(\.id))
         handedOut = handedOut.filter { near.contains($0) || ids.contains($0) }
+        retried = retried.filter { near.contains($0) || ids.contains($0) }   // 长刷不累积
         let pending = window.filter { players[$0.id] == nil && !handedOut.contains($0.id) }
         guard !pending.isEmpty else { return }
         prepGeneration &+= 1
@@ -200,7 +217,7 @@ final class DYPreloader {
     /// 返回 false = 不收（已经不在预热窗口 / 播放器坏了），由页面自己销毁。
     func giveBack(_ id: String, _ p: AVPlayer) -> Bool {
         let wasOut = handedOut.remove(id) != nil
-        guard !disabled, window[id] != nil, players[id] == nil,
+        guard !disabled, !closed, window[id] != nil, players[id] == nil,
               let item = p.currentItem, item.status != .failed,
               last?.localOnly != true || (item.asset as? AVURLAsset)?.url.isFileURL == true else {
             // 页面那份没了、这里也没有：窗口内的重新备一份

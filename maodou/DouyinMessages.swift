@@ -2621,7 +2621,7 @@ struct DYMessagesScreen: View {
                 .modifier(DYDraggableSearchButton(storageKey: DYFloatingSearch.messagesKey, diameter: 58,
                                                   onTap: fanMainTap,
                                                   onDragStart: { collapseCategoryFan() },
-                                                  fanExpanded: showCategoryFan, holdDuration: 0.18, tapThroughScrub: true,
+                                                  fanExpanded: showCategoryFan, holdDuration: 0.28, tapThroughScrub: true,
                                                   // 底栏胶囊顶距底 84，圆钮底边不拖进胶囊区
                                                   bottomClearance: bottomContentInset + 20,
                                                   onFanScrubBegan: fanScrubBegan,
@@ -2682,7 +2682,7 @@ struct DYMessagesScreen: View {
         .scaleEffect(showCategoryFan ? 1.04 : 1)
         .animation(showCategoryFan ? Self.fanExpandMotion : Self.fanCollapseMotion, value: showCategoryFan)
         .accessibilityAddTraits(.isButton)
-        .accessibilityHint("轻点展开分类，长按拖到分类松手打开，短按拖动移动")
+        .accessibilityHint("轻点展开分类，按住不动展开再滑到分类松手打开，直接拖动移动")
         .accessibilityAction { fanMainTap() }
         .accessibilityLabel(showCategoryFan ? "收起分类菜单" : "展开分类菜单")
         .accessibilityIdentifier("douyin.messages.fan.toggle")

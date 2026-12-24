@@ -6,9 +6,17 @@ import Foundation
 final class DYReadiness {
     private static let lock = NSLock()
     private static var ready = Set<String>()
+    private static var order: [String] = []
+    private static let cap = 300
 
     static func mark(_ id: String) {
-        lock.lock(); ready.insert(id); lock.unlock()
+        lock.lock()
+        if ready.insert(id).inserted {
+            order.append(id)
+            // 长刷只增不减会累积；只留最近 300 条（分页器只查相邻条）
+            while order.count > cap { ready.remove(order.removeFirst()) }
+        }
+        lock.unlock()
     }
 
     static func clear(_ id: String) {
@@ -21,6 +29,6 @@ final class DYReadiness {
     }
 
     static func reset() {
-        lock.lock(); ready.removeAll(); lock.unlock()
+        lock.lock(); ready.removeAll(); order.removeAll(); lock.unlock()
     }
 }

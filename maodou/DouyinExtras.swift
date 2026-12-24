@@ -1609,6 +1609,9 @@ struct DYListPlayer: View {
     @State private var failedOfflineVideos: Set<String> = []
     @State private var userScrolling = false
     @State private var scrollEndTask: Task<Void, Never>?
+    /// 页面已关闭：迟到的分页/预热回调一律丢弃，防返回后还往已销毁页面塞数据叠加
+    @State private var closed = false
+    @State private var pageTasks: [Task<Void, Never>] = []
 
     init(bridge: DouyinBridge, title: String, items: [DYAweme], start: Int,
          loadMore: (() async -> [DYAweme])? = nil, onAuthor: @escaping (DYAweme) -> Void,
@@ -1709,12 +1712,13 @@ struct DYListPlayer: View {
             loadOlderIfNeeded(around: i)
             if i >= playback.items.count - 4, let loadMore, !playback.loadingMore {
                 playback.loadingMore = true
-                Task {
+                pageTasks.append(Task {
                     let more = await loadMore()
+                    guard !closed else { return }
                     playback.mergeIncoming(more, prepend: false)
                     noteItemsWatched(more)
                     playback.loadingMore = false
-                }
+                })
             }
         }
         .onAppear {
@@ -1736,8 +1740,10 @@ struct DYListPlayer: View {
             DDAudioSessionGate.ensureActive()
         }
         .onDisappear {
+            closed = true
             scrollEndTask?.cancel()
-            preloader.clear()
+            pageTasks.forEach { $0.cancel() }; pageTasks = []
+            preloader.close()
             if hardStopOnDismiss {
                 // 关掉分享视频：播放器拆掉的同时，把音频引擎和会话一并停掉，
                 // 否则无缝音频引擎还在出声（以前返回后声音继续响）
@@ -1865,11 +1871,12 @@ struct DYListPlayer: View {
     @MainActor private func loadOlderIfNeeded(around i: Int) {
         guard !offlineLibrary, i <= 3, let loadOlder, !playback.loadingOlder else { return }
         playback.loadingOlder = true
-        Task {
+        pageTasks.append(Task {
             let older = await loadOlder()
+            guard !closed else { return }
             playback.mergeIncoming(older, prepend: true)
             playback.loadingOlder = false
-        }
+        })
     }
 
     private func playNext(after id: String) {
@@ -1882,14 +1889,15 @@ struct DYListPlayer: View {
         if i + 1 < playback.items.count { advance(from: id, to: playback.items[i + 1].id); return }
         guard let loadMore, !playback.loadingMore else { return }
         playback.loadingMore = true
-        Task {
+        pageTasks.append(Task {
             let more = await loadMore()
+            guard !closed else { return }
             playback.mergeIncoming(more, prepend: false)
             playback.loadingMore = false
             if let j = playback.items.firstIndex(where: { $0.id == id }), j + 1 < playback.items.count {
                 advance(from: id, to: playback.items[j + 1].id)
             }
-        }
+        })
     }
 
     /// 作品被作者隐藏时没有完整作者资料：有 sec_uid 直接开，只有 uid 的先补 sec_uid，补不到才提示
