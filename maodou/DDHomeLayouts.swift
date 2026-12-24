@@ -693,7 +693,7 @@ struct DDLayoutHomeView: View {
         selectedPreviewID = nil
         selectedCardID = nil
         previewPlayer.stop()
-        ensureLoaded(c)
+        ensureLoaded(homeSection)
     }
 
     /// Netflix 海报下页签切换：只换网格数据，布局/海报/滚动位置都不动；
@@ -2875,7 +2875,7 @@ private struct DDTimelineRow: View {
             return "直播"
         }
         if (item.author.special ?? 0) > 0 { return "特别关注" }
-        if DDLayoutHomeView.isMutual(item) { return "互相关注" }
+        if DYRelationLabel.from(follow: item.author.follow, follower: item.author.follower) == .mutual { return "互相关注" }
         if (item.author.follower ?? 0) > 0 { return "粉丝" }
         return nil
     }
