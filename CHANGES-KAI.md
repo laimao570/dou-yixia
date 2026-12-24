@@ -1,15 +1,18 @@
 # 猫抖 改动说明（Kai 版）
 
-只保留最新版本 **1.5.5**。命名标准：Release 标题「猫抖 版本号」不带改版次数，双包包名 `maodou-版本号-unsigned.ipa`（iOS 26）/ `maodou-ios15-版本号-unsigned.ipa`（iOS 15，猫抖 for iOS15）不带 build 号。更新说明按「修复 / 优化 / 新增」分类。
+只保留最新版本 **1.5.6**。命名标准：Release 标题「猫抖 版本号」不带改版次数，双包包名 `maodou-版本号-unsigned.ipa`（iOS 26）/ `maodou-ios15-版本号-unsigned.ipa`（iOS 15，猫抖 for iOS15）不带 build 号。更新说明按「修复 / 优化 / 新增」分类。
 
-## 1.5.5
+## 1.5.6
 
 ### 修复
-- 评论串视频（2026-12-24 洋洋：视频下滑后，评论区还是上一个视频的）：根因三处——①DYCommentPanel 状态（items/cursor/hasMore/楼中楼）不绑视频 id，面板身份不变的入口（底部 sheet 无 .id）切条后旧评论整表保留，load 只 append 不重置，hasMore=false 时更不再拉；②上一条 fetchComments/fetchReplies 迟到回来无校验直接 append 进当前列表，且 onDisappear 存记忆用新 aweme.id 把旧评论存到新视频名下污染缓存；③关注页（上游界面）followCommentItem 只在打开评论时赋值，评论开着下滑不跟随。改：面板 boundAwemeID 绑定、aweme.id 变化先按旧 id 存记忆再整表重置（回复目标/草稿/楼中楼/点赞/翻译一并换绑）并按新视频 load，load/loadReplies 捕获 targetID+代次迟到整批丢弃，saveCommentPosition 按 boundAwemeID 存；DYCommentSheet 加 .id(aweme.id) 与侧栏/内嵌口径一致；关注页 followCurrentID 变化且评论开着时 followCommentItem 跟随当前条。说明只留最新 1.5.5 build56。
+- 评论@未送达（2026-12-24 洋洋：猫抖发@评论未送达、官方发正常）：溯源——@面板点人只往草稿拼「@昵称 」纯文本，DYFriend 根本没存 uid（atlist JS 只取 name/avatar/secUid），原生与网页两条 publish 路径 text_extra 恒 '[]'，服务端把 @ 剥掉只剩纯文本、对方无提醒；打 @ 呼出面板再点人还会拼成 @@昵称。改：atList/following JS 带 uid（id_str 优先防大整数丢精度）、DYFriend.uid、面板 draftMentions 存实体（删昵称自动撤实体、发送清空、重发/改一改带回）、DYCommentMention.textExtraJSON 按最终正文 UTF-16 位置组 start/end/type:0/user_id/sec_uid 四件套，原生 DYNative 与网页 publishJS 两路都带。真机未验证（需 @ 一人确认对方收到）。
+- 评论@顺序（2026-12-24 洋洋：@后上方人物顺序与官方不匹配）：溯源官方 familiar/atlist 本就是互关/最近互动在前的朋友列表，本地问题在只拉第一页20个、friends 非空永不刷新、拿不到时拿评论区作者凑数。改 count 50+分页4页保序去重、每次打开刷新（旧列表先显示）、删评论区凑数、打 @ 呼出。真机未验证。
+- 评论串视频（2026-12-24 洋洋：视频下滑后，评论区还是上一个视频的）：根因三处——①DYCommentPanel 状态（items/cursor/hasMore/楼中楼）不绑视频 id，面板身份不变的入口（底部 sheet 无 .id）切条后旧评论整表保留，load 只 append 不重置，hasMore=false 时更不再拉；②上一条 fetchComments/fetchReplies 迟到回来无校验直接 append 进当前列表，且 onDisappear 存记忆用新 aweme.id 把旧评论存到新视频名下污染缓存；③关注页（上游界面）followCommentItem 只在打开评论时赋值，评论开着下滑不跟随。改：面板 boundAwemeID 绑定、aweme.id 变化先按旧 id 存记忆再整表重置（回复目标/草稿/楼中楼/点赞/翻译一并换绑）并按新视频 load，load/loadReplies 捕获 targetID+代次迟到整批丢弃，saveCommentPosition 按 boundAwemeID 存；DYCommentSheet 加 .id(aweme.id) 与侧栏/内嵌口径一致；关注页 followCurrentID 变化且评论开着时 followCommentItem 跟随当前条。说明只留最新 1.5.6 build57。
 - 刷着闪退（2026-12-24 洋洋）：无崩溃日志，溯源长刷内存累积——推荐 items 只增不减（分页器/网格/loadMore 全线性变贵）、DYStreamStore items/entries/playhead/buffered 只删磁盘不删内存登记、DYReadiness/DDAudioPreloadPool/预热 retried 无上限、图片缓存128MB+封面缓存无cost上限、进度字典全量保留，叠加播放器缓冲到系统上限被杀。改：DYFeedModel.trimHistory 超220条裁当前身后80条以前历史（saveSession 调用，liked/collected/进度同步裁）、DYStreamStore.trim 同步回收内存登记（留忙碌/当前/下一条+最近40份）、DYReadiness 封顶300、音频预解码封顶4、retried 随窗口过滤、图片缓存80MB/180张+封面8MB/60张、内存警告先卸图片/音频预解码/直播暖机并触发边下边播清理保当前播放。真机未验证。
 - 卡退重进自动续播（2026-12-24 洋洋：卡退重进还会自己播放卡退前的视频）：溯源——saveSession 每5秒/换条把当前条存 feed-session.json；restoreForLaunch 虽不恢复旧会话条目（签名地址403），但启动秒开池 pendingSnapshot 取缓存里「没看过」的条目，卡退前当前条的 markWatched 在 focusCurrent 里延迟450ms才记、崩溃即丢，索引里仍是没看过，于是被排到第一条自动播。改：restoreForLaunch 冷启动读 DYFeedSession.currentID 排除出秒开池并 mark 已看+markWatched，首屏播新推荐。真机未验证。
 
 ### 优化
+- 发评论卡顿（2026-12-24 洋洋）：根因草稿每敲一字整表JSON写UserDefaults、publishComment 每次先 selfProfile 多一请求、上屏/清空/收键盘同帧动画叠加。改草稿400ms防抖、selfProfileCache（换号清）、上屏清空同帧无动画。真机未验证。
 - 悬浮按钮手势界定（2026-12-24 洋洋：想拖动结果呼出外圈）：根因滑选钮未判定阶段滑出12pt即进扇形滑选（1.4.9内圈滑外圈口径），与拖动移位抢手势。改 DYSearchGestureView 未判定统一判定：移动>10pt立即判拖动移位、取消长按计时（generation+1防迟到），整段位移一次写回后1:1跟手；外圈只按住不动满holdDuration呼出（视频0.15/消息0.18/默认0.22统一放宽到0.28秒，拖动起手停顿不再误触），展开后内圈滑外圈高亮松手触发保留，滑出170pt转移位保留。无障碍提示同步。真机未验证。
 - 历史反复进出卡退（2026-12-24 洋洋视频：我的→历史点开/返回三次，第三次返回网格后退桌面）：根因——主页预热池（当前+3条解码会话）还占着，列表播放页又新建 DYPreloader 再开一套，反复进出叠加；且列表页 onDisappear 只 clear，迟到的 giveBack/分页 loadMore 回调仍可把播放器/数据塞回已销毁页面。改：DYPreloader 全局单活跃池注册表（新池 update 时清旧池，旧池可重建）、close() 停用后 update/giveBack 拒绝；DYListPlayer 关闭置 closed、取消分页任务、preloader.close()。作品/喜欢/收藏/历史/作者/搜索共用 DYListPlayer 一并覆盖。真机未验证。
 

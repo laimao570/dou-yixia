@@ -100,6 +100,7 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
         authorFollowStates = [:]
         // 登录态可能已换成别的账号：自己的 sec_uid 下次用到时重新读
         selfSecCache = nil
+        selfProfileCache = nil
         followSessionCache.invalidate()
         followSession = followSessionCache.generation
         ready = false
@@ -439,6 +440,8 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
     }
     /// 自己的 sec_uid（拉「喜欢」列表要用）
     var selfSecCache: String?
+    /// 自己资料缓存：发评论前不再每次多打一次资料请求（换号时与 sec 一起清）
+    var selfProfileCache: DYUser?
 
     /// 后台「真人方式」评论页也用同一份：只要评论区，不要视频声音和全屏
     static var composerNoMediaJS: String { noMediaJS }
@@ -5631,6 +5634,8 @@ struct DYCommentPanel: View {
     @State private var showAt = false
     @State private var emojis: [DYEmoji] = []
     @State private var friends: [DYFriend] = []
+    /// 草稿里已选的 @ 人（uid/secUid 在这，发送组 text_extra 用；只拼昵称对方收不到）
+    @State private var draftMentions: [DYCommentMention] = []
     @State private var atLoading = false
     @State private var atError: String?
     @State private var sending = false
@@ -5640,6 +5645,7 @@ struct DYCommentPanel: View {
     @State private var confirmResend: String?
     /// 草稿当前对应的「作品+回复目标」；切换目标时先把旧草稿存好再换
     @State private var draftKey: String?
+    @State private var draftSaveTask: Task<Void, Never>?
     @State private var sendErr: String?
     @State private var showRelogin = false
     /// 我自己的 sec_uid，用来认出哪些评论能删
@@ -6149,7 +6155,21 @@ struct DYCommentPanel: View {
             mySec = me.secUid; myName = me.name; myAvatar = me.avatar
         }
         .task { restoreDraft() }
-        .ddOnChange(of: draft) { _, text in DYCommentDraftStore.save(currentDraftKey, text: text) }
+        .ddOnChange(of: draft) { _, text in
+            // 草稿落盘防抖：以前每敲一字整表 JSON 写 UserDefaults，输入发涩
+            draftSaveTask?.cancel()
+            let key = currentDraftKey
+            draftSaveTask = Task { @MainActor in
+                try? await ddSleep(milliseconds: 400)
+                guard !Task.isCancelled else { return }
+                DYCommentDraftStore.save(key, text: text)
+            }
+            // @ 的昵称被删掉就把实体一并撤掉，免得手打同名又误带旧 uid
+            if !draftMentions.isEmpty {
+                draftMentions.removeAll { !text.contains("@\($0.name)") }
+            }
+            if text.hasSuffix("@") { showAt = true; Task { await loadFriends() } }
+        }
         .ddOnChange(of: replyTo?.id) { _, _ in switchDraftTarget() }
         // 选着要回复的人 / 输入框里有字：半折叠下半屏不切成触控板（DYTouchpad）
         .ddOnChange(of: replyTo != nil, initial: true) { _, busy in DYTouchpadHold.shared.composing = busy }
@@ -6168,25 +6188,33 @@ struct DYCommentPanel: View {
     }
 
     /// 拉「我关注的人」给 @ 面板用
+    /// @ 顺序以官方 familiar/atlist 返回为准（互关/最近互动在前），本地不重排；
+    /// 每次打开都刷新（旧列表先顶着显示），分页拉全保序去重，以前只拉第一页 20 个且永不刷新
     private func loadFriends() async {
-        guard friends.isEmpty, !atLoading else { return }
+        guard !atLoading else { return }
         atLoading = true
         defer { atLoading = false }
         do {
-            let r = try await bridge.followingUsers()
-            friends = r.items
-            atError = r.items.isEmpty ? "没拿到关注列表（可能未登录）" : nil
+            var all: [DYFriend] = []
+            var seen = Set<String>()
+            var cursor = "0"
+            for _ in 0..<4 {
+                let r = try await bridge.followingUsers(cursor: cursor)
+                for u in r.items where seen.insert(u.id).inserted { all.append(u) }
+                if !r.hasMore || r.cursor == cursor { break }
+                cursor = r.cursor
+            }
+            if !all.isEmpty { friends = all }
+            atError = all.isEmpty ? "没拿到朋友列表（可能未登录）" : nil
         } catch {
-            atError = "关注列表加载失败：\(error.localizedDescription)"
+            if friends.isEmpty { atError = "朋友列表加载失败：\(error.localizedDescription)" }
         }
     }
 
-    /// @ 面板：优先「我关注的人」，拿不到时退回本视频评论区里的人
+    /// @ 面板：官方朋友列表原序，不拿评论区的人凑数（顺序与官方对不上）
     @ViewBuilder
     private var atPanel: some View {
-        let people: [DYFriend] = friends.isEmpty
-            ? atCandidates.map { DYFriend(name: $0.name, avatar: $0.avatar, secUid: $0.id) }
-            : friends
+        let people: [DYFriend] = friends
         // 跟抖音一致：输入框上方一排头像 + 昵称，横滑
         VStack(alignment: .leading, spacing: 4) {
             if atLoading {
@@ -6203,7 +6231,10 @@ struct DYCommentPanel: View {
                     HStack(alignment: .top, spacing: 18) {
                         ForEach(people, id: \.id) { u in
                             Button {
+                                // 打 @ 呼出的面板：把末尾那个 @ 换掉，别拼成 @@昵称
+                                if draft.hasSuffix("@") { draft = String(draft.dropLast()) }
                                 draft += "@\(u.name) "
+                                draftMentions.append(DYCommentMention(name: u.name, uid: u.uid, secUid: u.secUid))
                                 showAt = false
                                 inputFocused = true
                             } label: {
@@ -6229,17 +6260,6 @@ struct DYCommentPanel: View {
             }
         }
         .padding(.top, 2)
-    }
-
-    /// @ 候选：评论作者 + 楼中楼作者，去重
-    private var atCandidates: [DYComment] {
-        var seen = Set<String>()
-        var out: [DYComment] = []
-        for c in items {
-            if seen.insert(c.name).inserted { out.append(c) }
-            for r in replies[c.id] ?? [] where seen.insert(r.name).inserted { out.append(r) }
-        }
-        return Array(out.prefix(30))
     }
 
     /// 有字或有图就能发（网页同款：带图时正文可以为空）
@@ -6304,13 +6324,18 @@ struct DYCommentPanel: View {
         let to = replyParent == nil ? nil : replyTo?.id
         let localID = DYPendingSend.prefix + UUID().uuidString
         pending[localID] = DYPendingSend(text: text, imageDraft: imageDraft, uploaded: imageUploaded, top: top, replyTo: to,
-                                         replyTarget: replyTo, sentAt: Date().timeIntervalSince1970)
+                                         replyTarget: replyTo, sentAt: Date().timeIntervalSince1970,
+                                         mentions: draftMentions)
         let local = DYComment(id: localID, text: text, name: myName ?? "我", avatar: myAvatar, digg: 0,
                               time: Date().timeIntervalSince1970, replies: 0, ip: nil, sec: mySec,
                               parent: top, replyTo: to)
-        if let top { replies[top, default: []].insert(local, at: 0) } else { items.insert(local, at: 0) }
+        var tx = Transaction(); tx.disablesAnimations = true
+        withTransaction(tx) {
+            if let top { replies[top, default: []].insert(local, at: 0) } else { items.insert(local, at: 0) }
+            draft = ""; replyTo = nil; replyParent = nil; sendErr = nil; draftMentions = []
+        }
+        draftSaveTask?.cancel()
         DYCommentDraftStore.remove(currentDraftKey)
-        draft = ""; replyTo = nil; replyParent = nil; sendErr = nil
         clearCommentImage()
         inputFocused = false
         await deliver(localID)
@@ -6355,7 +6380,8 @@ struct DYCommentPanel: View {
                 image = job.uploaded
             }
             let c = try await bridge.publishComment(aweme.id, text: job.text, replyID: job.top,
-                                                    replyToReplyID: job.replyTo, image: image)
+                                                    replyToReplyID: job.replyTo, image: image,
+                                                    mentions: job.mentions)
             replaceLocal(localID, with: c, top: job.top)
             pending[localID] = nil
             if job.top == nil { total += 1 }
@@ -6386,6 +6412,7 @@ struct DYCommentPanel: View {
         removeLocal(localID)
         replyTo = job.replyTarget; replyParent = job.replyTarget == nil ? nil : (job.top == job.replyTarget?.id ? nil : job.top)
         draft = job.text; imageDraft = job.imageDraft; imageUploaded = job.uploaded
+        draftMentions = job.mentions
         inputFocused = true
     }
 

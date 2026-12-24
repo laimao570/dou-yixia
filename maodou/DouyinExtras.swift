@@ -54,6 +54,8 @@ struct DYFriend: Codable, Identifiable, Hashable {
     let name: String
     let avatar: String?
     let secUid: String
+    /// 数字 uid（字符串形态）：评论 @ 的 text_extra 实体必须带，缺了服务端把 @ 剥掉只剩纯文本
+    var uid: String = ""
 }
 private struct DYFriendPage: Decodable { let status: Int; let items: [DYFriend]; let cursor: String; let hasMore: Bool }
 
@@ -156,9 +158,10 @@ extension DouyinBridge {
     }
 
     func selfProfile() async throws -> DYUser {
+        if let u = selfProfileCache { return u }
         let d = try await call(Self.selfJS, args: [:])
         let r = try JSONDecoder().decode(DYUserResp.self, from: d)
-        if let u = r.user, !u.secUid.isEmpty { return u }
+        if let u = r.user, !u.secUid.isEmpty { selfProfileCache = u; selfSecCache = u.secUid; return u }
         // 只有抖音明确回了「未登录」才说未登录：以前超时 / 断网 / 403 / 风控空包也报「抖音未登录」
         // 「我的」据此自动弹登录页、评论恢复页判成登录作废——隔天冷启动网络一慢，用户就以为每天都被退出了
         if r.status < 0 { throw DYError.bad("读取账号资料超时或网络不通，请稍后重试") }
@@ -368,14 +371,16 @@ extension DouyinBridge {
     /// 回复楼中楼：replyID = 一级评论 cid，replyToReplyID = 被回复的那条楼中楼 cid（网页 publishCommentItem 同款）
     /// image：已经传到 ImageX 的评论图片（`uploadCommentImage` 的结果）。带图时正文可以为空；一次一张（网页同款）
     func publishComment(_ awemeID: String, text: String, replyID: String? = nil, replyToReplyID: String? = nil,
-                        image: DYImageXUploadResult? = nil, meta: DYCommentMeta? = nil) async throws -> DYComment {
+                        image: DYImageXUploadResult? = nil, meta: DYCommentMeta? = nil,
+                        mentions: [DYCommentMention] = []) async throws -> DYComment {
         // enterFrom 留空 = 网页路径按签名页当前地址自己判断；原生路径 referer 是视频页，固定 video_detail
         let meta = meta ?? DYCommentTiming.meta(awemeID, enterFrom: "")
         let args: [String: Any] = ["id": awemeID, "text": text, "reply": replyID ?? "0", "replyTo": replyToReplyID ?? "0",
                                    "imgUri": image?.uri ?? "", "imgW": String(image?.width ?? 0),
                                    "imgH": String(image?.height ?? 0), "imgFmt": image?.format ?? "",
                                    "sendCell": String(meta.sendCellMS), "videoCell": String(meta.videoCellMS),
-                                   "enterFrom": meta.enterFrom]
+                                   "enterFrom": meta.enterFrom,
+                                   "textExtra": DYCommentMention.textExtraJSON(text: text, mentions: mentions)]
         DYLiveModel.log("DDSEND comment meta send=\(meta.sendCellMS) video=\(meta.videoCellMS) from=\(meta.enterFrom)")
         let operationID = UUID().uuidString
         DYLiveModel.log("DDSEND comment op=\(operationID) phase=prepare")
@@ -387,7 +392,7 @@ extension DouyinBridge {
             let identity = try? await selfProfile()
             let t0 = Date().timeIntervalSince1970
             switch await DYNative.publishComment(awemeID, text: text, replyID: replyID, replyToReplyID: replyToReplyID,
-                                                 meta: meta, ticketWeb: web, op: operationID) {
+                                                 meta: meta, ticketWeb: web, op: operationID, mentions: mentions) {
             case .sent(let c):
                 DYLiveModel.log("DDSEND comment op=\(operationID) phase=acknowledged via=native")
                 return c
@@ -419,7 +424,7 @@ extension DouyinBridge {
                 case .passed:
                     if DYNativeTicket.hasTicket { await DYCookieJar.shared.pullFromWebKit(tag: "comment") }
                     switch await DYNative.publishComment(awemeID, text: text, replyID: replyID, replyToReplyID: replyToReplyID,
-                                                         meta: meta, ticketWeb: web, op: operationID) {
+                                                         meta: meta, ticketWeb: web, op: operationID, mentions: mentions) {
                     case .sent(let c):
                         DYLiveModel.log("DDSEND comment op=\(operationID) phase=acknowledged via=native-after-verify")
                         return c
@@ -656,7 +661,7 @@ extension DouyinBridge {
     // 字段与顺序照官方网页客户端：两个耗时报真实毫秒，粘贴标记与排序标记每条都带
     const body = new URLSearchParams({ aweme_id: id, comment_send_celltime: String((typeof sendCell !== 'undefined' && sendCell) || '0'),
                                        comment_video_celltime: String((typeof videoCell !== 'undefined' && videoCell) || '0'),
-                                       one_level_comment_rank: '-1', paste_edit_method: 'non_paste', text: text, text_extra: '[]' });
+                                       one_level_comment_rank: '-1', paste_edit_method: 'non_paste', text: text, text_extra: (typeof textExtra === 'string' && textExtra) ? textExtra : '[]' });
     if (reply && reply !== '0') { body.set('reply_id', reply); body.set('reply_to_reply_id', (replyTo && replyTo !== '0') ? replyTo : '0'); }
     // 带图：网页评论框传完图后往 body 里多放这几个字段；不带图时请求形状不变
     const hasImage = typeof imgUri === 'string' && imgUri !== '';
@@ -864,12 +869,13 @@ extension DouyinBridge {
     """#
 
     static let atListJS = #"""
-    const r = await req('GET', '/aweme/v1/web/familiar/atlist/?' + q({ count: '20', cursor: cursor, scene: 'comment' }));
+    const r = await req('GET', '/aweme/v1/web/familiar/atlist/?' + q({ count: '50', cursor: cursor, scene: 'comment' }));
     const d = parse(r.t) || {};
     const arr = (d.user_list || []).filter(u => u).map(u => ({
       name: u.nickname || '',
       avatar: first(u.avatar_thumb) || first(u.avatar_168x168) || first(u.avatar_300x300),
-      secUid: u.sec_uid || ''
+      secUid: u.sec_uid || '',
+      uid: u.id_str || (typeof u.uid === 'string' ? u.uid : Number.isSafeInteger(u.uid) ? String(u.uid) : '')
     }));
     return JSON.stringify({ status: r.s, items: arr, cursor: String(d.cursor || 0), hasMore: !!d.has_more });
     """#
@@ -877,7 +883,7 @@ extension DouyinBridge {
     static let followingJS = #"""
     const r = await req('GET', '/aweme/v1/web/user/following/list/?' + q({ sec_user_id: sec, count: '30', cursor: cursor, offset: cursor, source_type: '1' }));
     const d = parse(r.t) || {};
-    const arr = (d.followings || []).filter(u => u).map(u => ({ name: u.nickname || '', avatar: first(u.avatar_thumb) || first(u.avatar_medium), secUid: u.sec_uid || '' }));
+    const arr = (d.followings || []).filter(u => u).map(u => ({ name: u.nickname || '', avatar: first(u.avatar_thumb) || first(u.avatar_medium), secUid: u.sec_uid || '', uid: u.id_str || (typeof u.uid === 'string' ? u.uid : Number.isSafeInteger(u.uid) ? String(u.uid) : '') }));
     return JSON.stringify({ status: r.s, items: arr, cursor: String(d.cursor || 0), hasMore: !!d.has_more });
     """#
 

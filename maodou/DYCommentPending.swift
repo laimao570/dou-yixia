@@ -8,6 +8,34 @@ struct DYCommentUnconfirmed: LocalizedError {
     var errorDescription: String? { message }
 }
 
+/// 评论里 @ 的一个人：发送时要组 text_extra 实体（start/end/type:0/user_id/sec_uid），
+/// 只发「@昵称」纯文本服务端不认、对方收不到提醒（官方同款四件套，缺一剥 @）。
+struct DYCommentMention: Equatable {
+    let name: String
+    let uid: String
+    let secUid: String
+
+    /// 按最终正文里「@昵称」的实际位置（UTF-16 偏移，end 不含尾）组 text_extra JSON。
+    /// 昵称已被用户删掉/改掉的跳过；uid 或 secUid 缺一个也跳过（带不全反而被剥）。
+    static func textExtraJSON(text: String, mentions: [DYCommentMention]) -> String {
+        guard !mentions.isEmpty else { return "[]" }
+        let ns = text as NSString
+        var searchFrom = 0
+        var out: [[String: Any]] = []
+        for m in mentions where !m.uid.isEmpty && !m.secUid.isEmpty && !m.name.isEmpty {
+            let needle = "@" + m.name
+            let r = ns.range(of: needle, options: [], range: NSRange(location: searchFrom, length: ns.length - searchFrom))
+            guard r.location != NSNotFound else { continue }
+            out.append(["start": r.location, "end": r.location + r.length, "type": 0,
+                        "user_id": m.uid, "sec_uid": m.secUid])
+            searchFrom = r.location + r.length
+        }
+        guard !out.isEmpty, let d = try? JSONSerialization.data(withJSONObject: out),
+              let s = String(data: d, encoding: .utf8) else { return "[]" }
+        return s
+    }
+}
+
 /// 一条还没被抖音确认的本地评论
 struct DYPendingSend {
     enum State: Equatable {
@@ -29,6 +57,8 @@ struct DYPendingSend {
     /// 「改一改」时把回复目标还给输入框
     let replyTarget: DYComment?
     let sentAt: Double
+    /// 这条里 @ 的人（重发/改一改都要原样带回）
+    var mentions: [DYCommentMention] = []
     var state: State = .sending
 }
 

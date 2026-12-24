@@ -33,14 +33,17 @@ struct ODNotice: Codable, Identifiable, Equatable {
 /// 新条目 id 没读过 → 通知入口亮红点；popup=false 不弹窗打扰。
 enum DDUpdateNotices {
     static let all: [ODNotice] = [
-        ODNotice(id: "update-1.5.5", title: "\(DDBrand.displayName) 1.5.5 更新",
+        ODNotice(id: "update-1.5.6", title: "\(DDBrand.displayName) 1.5.6 更新",
                  body: """
 本次更新：
 【修复】
+· 评论 @ 对方能收到了
+· 评论 @ 人物顺序与官方一致
 · 视频下滑后评论区跟随当前视频，不再停在上一条
 · 刷着刷着闪退已修：长刷自动回收内存
 · 卡退重进不再自动续播卡退前的视频
 【优化】
+· 发评论不再卡顿
 · 悬浮按钮先动先拖，按住不动才呼出外圈
 · 历史反复点开返回卡退已修
 """, date: "2026-12-24", popup: false)
