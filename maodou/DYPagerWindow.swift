@@ -34,12 +34,21 @@ struct DYPagerStack<Page: View>: View {
     static var shiftDelay: TimeInterval { 0.45 }
 
     var body: some View {
-        // 惰性分页：每帧只重建可见的 1–2 页（之前非惰性版本每帧把已挂载页全部重建，实测主线程一帧掉到 35–45ms）
+        // 真窗口挂载：只给当前条前后各 1 条建真页面（播放器/弹幕/音频引擎），其余轻量占位。
+        // 以前注释写窗口、代码却是 LazyVStack 全表建页：历史/喜欢整表每条一个 PlayerPage，
+        // Lazy 回收不保证及时，返回时 onDisappear 不一定逐页触发，反复进出播放器与解码会话叠加卡退。
+        let center = items.firstIndex { $0.id == currentID } ?? 0
         LazyVStack(spacing: 0) {
-            ForEach(items) { item in
-                page(item)
-                    .ddContainerRelativeFrame(pageAxes)
-                    .id(item.id)
+            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                Group {
+                    if abs(index - center) <= 1 {
+                        page(item)
+                    } else {
+                        DYPagerPlaceholder(item: item, showsCover: abs(index - center) <= 3)
+                    }
+                }
+                .ddContainerRelativeFrame(pageAxes)
+                .id(item.id)
             }
         }
     }

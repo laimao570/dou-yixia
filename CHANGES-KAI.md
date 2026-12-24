@@ -1,6 +1,11 @@
 # 猫抖 改动说明（Kai 版）
 
-只保留最新版本 **1.5.6**。命名标准：Release 标题「猫抖 版本号」不带改版次数，双包包名 `maodou-版本号-unsigned.ipa`（iOS 26）/ `maodou-ios15-版本号-unsigned.ipa`（iOS 15，猫抖 for iOS15）不带 build 号。更新说明按「修复 / 优化 / 新增」分类。
+只保留最新版本 **1.5.7**。命名标准：Release 标题「猫抖 版本号」不带改版次数，双包包名 `maodou-版本号-unsigned.ipa`（iOS 26）/ `maodou-ios15-版本号-unsigned.ipa`（iOS 15，猫抖 for iOS15）不带 build 号。更新说明按「修复 / 优化 / 新增」分类。
+
+## 1.5.7
+
+### 修复
+- 历史反复进出卡退深修（2026-12-24 洋洋视频：历史反复点开同一条/返回，问题依旧，1.5.5 单预热池未根治）：深挖——DYPagerWindow 注释写窗口挂载，代码却是 LazyVStack 全表建页，历史整表每条一个 DYVideoPage（PlayerPage+DYDanmakuModel+音频控制器各一份），Lazy 回收不保证及时、fullScreenCover 返回时 onDisappear 不保证逐页触发 teardown，播放器/解码会话/弹幕任务随进出次数叠加；DYListPlayer 关闭只关预热池，音频引擎/预解码/边下边播登记等各页自己收。改：DYPagerStack 真窗口挂载（当前±1 真页面、±3 封面占位、其余黑占位，关注流同口径）；DYListPlayer onDisappear 硬拆 DDAudioEngineHub.pauseAll+DDAudioPreloadPool.clear+DYStreamStore.scheduleTrim；我的/搜索点开 guard open==nil 防重入叠开。真机未验证（需历史反复进出十次以上实测）。说明只留最新 1.5.7 build58。
 
 ## 1.5.6
 

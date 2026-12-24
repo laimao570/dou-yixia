@@ -1750,6 +1750,11 @@ struct DYListPlayer: View {
             scrollEndTask?.cancel()
             pageTasks.forEach { $0.cancel() }; pageTasks = []
             preloader.close()
+            // 关闭硬拆：不等各页 onDisappear 逐个触发，音频引擎与边下边播登记立刻回收，
+            // 反复进出历史/喜欢/收藏不再叠加解码会话与缓冲（1.5.5 单池未根治的另一半）
+            DDAudioEngineHub.shared.pauseAll()
+            DDAudioPreloadPool.shared.clear()
+            DYStreamStore.shared.scheduleTrim()
             if hardStopOnDismiss {
                 // 关掉分享视频：播放器拆掉的同时，把音频引擎和会话一并停掉，
                 // 否则无缝音频引擎还在出声（以前返回后声音继续响）
@@ -2516,6 +2521,7 @@ struct DYSearchScreen: View {
     }
 
     private func openVideo(_ model: DYPagedModel, _ i: Int) {
+        guard open == nil else { return }
         state.presentsVideo = true
         open = DYListTarget(title: "搜索：\(state.keyword)", items: model.items, start: i, model: model)
     }
@@ -3010,6 +3016,7 @@ struct DYMineScreen: View {
                            onRemove: kind == .later ? { a in Task { await removeLater(a, from: m) } } : nil,
                            onRefresh: { await pullRefresh(m) },
                            selection: managing && kind.supportsBatch ? $picked : nil) { i in
+                    guard open == nil else { return }
                     open = DYListTarget(title: kind.title, items: m.items, start: i, model: m)
                 }
                 .id(kind)
