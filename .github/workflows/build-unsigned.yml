@@ -16,10 +16,16 @@ jobs:
       - name: 选择 Xcode 并检查 iOS SDK
         run: |
           set -euo pipefail
-          CANDIDATE=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1 || true)
-          
-          [ -n "$CANDIDATE" ] || { echo "::error::runner 上没有 Xcode"; exit 1; }
-          sudo xcode-select -s "$CANDIDATE"
+          XCODE=/Applications/Xcode_27.1.app
+          if [ -d "$XCODE" ]; then
+            sudo xcode-select -s "$XCODE"
+          else
+            CURRENT=$(xcode-select -p)
+            XCODE=${CURRENT%/Contents/Developer}
+            echo "::warning::未找到 /Applications/Xcode_27.1.app，固定使用当前默认 Xcode: $XCODE"
+            sudo xcode-select -s "$XCODE"
+          fi
+          echo "固定使用 Xcode: $XCODE"
           xcodebuild -version
           SDK=$(xcrun --sdk iphoneos --show-sdk-version)
           echo "iphoneos SDK = $SDK"
