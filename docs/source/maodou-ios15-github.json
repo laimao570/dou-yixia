@@ -11,17 +11,17 @@
       "name": "猫抖 for iOS15",
       "bundleIdentifier": "com.maodouios15.app",
       "type": "1",
-      "version": "1.5.5",
-      "versionDate": "2026-12-24T10:14:21Z",
-      "versionDescription": "猫抖 for iOS15 1.5.5\n修复：下滑后评论区跟随当前视频，不再串上一个视频的评论。\n修复：长刷闪退，内存累积回收、缓存全部封顶。\n修复：历史反复进出视频卡退桌面，预热池只保留一个活跃。\n修复：卡退重进不再自动续播卡退前的视频。\n优化：悬浮按钮先动先拖，静止长按才呼出外圈。\n未签名 IPA，需要自行签名安装。非抖音官方，仅供个人学习交流。",
+      "version": "1.5.7",
+      "versionDate": "2026-12-24T11:18:32Z",
+      "versionDescription": "猫抖 for iOS15 1.5.7\n修复：历史反复点开/返回卡退，分页只给当前条前后各一条建真页面，其余轻量封面占位，滑到再建。\n修复：列表播放页关闭硬拆，音频引擎/预解码/边下边播登记关闭即回收，点开防重入不叠开。\n修复：评论 @ 带完整标识送达，对方能收到提醒；@ 人物顺序对齐官方朋友列表。\n优化：发评论卡顿，草稿防抖落盘、资料缓存，上屏不再顿。\n未签名 IPA，需要自行签名安装。非抖音官方，仅供个人学习交流。",
       "subtitle": "多种方式刷抖音 · 布局一 / 布局二 / 布局三 / 布局四",
       "localizedDescription": "猫抖 for iOS15：多种方式刷抖音。布局一、布局二、布局三、布局四四种首页布局，真实官方数据，兼容 iOS 15 起（原 dou 两下改名，覆盖安装数据不丢）。安装包为未签名 IPA，需要用自己的证书签名后安装。非抖音官方，仅供个人学习交流。",
       "lock": "0",
-      "downloadURL": "https://github.com/laimao570/maodou/releases/download/v1.5.5/maodou-ios15-1.5.5-unsigned.ipa",
+      "downloadURL": "https://github.com/laimao570/maodou/releases/download/v1.5.7/maodou-ios15-1.5.7-unsigned.ipa",
       "isLanZouCloud": "0",
       "iconURL": "https://raw.githubusercontent.com/laimao570/maodou/main/maodou/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "tintColor": "1677FF",
-      "size": "27167201"
+      "size": "27173440"
     }
   ]
 }
