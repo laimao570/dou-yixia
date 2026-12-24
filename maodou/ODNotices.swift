@@ -33,16 +33,15 @@ struct ODNotice: Codable, Identifiable, Equatable {
 /// 新条目 id 没读过 → 通知入口亮红点；popup=false 不弹窗打扰。
 enum DDUpdateNotices {
     static let all: [ODNotice] = [
-        ODNotice(id: "update-1.5.7", title: "\(DDBrand.displayName) 1.5.7 更新",
+        ODNotice(id: "update-1.5.8", title: "\(DDBrand.displayName) 1.5.8 更新",
                  body: """
 本次更新：
-【修复】
-· 历史反复点开返回卡退深修：只挂当前条前后各一条真页面，其余封面占位
-· 播放页关闭立刻拆音频与缓冲，不再叠加
-· 点开防重入，不叠开播放页
-· 评论 @ 带完整标识，对方能收到提醒；@ 人物顺序对齐官方
 【优化】
-· 发评论不再卡顿
+· 去掉原布局二和布局三，原布局四改名布局二
+· 冷启动默认布局一，以前停在原布局二/三自动回布局一
+【新增】
+· 顶部五板块：推荐 / 精选 / 关注 / 关注直播 / 直播（按 MyDouyin 板块），两布局同口径；精选走官方精选流，关注直播只看关注主播开播
+· 布局二融合版：故事圈下动态海报，海报下滑展开沉浸全屏
 """, date: "2026-12-24", popup: false)
     ]
 }

@@ -251,6 +251,11 @@ extension DouyinBridge {
         return r
     }
 
+    /// 精选（MyDouyin 同口径）：官方 module/feed，cursor 为 refresh_index。
+    func picksFeed(cursor: String) async throws -> (items: [DYAweme], cursor: String, hasMore: Bool) {
+        try await list(Self.picksJS, ["cursor": cursor])
+    }
+
     /// 评论表情列表（抖音官方表情包，214 个；displayName 形如 [微笑]，发送时就发这个文本）
     func emojiList() async -> [DYEmoji] {
         guard let d = try? await call(Self.emojiJS, args: [:], attempts: 2),
@@ -858,6 +863,14 @@ extension DouyinBridge {
       return a;
     }).filter(Boolean);
     return pack(r, d, arr, d.cursor, d.has_more);
+    """#
+
+    static let picksJS = listTail + #"""
+    if (typeof sdkReady === 'function') await sdkReady(6000);
+    const n = Math.max(1, parseInt(cursor || '0', 10) || 1);
+    const r = await req('POST', '/aweme/v2/web/module/feed/?' + q({ module_id: '3003101', count: '20', refresh_index: String(n), refer_type: '10', pull_type: n <= 1 ? '0' : '2', awemePcRecRawData: '{"is_client":false}' }), '');
+    const d = parse(r.t) || {};
+    return pack(r, d, d.aweme_list, String(n + 1), d.has_more);
     """#
 
     static let emojiJS = #"""
@@ -4239,6 +4252,21 @@ final class DYPagedModelHolder: ObservableObject {
         sub = nil
         m = nil
         objectWillChange.send()
+    }
+}
+
+
+/// 精选分页模型延迟创建（与关注 holder 同口径）
+@MainActor
+final class DYPicksModelHolder: ObservableObject {
+    private var m: DYPagedModel?
+    private var sub: Any?
+    func model(_ b: DouyinBridge) -> DYPagedModel {
+        if let m { return m }
+        let n = DYPagedModel { cur in try await b.picksFeed(cursor: cur) }
+        sub = n.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+        m = n
+        return n
     }
 }
 

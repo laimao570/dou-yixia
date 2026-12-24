@@ -1,6 +1,15 @@
 # 猫抖 改动说明（Kai 版）
 
-只保留最新版本 **1.5.7**。命名标准：Release 标题「猫抖 版本号」不带改版次数，双包包名 `maodou-版本号-unsigned.ipa`（iOS 26）/ `maodou-ios15-版本号-unsigned.ipa`（iOS 15，猫抖 for iOS15）不带 build 号。更新说明按「修复 / 优化 / 新增」分类。
+只保留最新版本 **1.5.8**。命名标准：Release 标题「猫抖 版本号」不带改版次数，双包包名 `maodou-版本号-unsigned.ipa`（iOS 26）/ `maodou-ios15-版本号-unsigned.ipa`（iOS 15，猫抖 for iOS15）不带 build 号。更新说明按「修复 / 优化 / 新增」分类。
+
+## 1.5.8
+
+### 优化
+- 去掉原布局二和布局三、原布局四改名布局二（2026-12-24 洋洋）：DDHomeLayout 只留 douyin（布局一）/ins（布局二，原四），删 youtubeList/bilibiliGrid 与 DDYouTubeCard/DDBilibiliCard；底栏布局菜单 allCases 自动只剩两项，设置亮点改两种布局，冷启动 resetForLaunch 默认布局一，旧存档 bilibili/youtube rawValue 解析失败回退布局一。说明只留最新 1.5.8 build59。
+
+### 新增
+- 顶部五板块（2026-12-25 洋洋：按 MyDouyin 布局）：查 margbug01/MyDouyin 源码 dyChannels 为推荐/App推荐/精选/关注/关注直播/直播/历史/我的，洋洋只要五板块。DDHomeSection 改 recommend/picks/follow/followLive/live，两布局同口径，朋友板块去掉、关注不再剔互关；精选 bridge.picksFeed 走官方 POST /aweme/v2/web/module/feed/ module_id=3003101（MyDouyin Picks 同口径，借鉴机制未抄代码），关注直播复用 fetchFollowLive 时间线，点开整间交接。真机未验证。
+- 布局融合A（2026-12-25 洋洋选定）：布局二故事圈下复用布局一动态海报 heroCarousel（随机小画幅横屏完整画面、点标题进视频/点其他换一条），海报 simultaneousGesture 纵向占优下滑>72pt openHero 整条交接进布局一沉浸全屏、一次拖动只开一次，返回主页常驻回布局二原位（沉浸内上滑仍切下一条，不抢）；syncHeroPlayback 两布局共用且与卡片预览互斥，刷新两布局都换海报，iPad 海报宽封顶760。只留布局一/二。真机未验证（下滑与下拉刷新/滚动手势竞争需实测）。
 
 ## 1.5.7
 

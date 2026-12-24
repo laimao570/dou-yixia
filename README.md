@@ -27,20 +27,24 @@ iPhone / iPad 原生第三方抖音客户端 · 一套代码双包：猫抖（iO
 
 ## 🆕 最新版本更新
 
-### `v1.5.7`
+### `v1.5.8`
 
-一套代码双包同号发布：iOS 26 设备下 `maodou-1.5.7-unsigned.ipa`（猫抖），
-iOS 15–25 设备下 `maodou-ios15-1.5.7-unsigned.ipa`（猫抖 for iOS15）。
+一套代码双包同号发布：iOS 26 设备下 `maodou-1.5.8-unsigned.ipa`（猫抖），
+iOS 15–25 设备下 `maodou-ios15-1.5.8-unsigned.ipa`（猫抖 for iOS15）。
 
-### 修复
+### 优化
 
-- 历史反复点开/返回卡退深修：分页真窗口挂载，只给当前条前后各一条建真页面（播放器/弹幕/音频），其余轻量封面占位；以前整表建页、返回不逐页销毁，反复进出叠加解码会话
-- 列表播放页关闭硬拆音频引擎/预解码/边下边播登记，点开防重入不叠开
+- 去掉原布局二和布局三，原布局四改名布局二；冷启动默认布局一
+
+### 新增
+
+- 顶部五板块：推荐 / 精选 / 关注 / 关注直播 / 直播（按 MyDouyin 板块），两布局同口径；精选走官方精选流，关注直播只看关注主播开播
+- 布局二融合版：故事圈 + 动态海报 + 大卡片流，海报下滑展开沉浸全屏，返回回原位
 
 ## 目录
 
 - [一、全量功能清单（附入口与用法）](#一全量功能清单附入口与用法)
-  - [1. 四种排列与统一视频页](#1-四种排列与统一视频页)
+  - [1. 两种排列与统一视频页](#1-四种排列与统一视频页)
   - [2. 流畅度与播放](#2-流畅度与播放)
   - [3. 消息与群聊](#3-消息与群聊)
   - [4. 智能推荐](#4-智能推荐)
@@ -55,7 +59,7 @@ iOS 15–25 设备下 `maodou-ios15-1.5.7-unsigned.ipa`（猫抖 for iOS15）。
 
 ## 一、全量功能清单（附入口与用法）
 
-### 1. 四种排列与统一视频页
+### 1. 两种排列与统一视频页
 
 主体还是抖音，只换主页排列。默认布局一，底栏「布局」切换；底栏「首页 / 消息 / 发现 / 我的」。
 
@@ -63,9 +67,7 @@ iOS 15–25 设备下 `maodou-ios15-1.5.7-unsigned.ipa`（猫抖 for iOS15）。
 <colgroup><col width="24%"><col width="52%"><col width="24%"></colgroup>
 <tr><th align="left" nowrap>功能模块</th><th align="left" nowrap>说明</th><th align="left" nowrap>入口</th></tr>
 <tr><td valign="top" nowrap><b>布局一（默认）</b></td><td valign="top" nowrap>大海报 + 缩略图，海报点标题进视频、点其他区域换一条，点封面预览、全屏</td><td valign="top" nowrap>底栏「布局」</td></tr>
-<tr><td valign="top" nowrap><b>布局二</b></td><td valign="top" nowrap>双列卡片，一屏多看</td><td valign="top" nowrap>底栏「布局」</td></tr>
-<tr><td valign="top" nowrap><b>布局三</b></td><td valign="top" nowrap>单列大卡片</td><td valign="top" nowrap>底栏「布局」</td></tr>
-<tr><td valign="top" nowrap><b>布局四</b></td><td valign="top" nowrap>Ins 样式：故事圈 + 大卡片流</td><td valign="top" nowrap>底栏「布局」</td></tr>
+<tr><td valign="top" nowrap><b>布局二</b></td><td valign="top" nowrap>融合版：故事圈 + 动态海报（下滑展开沉浸）+ 大卡片流</td><td valign="top" nowrap>底栏「布局」</td></tr>
 <tr><td valign="top" nowrap><b>统一视频页</b></td><td valign="top" nowrap>同一沉浸页，返回停原位</td><td valign="top" nowrap>点任意卡片</td></tr>
 <tr><td valign="top" nowrap><b>三频道共用排列</b></td><td valign="top" nowrap>推荐 / 朋友 / 直播同一套</td><td valign="top" nowrap>底栏「发现」</td></tr>
 </table>
