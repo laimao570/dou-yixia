@@ -1,5 +1,6 @@
 // 私信聊天记录原生显示：消息由 imapi 原生读取（get_by_conversation），气泡由 App 自己画。
 // 输入框仍是原生 DYChatComposer，发送经后台私信网页的输入框（抖音只放行网页输入框发出的私信）。
+import AVFoundation
 import CryptoKit
 import SwiftUI
 
@@ -508,6 +509,25 @@ struct DYChatBubbleRow: View, Equatable {
             }
             .buttonStyle(.plain)
             .accessibilityLabel("视频 " + title)
+        case .voice(let url, let duration):
+            DYVoiceBubble(url: url, duration: duration, mine: mine)
+        case .card(let title, let subtitle, let cover, let link):
+            Button { if let link { UIApplication.shared.open(link) } } label: {
+                VStack(alignment: .leading, spacing: 6) {
+                    if let cover { media(cover, w: 16, h: 9, maxSide: 220, corner: 10) }
+                    if !title.isEmpty { Text(title).font(.footnote.weight(.semibold)).lineLimit(3).multilineTextAlignment(.leading) }
+                    if !subtitle.isEmpty { Text(subtitle).font(.caption).lineLimit(3).multilineTextAlignment(.leading).opacity(0.75) }
+                    if link != nil { Text("点开查看").font(.caption2).opacity(0.6) }
+                }
+                .foregroundStyle(Color.black)
+                .padding(10)
+                .frame(maxWidth: 240, alignment: .leading)
+                .background(mine ? Color(red: 0.584, green: 0.925, blue: 0.412) : Color.white,
+                            in: DYWeChatBubbleShape(mine: mine))
+            }
+            .buttonStyle(.plain)
+            .disabled(link == nil)
+            .accessibilityLabel(title)
         case .recalled:
             Text("消息已撤回").font(.caption).foregroundStyle(DDPalette.textSecondary)
         case .system(let t):
@@ -707,5 +727,43 @@ struct DYWeChatBubbleShape: Shape {
         p.addQuadCurve(to: CGPoint(x: x0 + r, y: rect.minY), control: CGPoint(x: x0, y: rect.minY))
         p.closeSubpath()
         return p
+    }
+}
+
+
+/// 语音气泡：点按播放/暂停，时长来自消息字段（拿不到就不显示秒数）
+struct DYVoiceBubble: View {
+    let url: URL?
+    let duration: Int
+    let mine: Bool
+    @State private var player: AVPlayer?
+    @State private var playing = false
+    var body: some View {
+        Button {
+            guard let url else { return }
+            if playing { player?.pause(); playing = false; return }
+            if player == nil {
+                try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+                try? AVAudioSession.sharedInstance().setActive(true)
+                player = AVPlayer(url: url)
+                NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime,
+                                                       object: player?.currentItem, queue: .main) { _ in playing = false }
+            }
+            player?.seek(to: .zero); player?.play(); playing = true
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: playing ? "pause.fill" : "play.fill")
+                Image(systemName: "waveform")
+                if duration > 0 { Text("\(duration)″").font(.footnote) }
+            }
+            .foregroundStyle(Color.black)
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .frame(minWidth: 110, alignment: mine ? .trailing : .leading)
+            .background(mine ? Color(red: 0.584, green: 0.925, blue: 0.412) : Color.white,
+                        in: DYWeChatBubbleShape(mine: mine))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(duration > 0 ? "语音 \(duration) 秒" : "语音")
+        .onDisappear { player?.pause(); playing = false }
     }
 }

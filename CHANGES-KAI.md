@@ -1,6 +1,11 @@
 # 猫抖 改动说明（Kai 版）
 
-只保留最新版本 **1.6.0**。命名标准：Release 标题「猫抖 版本号」不带改版次数，双包包名 `maodou-版本号-unsigned.ipa`（iOS 26）/ `maodou-ios15-版本号-unsigned.ipa`（iOS 15，猫抖 for iOS15）不带 build 号。更新说明按「修复 / 优化 / 新增」分类。
+只保留最新版本 **1.6.1**。命名标准：Release 标题「猫抖 版本号」不带改版次数，双包包名 `maodou-版本号-unsigned.ipa`（iOS 26）/ `maodou-ios15-版本号-unsigned.ipa`（iOS 15，猫抖 for iOS15）不带 build 号。更新说明按「修复 / 优化 / 新增」分类。
+
+## 1.6.1
+
+### 修复
+- 私信「暂不支持的消息类型」（2026-12-25 洋洋截图）：根源 DYNativeIM.Body 只认文字700/表情500段/图片2701-2704/视频卡800段/11054-55/10500/100140 等，语音（url_list douyin-user-audio-file/*.mpeg）、位置（poi_name/poi_address）、链接/名片/文件卡、content 嵌套字符串化 JSON 等不在表里且兜底字段没命中就整条 unsupported 占位。1.6.1 build62 本地（独立副本 ~/workspace/maodou-161，基于 1.6.0，不干扰其编译推送）：嵌套 content/data/payload 摊平；通用兜底递归抽链接/标题/封面——语音气泡点按播放（AVPlayer+时长）、位置/链接/文件/名片卡标题封面可点开、图片/表情变体、未知分享文本/封面；会话预览与聊天搜索同步。截图那几条具体 aweType 无样本不能断定（日志 DDIMTYPE 有 type/awe/keys），需真机装上看是否还原、语音能否播。本地无 Swift 工具链未编译。
 
 ## 1.6.0
 

@@ -132,6 +132,8 @@ struct DYChatSearchPanel: View {
             case .video(_, _, let title, let author, _, _):
                 return title.localizedCaseInsensitiveContains(q) || author.localizedCaseInsensitiveContains(q)
             case .system(let t): return t.localizedCaseInsensitiveContains(q)
+            case .card(let title, let subtitle, _, _):
+                return title.localizedCaseInsensitiveContains(q) || subtitle.localizedCaseInsensitiveContains(q)
             default: return false
             }
         }.reversed())

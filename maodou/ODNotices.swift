@@ -33,13 +33,11 @@ struct ODNotice: Codable, Identifiable, Equatable {
 /// 新条目 id 没读过 → 通知入口亮红点；popup=false 不弹窗打扰。
 enum DDUpdateNotices {
     static let all: [ODNotice] = [
-        ODNotice(id: "update-1.6.0", title: "\(DDBrand.displayName) 1.6.0 更新",
+        ODNotice(id: "update-1.6.1", title: "\(DDBrand.displayName) 1.6.1 更新",
                  body: """
 本次更新：
-【优化】
-· 默认融合首页去掉动态海报块，打开就是五板块 + 故事圈 + 大卡流；布局一海报保留
-【新增】
-· 推荐备用数据源：网页推荐重复或异常时自动换 App 推荐，设置可手动选自动 / 网页 / App；不新增板块，换源仍不混关注、已看去重
+【修复】
+· 私信暂不支持的消息类型：语音可点按播放，位置/链接/文件/名片卡显示标题封面可点开，未知分享尽量显示文本/封面，不再整条只剩占位
 """, date: "2026-12-25", popup: false)
     ]
 }

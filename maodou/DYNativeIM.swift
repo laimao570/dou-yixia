@@ -169,12 +169,25 @@ struct DYIMMessage: Equatable, Identifiable {
         /// 私信图片：服务端存的是 AES-256-GCM 加密文件，skey 为十六进制密钥（同官方 imageDecryptor）
         case image(url: URL?, width: Int, height: Int, skey: String)
         case video(itemID: String, cover: URL?, title: String, author: String, width: Int, height: Int)
+        case voice(url: URL?, duration: Int)
+        /// 通用卡片（位置/链接/名片/文件/未知分享）：有封面显封面，有链接可点开
+        case card(title: String, subtitle: String, cover: URL?, link: URL?)
         case recalled
         case system(String)
         case unsupported(Int)
     }
     var body: Body {
-        let o = json
+        var o = json
+        // 有些类型把真正内容塞在 content/data 等字段的字符串化 JSON 里，顶层只有 aweType/壳字段：
+        // 先把嵌套层摊平（顶层已有键优先），否则这类消息只能落到「暂不支持」
+        for key in ["content", "data", "message_content", "payload", "extra"] {
+            if let str = o[key] as? String, let d = str.data(using: .utf8),
+               let inner = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] {
+                for (k, v) in inner where o[k] == nil { o[k] = v }
+            } else if let inner = o[key] as? [String: Any] {
+                for (k, v) in inner where o[k] == nil { o[k] = v }
+            }
+        }
         let awe = (o["aweType"] as? NSNumber)?.intValue ?? Int(o["aweType"] as? String ?? "") ?? 0
         func url(_ key: String) -> URL? {
             let d = o[key] as? [String: Any]
@@ -251,6 +264,66 @@ struct DYIMMessage: Equatable, Identifiable {
             if let tip = (o["tips"] as? String) ?? (o["hint_content"] as? String), !tip.isEmpty {
                 return .system(Self.renderTemplate(tip, json: o) ?? "")
             }
+            // —— 通用兜底（1.6.1）：未知 aweType 不再整条丢弃，按字段形状尽量还原 ——
+            // 递归收集所有 http(s) 链接与常见文本字段
+            var allURLs: [String] = []
+            var fields: [String: String] = [:]
+            func walk(_ any: Any, _ depth: Int) {
+                guard depth < 6 else { return }
+                if let d = any as? [String: Any] {
+                    for (k, v) in d {
+                        if let str = v as? String {
+                            if fields[k] == nil, !str.isEmpty { fields[k] = str }
+                            if str.hasPrefix("http://") || str.hasPrefix("https://") { allURLs.append(str) }
+                        } else if let arr = v as? [String] {
+                            for str in arr where str.hasPrefix("http") { allURLs.append(str) }
+                            walk(v, depth + 1)
+                        } else { walk(v, depth + 1) }
+                    }
+                } else if let a = any as? [Any] { for v in a { walk(v, depth + 1) } }
+            }
+            walk(o, 0)
+            func isAudio(_ u: String) -> Bool {
+                let l = u.lowercased()
+                return l.contains("douyin-user-audio-file") || [".mpeg", ".mp3", ".m4a", ".aac", ".opus", ".wav", ".amr"].contains { l.contains($0) }
+            }
+            func isImage(_ u: String) -> Bool {
+                let l = u.lowercased()
+                return l.contains("douyinpic") || l.contains("douyin-user-image-file") || [".jpg", ".jpeg", ".png", ".webp", ".gif"].contains { l.contains($0) }
+            }
+            // 语音：url_list 里是 douyin-user-audio-file/*.mpeg（公开抓包样本形状），时长字段名各版本不一
+            if let audio = allURLs.first(where: isAudio) {
+                var dur = int("duration")
+                if dur == 0 { dur = int("audio_duration") }
+                if dur == 0 { dur = int("duration_ms") / 1000 }
+                if dur > 3600 { dur /= 1000 }
+                return .voice(url: URL(string: audio), duration: dur)
+            }
+            let cover = allURLs.first(where: isImage).flatMap(URL.init(string:))
+            // 位置：poi_name/poi_address + cover_info.resource_url（公开抓包样本形状）
+            if let poi = fields["poi_name"], !poi.isEmpty {
+                return .card(title: "[位置] " + poi, subtitle: fields["poi_address"] ?? "", cover: cover, link: nil)
+            }
+            // 图片/表情变体：带 skey 的加密图或普通图片链接
+            if let img = cover, fields["skey"] != nil || o["resource_url"] != nil || fields["image_id"] != nil {
+                return .image(url: img, width: int("cover_width"), height: int("cover_height"), skey: fields["skey"] ?? "")
+            }
+            if let img = cover, fields["display_name"] != nil || fields["package_id"] != nil {
+                return .sticker(url: img, width: int("width"), height: int("height"))
+            }
+            // 链接/分享/文件/名片卡：标题类字段 + 封面/链接，点开链接
+            let title = ["content_title", "card_title", "title", "share_title", "file_name", "filename", "display_name", "nickname", "name"]
+                .compactMap { fields[$0] }.first { !$0.isEmpty } ?? ""
+            let subtitle = ["description", "card_desc", "desc", "subtitle", "summary", "content_name", "push_detail"]
+                .compactMap { fields[$0] }.first { !$0.isEmpty && $0 != title } ?? ""
+            let link = allURLs.first { !isImage($0) && !isAudio($0) }.flatMap(URL.init(string:))
+            if !title.isEmpty, cover != nil || link != nil || !subtitle.isEmpty {
+                let prefix = fields["file_name"] != nil || fields["filename"] != nil ? "[文件] " : ""
+                return .card(title: prefix + title, subtitle: subtitle, cover: cover, link: link)
+            }
+            if let img = cover { return .image(url: img, width: int("cover_width"), height: int("cover_height"), skey: "") }
+            if !title.isEmpty { return .text(title) }
+            if let link { return .card(title: "[链接]", subtitle: link.host ?? "", cover: nil, link: link) }
             return .unsupported(awe)
         }
     }
@@ -355,6 +428,8 @@ struct DYIMMessage: Equatable, Identifiable {
         case .sticker: "[表情]"
         case .image: "[图片]"
         case .video(_, _, let title, _, _, _): title.isEmpty ? "[视频]" : "[视频] " + title
+        case .voice(_, let d): d > 0 ? "[语音] \(d)″" : "[语音]"
+        case .card(let title, _, _, _): title.isEmpty ? "[卡片]" : title
         case .recalled: "[已撤回]"
         case .system(let t): t.isEmpty ? "[消息]" : t
         case .unsupported: "[消息]"
@@ -1289,7 +1364,7 @@ final class DYNativeIM {
                 let types = Set(msgs.map(\.type)).sorted().map(String.init).joined(separator: ",")
                 DYLiveModel.log("DDIMREAD msgs conv=\(c.id.suffix(6)) type=\(c.type) n=\(msgs.count) mine=\(mine) text=\(texts) types=\(types)")
                 let kinds = msgs.map { m -> String in
-                    switch m.body { case .text: "t"; case .sticker: "s"; case .image: "i"; case .video: "v"; case .recalled: "r"; case .system: "y"; case .unsupported(let a): "u\(a)" }
+                    switch m.body { case .text: "t"; case .sticker: "s"; case .image: "i"; case .video: "v"; case .voice: "a"; case .card: "c"; case .recalled: "r"; case .system: "y"; case .unsupported(let a): "u\(a)" }
                 }.joined(separator: ",")
                 let page2 = try? await DYNativeIM.shared.messagePage(c, before: msgs.map(\.index).min() ?? 0, limit: 20)
                 DYLiveModel.log("DDIMREAD kinds=\(kinds) idx=\(msgs.map(\.index).min() ?? 0)..\(msgs.map(\.index).max() ?? 0) page2=\(page2?.messages.count ?? -1) more=\(page2?.hasMore ?? false)")
