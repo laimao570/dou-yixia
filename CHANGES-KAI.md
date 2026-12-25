@@ -1,6 +1,11 @@
 # 猫抖 改动说明（Kai 版）
 
-只保留最新版本 **1.6.2**。命名标准：Release 标题「猫抖 版本号」不带改版次数，双包包名 `maodou-版本号-unsigned.ipa`（iOS 26）/ `maodou-ios15-版本号-unsigned.ipa`（iOS 15，猫抖 for iOS15）不带 build 号。更新说明按「修复 / 优化 / 新增」分类。
+只保留最新版本 **1.6.3**。命名标准：Release 标题「猫抖 版本号」不带改版次数，双包包名 `maodou-版本号-unsigned.ipa`（iOS 26）/ `maodou-ios15-版本号-unsigned.ipa`（iOS 15，猫抖 for iOS15）不带 build 号。更新说明按「修复 / 优化 / 新增」分类。
+
+## 1.6.3
+
+### 修复
+- 登录老掉溯源（2026-12-25 洋洋问）：本地 1.6.3 build64（独立副本 ~/workspace/maodou-163，基于 1.6.2，未推送）。嫌疑排序：①1.6.2 新增 App 源把网页 sessionid/sid_tt 等登录 cookie 带到模拟小米安卓设备（aid=1128）上用，同一登录同时出现在网页指纹与安卓指纹，抖音易判异设备/异地作废会话——已改 App 源只匿名（仅 store-region 访客 cookie），代价不按账号个性化（MyDouyin 本只实测匿名）；②refreshCurrentSnapshot 以前只看有 sessionid 就每 5 分钟覆盖 Keychain 快照，当前 cookie 串成别的账号/访客时会盖掉好快照——已加 uid_tt 身份核对，不一致跳过；③自动恢复冷却 1 小时太长且过期 cookie 灌入假装成功——冷却改 10 分钟、过期过滤并记日志；④DYSessionWatch 新增 sessionid 轮换指纹日志（哈希不记原值）区分被清/被换。已排除：缓存清理只清 Disk/Memory/FetchCache 不动 cookie；后台网页 logout 已有内容规则拦截；Keychain 快照+自愈已在。签名安装换 bundle/证书会丢 Keychain 与网站数据属系统行为。诚实标注：服务端是否作废、哪条链路触发，无真机日志（DDSESSION/DDACCOUNT/DDAPPFEED）不能断定；本地无 Swift 工具链未编译。
 
 ## 1.6.2
 

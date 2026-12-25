@@ -9,8 +9,10 @@
 //   回到 DYFeedModel 同一套 allowedRecommendations + unseen 过滤。
 //
 // 诚实标注（真机验证前都不算数）：
-// - 登录 cookie（sessionid/sid_tt 等）会随请求带上，理论上按账号个性化，
-//   但 MyDouyin 只实测过匿名会话，登录个性化未验证；
+// - 1.6.3 起 App 源只匿名拉取，绝不带网页登录 cookie：同一份网页 sessionid
+//   同时出现在网页指纹和模拟安卓设备上，抖音容易判异设备/异地并作废登录，
+//   这是「登录老掉」最可疑的新增因素。代价是 App 源不按账号个性化
+//   （MyDouyin 本来也只实测过匿名会话）；
 // - 抖音若对 App 源要求验证（2154/10000），这里没有验证页，只能稍后重试，
 //   自动模式回落网页推荐，不刷空列表；
 // - App 源清晰度档多为 H.265（含 ByteVC1），iPhone 可硬解，个别档名 _2
@@ -154,18 +156,15 @@ final class DDAppFeedClient {
     }()
 
     private static let profileKey = "douyin_app_feed_profile_v1"
-    private static let authCookieNames: Set<String> = [
-        "sessionid", "sessionid_ss", "sid_tt", "sid_guard", "uid_tt", "uid_tt_ss",
-        "passport_csrf_token", "passport_csrf_token_default", "odin_tt", "ttwid",
-        "passport_fe_beating_status", "store-region", "store-region-src",
-    ]
+    /// 只带地区类访客 cookie，登录身份 cookie 一律不带（见文件头 1.6.3 说明）。
+    private static let guestCookieNames: Set<String> = ["store-region", "store-region-src"]
 
     /// 拉一批 App 推荐。pullDown=true 且会话已开始时走 pull_type=1 刷新，
     /// 否则冷启动 0 / 续拉 2。空批（全被会话去重）最多续拉 4 页凑批。
     func fetch(pullDown: Bool) async throws -> (items: [DYAweme], hasMore: Bool) {
         let cookies = await DYNativeCookies.load().map
-        let auth = cookies.filter { Self.authCookieNames.contains($0.key) && !$0.value.isEmpty }
-        let key = (cookies["sessionid"] ?? "") + "|" + (cookies["sid_tt"] ?? "")
+        let auth = cookies.filter { Self.guestCookieNames.contains($0.key) && !$0.value.isEmpty }
+        let key = "anon"
         lock.lock()
         if loginKey != key {
             loginKey = key
@@ -185,7 +184,7 @@ final class DDAppFeedClient {
             collected.append(contentsOf: page.items)
             if collected.count >= 6 || !hasMore { break }
         }
-        DYLiveModel.log("DDAPPFEED ok items=\(collected.count) hasMore=\(hasMore) login=\(!auth.isEmpty)")
+        DYLiveModel.log("DDAPPFEED ok items=\(collected.count) hasMore=\(hasMore) login=anon")
         return (collected, hasMore)
     }
 

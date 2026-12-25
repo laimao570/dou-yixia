@@ -33,11 +33,11 @@ struct ODNotice: Codable, Identifiable, Equatable {
 /// 新条目 id 没读过 → 通知入口亮红点；popup=false 不弹窗打扰。
 enum DDUpdateNotices {
     static let all: [ODNotice] = [
-        ODNotice(id: "update-1.6.2", title: "\(DDBrand.displayName) 1.6.2 更新",
+        ODNotice(id: "update-1.6.3", title: "\(DDBrand.displayName) 1.6.3 更新",
                  body: """
 本次更新：
-【新增】
-· App 推荐真接入：以前选 App 数据源会提示不可用、回网页推荐，现在按抖音 App 端推荐流真拉取，网页推荐重复时自动换 App 推荐，设置里也可手动选；异常仍自动回网页，不刷空
+【修复】
+· 登录老掉：App 推荐源不再把网页登录状态带到模拟安卓设备上用，只匿名拉取，避免抖音判异设备作废登录；账号快照刷新先核对身份不串号覆盖，自动恢复更快
 """, date: "2026-12-25", popup: false)
     ]
 }

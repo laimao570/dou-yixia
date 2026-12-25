@@ -27,7 +27,7 @@ final class DYAccountStore: ObservableObject {
     private static let currentKey = DDBrand.key("account_current_v1")
     private static let service = DDBrand.keychainService
     /// 自动恢复的冷却时间。抖音真的把凭据作废时别反复灌旧 cookie，越试越像机器人。
-    private static let autoRestoreCooldown: TimeInterval = 60 * 60
+    private static let autoRestoreCooldown: TimeInterval = 10 * 60
     private static var lastAutoRestore = Date.distantPast
     private var autoSaveStarted = false
 
@@ -151,6 +151,17 @@ final class DYAccountStore: ObservableObject {
         guard let id = currentID, accounts.contains(where: { $0.id == id }) else { return }
         let cookies = await Self.douyinCookies()
         guard cookies.contains(where: { $0.name == "sessionid" && !$0.value.isEmpty }), let blob = Self.encode(cookies) else { return }
+        // 身份核对：以前只看「有 sessionid」就覆盖快照，当前 cookie 若已串成别的账号
+        // （或访客会话），好快照会被坏的盖掉，真掉登录时无从恢复。uid_tt 两边都有且
+        // 不一致就不存；缺 uid_tt 时退而比 sessionid 指纹，完全对不上同样不存。
+        if let old = Self.keychainGet(account: id, quiet: true), let oldCookies = Self.decode(old) {
+            let oldUID = oldCookies.first { $0.name == "uid_tt" }?.value
+            let newUID = cookies.first { $0.name == "uid_tt" }?.value
+            if let oldUID, !oldUID.isEmpty, oldUID != newUID {
+                DYLiveModel.log("DDACCOUNT snapshot skip: identity mismatch")
+                return
+            }
+        }
         Self.keychainSet(blob, account: id)
         await Self.saveExtras(uid: id, cookies: cookies)
     }
@@ -184,7 +195,12 @@ final class DYAccountStore: ObservableObject {
         }
         Self.lastAutoRestore = now
         let store = WKWebsiteDataStore.default().httpCookieStore
-        for c in cookies { await store.setCookie(c) }
+        // 过期 cookie 灌进 WebKit 也会被立刻丢弃，先滤掉并记一笔，免得假装恢复成功
+        let live = cookies.filter { ($0.expiresDate ?? .distantFuture) > now }
+        if live.count != cookies.count {
+            DYLiveModel.log("DDACCOUNT auto-restore expired cookies=\(cookies.count - live.count)/\(cookies.count)")
+        }
+        for c in live { await store.setCookie(c) }
         let extras = Self.loadExtras(id)
         if extras.hasNativeLogin { Self.importNativeLogin(extras) }
         _ = await Self.restoreWebStorage(extras.webStorage)

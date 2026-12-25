@@ -107,7 +107,18 @@ final class DYSessionWatch: NSObject, WKHTTPCookieStoreObserver {
             }
         } else if (before == nil) != (now == nil) {
             DYLiveModel.log("DDSESSION sessionid \(now == nil ? "gone" : "present") suppressed=\(suppressed > 0 || loginScreenOpen)")
+        } else if let before, let now, before != now {
+            // sessionid 被换成另一个值（服务端续期轮换 / 别的页面重登）：只记哈希指纹不记原值，
+            // 掉登录时靠这行区分「被清掉」还是「被换掉后新值又失效」
+            DYLiveModel.log("DDSESSION sessionid rotated fp=\(Self.fingerprint(before))->\(Self.fingerprint(now)) suppressed=\(suppressed > 0 || loginScreenOpen)")
         }
+    }
+
+    /// 日志用指纹：FNV-1a 短哈希，只用来看是不是同一个值，不含凭据本身
+    nonisolated static func fingerprint(_ s: String) -> String {
+        var h: UInt64 = 0xcbf29ce484222325
+        for b in s.utf8 { h = (h ^ UInt64(b)) &* 0x100000001b3 }
+        return String(format: "%08x", UInt32(truncatingIfNeeded: h))
     }
 
     /// 只有「原来有登录、现在没了、又不是 App 自己做的」才算登录被弄丢
