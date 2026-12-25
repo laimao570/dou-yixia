@@ -21,7 +21,7 @@ enum DDHomeLayout: String, CaseIterable, Identifiable {
     case douyin, ins
     static let key = DDBrand.key("home_layout_v1")
     /// 第十四轮追加：设置 → 界面模式开关。打开（默认）= 允许模式切换，各界面左上角
-    /// 显示模式切换按钮；关闭 = 左上角不显示，并固定抖音模式（设置里关时切回抖音，
+    /// 显示模式切换按钮；关闭 = 左上角不显示，并固定布局二融合首页（设置里关时切回布局二，
     /// 避免停在哔哩哔哩/YouTube 又没有返回入口）。设置页本身不再能直接切换模式。
     static let switchEnabledKey = DDBrand.key("layout_switch_enabled_v1")
     /// 点直播卡跳沉浸页直播频道时发的通知（userInfo["channel"] = follow/live/recommend）
@@ -55,11 +55,13 @@ enum DDHomeLayout: String, CaseIterable, Identifiable {
         case .ins: Color(red: 0.85, green: 0.25, blue: 0.55)
         }
     }
-    /// 第十四轮追加：每次冷启动默认抖音，不记上次模式。本次运行内仍可从左上角
-    /// 模式菜单（设置开关打开时）切换到哔哩哔哩或 YouTube；下次打开 App 时在根视图构建前重置回抖音。
-    /// 旧版“一次性切到 YouTube”的迁移标记与待提示状态一并清掉，避免再弹旧提示。
+    /// 洋洋 2026-12-25：融合A做进默认首页——每次冷启动直接布局二融合首页
+    /// （五板块顶部+故事圈+动态海报+大卡流），不记上次模式；本次运行内仍可
+    /// 从底栏「布局」切布局一，下次打开在根视图构建前重置回布局二。
+    /// 旧存档（原布局二/三 rawValue）解析失败同样回退布局二。
+    /// 旧版迁移标记与待提示状态一并清掉，避免再弹旧提示。
     static func resetForLaunch(_ d: UserDefaults = .standard) {
-        d.set(douyin.rawValue, forKey: key)
+        d.set(ins.rawValue, forKey: key)
         d.removeObject(forKey: DDBrand.key("home_layout_youtube_applied"))
         d.removeObject(forKey: DDBrand.key("home_layout_notice"))
     }
@@ -86,7 +88,7 @@ enum DDHomeLayout: String, CaseIterable, Identifiable {
 /// 第十三轮：界面模式切换入口——主界面圆形液态玻璃按钮（当前模式图标），
 /// 点开大圆角玻璃下拉菜单（标题「界面模式」+ 三行图标/名称，选中打勾），
 /// 点选即切换并收起。第十四轮追加：设置 → 界面模式改成开关（默认打开），
-/// 关闭后本按钮在所有界面都不显示、固定抖音模式；设置页不再能直接切换。
+/// 关闭后本按钮在所有界面都不显示、固定布局二融合首页；设置页不再能直接切换。
 /// 第十四轮修正：按钮统一左上角（卡片主页/沉浸页/经典/简洁极简同一位置）；从卡片主页点进沉浸页时
 /// 菜单里多一项「返回」，替代沉浸页左侧独立返回圆钮，点返回退出沉浸回主页。
 struct DDLayoutModeButton: View {
@@ -96,7 +98,7 @@ struct DDLayoutModeButton: View {
     /// 洋洋大改：主页左上角按钮下放到下方功能区「我的」后面，
     /// dock=true 时是底栏胶囊内一项（图标+「布局」），菜单向上弹。
     var dock = false
-    @AppStorage(DDHomeLayout.key) private var raw = DDHomeLayout.douyin.rawValue
+    @AppStorage(DDHomeLayout.key) private var raw = DDHomeLayout.ins.rawValue
     @AppStorage(DDHomeLayout.switchEnabledKey) private var switchEnabled = true
     @State private var open = false
     /// 菜单刚被系统点外关闭的时刻：点锚点时系统先关菜单、按钮动作后到，
@@ -104,10 +106,10 @@ struct DDLayoutModeButton: View {
     @State private var lastDismissedAt = Date.distantPast
     /// 观察功能区显隐：退场时布局菜单同步退场（ddOnChange 靠视图失效触发）
     @ObservedObject private var bottomBarReveal = DYBottomBarReveal.shared
-    private var current: DDHomeLayout { DDHomeLayout(rawValue: raw) ?? .douyin }
+    private var current: DDHomeLayout { DDHomeLayout(rawValue: raw) ?? .ins }
 
     var body: some View {
-        // 开关关闭：左上角不显示（此时已固定抖音，不需要返回入口）
+        // 开关关闭：左上角不显示（此时已固定布局二融合首页，不需要返回入口）
         if switchEnabled {
             Button {
                 if open { open = false }
@@ -1033,33 +1035,10 @@ struct DDLayoutHomeView: View {
 
     @ViewBuilder
     private var channelContent: some View {
-        // Netflix：海报+五板块常驻，某页签空/加载中只在页签下方提示，
-        // 整页不被空状态替换（否则朋友为空时连切回全部的页签都没了）。
-        if layout == .douyin {
-            homeScroll
-        } else if displayItems.isEmpty {
-            // 空状态也要能下拉刷新（朋友页不放重试按钮，下拉就是重试）
-            ScrollView {
-                VStack(spacing: 12) {
-                    if sectionLoading {
-                        ProgressView().tint(fg)
-                        Text(loadingText).font(.footnote).foregroundStyle(subFg)
-                    } else {
-                        Text(sectionError ?? emptyText).font(.footnote).foregroundStyle(subFg)
-                            .multilineTextAlignment(.center).padding(.horizontal, 32)
-                        Button("重试") { retry() }
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(layout.accent)
-                    }
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.top, 180)
-            }
-            .ddScrollBounceBehavior(.always, axes: .vertical)
-            .refreshable { await Task { await refresh() }.value }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            homeScroll
-        }
+        // 融合默认首页（洋洋 2026-12-25）：两布局都常驻 homeScroll，
+        // 某板块空/加载中只在海报下方提示，故事圈与海报不被整页空状态吞掉，
+        // 五板块页签也始终可切。空状态在 insList / ncatHome 内呈现。
+        homeScroll
     }
 
     private var homeScroll: some View {
@@ -1207,6 +1186,20 @@ struct DDLayoutHomeView: View {
 
     private var insList: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
+            if storyItems.isEmpty, followHolder.model(bridge).loading {
+                // 故事圈加载占位：关注流回来前先占位，不让融合首页顶部塌掉
+                HStack(spacing: 14) {
+                    ForEach(0..<6, id: \.self) { _ in
+                        VStack(spacing: 5) {
+                            Circle().fill(DDPalette.card).frame(width: 64, height: 64)
+                            Capsule().fill(DDPalette.card).frame(width: 36, height: 8)
+                        }
+                    }
+                }
+                .padding(.horizontal, 16).padding(.vertical, 10)
+                .accessibilityHidden(true)
+                Rectangle().fill(DDPalette.separator).frame(height: 0.5)
+            }
             if !storyItems.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 14) {
@@ -1240,6 +1233,23 @@ struct DDLayoutHomeView: View {
             // 返回回布局二原位（沉浸内上滑仍是切下一条，不抢手势）
             heroCarousel
                 .padding(.bottom, 6)
+            if displayItems.isEmpty {
+                // 板块空/加载中：只占海报下方，故事圈与海报保持常驻可下拉刷新
+                VStack(spacing: 12) {
+                    if sectionLoading {
+                        ProgressView().tint(fg)
+                        Text(loadingText).font(.footnote).foregroundStyle(subFg)
+                    } else {
+                        Text(sectionError ?? emptyText)
+                            .font(.footnote).foregroundStyle(subFg)
+                            .multilineTextAlignment(.center).padding(.horizontal, 32)
+                        Button("重试") { retry() }
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(layout.accent)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 36)
+            }
             ForEach(Array(displayItems.enumerated()), id: \.element.id) { index, item in
                 DDStableContent(key: [item.id, String(selectedCardID == item.id),
                                       String(previewPlayer.ready && previewPlayer.currentID == item.id),

@@ -2818,8 +2818,8 @@ struct DDImmersiveExitModifier: ViewModifier {
 struct DouyinFeedScreen: View {
     @Environment(\.colorScheme) private var scheme
     /// 首页界面排列（设置 → 界面模式）：第十六轮起抖音=一级推荐主页（每日推荐+分类行），
-    /// 点封面才进沉浸页；每次冷启动默认抖音
-    @AppStorage(DDHomeLayout.key) private var homeLayoutRaw = DDHomeLayout.douyin.rawValue
+    /// 点封面才进沉浸页；每次冷启动默认布局二融合首页
+    @AppStorage(DDHomeLayout.key) private var homeLayoutRaw = DDHomeLayout.ins.rawValue
     @StateObject private var shared = DYFeedShared()
     /// 信息流首页底栏跳沉浸页（Shorts/订阅/直播…）时的临时覆盖，返回钮回信息流；
     /// 不改用户的布局设置，沉浸页与信息流共用同一份 feed/bridge，不换一批视频。
@@ -2832,7 +2832,7 @@ struct DouyinFeedScreen: View {
     @State private var immersiveMounted = false
     @State private var immersiveCoverHeld = false
     @State private var immersiveEntering = false
-    private var homeLayout: DDHomeLayout { DDHomeLayout(rawValue: homeLayoutRaw) ?? .douyin }
+    private var homeLayout: DDHomeLayout { DDHomeLayout(rawValue: homeLayoutRaw) ?? .ins }
         /// 第十六轮：沉浸页只在点开封面（override）时可见，一级界面是推荐主页
     private var immersiveVisible: Bool { immersiveOverride }
 

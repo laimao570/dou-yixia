@@ -178,7 +178,7 @@ struct MaodouApp: App {
         DDBrandMigration.apply()
         DDChromeMode.migrateRetiredModes()
         DDNewDefaults.apply()
-        // 第十四轮追加：每次冷启动默认抖音模式，不记上次模式（本次运行内仍可切换）
+        // 洋洋 2026-12-25：每次冷启动默认布局二融合首页，不记上次模式（本次运行内仍可切布局一）
         DDHomeLayout.resetForLaunch()
         DispatchQueue.main.async { DYDebugSeed.applyIfPresent() }
         // 关于页「去关注」：在 猫抖双包自己的作者页里打开，不跳抖音官方 App

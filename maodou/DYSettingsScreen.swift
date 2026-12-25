@@ -14,7 +14,7 @@ struct DYSettingsScreen: View {
     @Environment(\.colorScheme) private var scheme
     @AppStorage(DDAppearance.key) private var appearance = DDAppearance.system.rawValue
     @AppStorage(DDGlassStyle.key) private var glassStyle = DDGlassStyle.frosted.rawValue
-    @AppStorage(DDHomeLayout.key) private var homeLayout = DDHomeLayout.douyin.rawValue
+    @AppStorage(DDHomeLayout.key) private var homeLayout = DDHomeLayout.ins.rawValue
     @AppStorage(DDHomeLayout.switchEnabledKey) private var layoutSwitchEnabled = true
     @AppStorage(DDRecommendRanker.enabledKey) private var smartRecommend = true
     @State private var showResetProfile = false
@@ -49,18 +49,18 @@ struct DYSettingsScreen: View {
                         .accessibilityIdentifier("settings.glassStyle")
                     }
                     // 第十四轮追加：这里不再能切换模式，改成开关——打开允许模式切换、
-                    // 各界面左上角显示模式切换按钮；关闭左上角不显示并固定抖音
+                    // 各界面左上角显示模式切换按钮；关闭左上角不显示并固定布局二融合首页
                     //（当前在哔哩哔哩/YouTube 时切回抖音，避免没有返回入口）。
                     DDSettingRow(icon: "rectangle.3.group.fill", tint: DDSettingTint.gray, title: "界面模式",
                                  subtitle: layoutSwitchEnabled
-                                     ? "允许切换 · 底栏胶囊「布局」切换，每次打开默认布局一"
-                                     : "已关闭 · 底栏不显示布局，固定布局一",
+                                     ? "允许切换 · 底栏胶囊「布局」切换，每次打开默认布局二融合首页"
+                                     : "已关闭 · 底栏不显示布局，固定布局二融合首页",
                                  expandableSubtitle: true) {
                         Toggle("界面模式", isOn: Binding(
                             get: { layoutSwitchEnabled },
                             set: { on in
                                 layoutSwitchEnabled = on
-                                if !on { homeLayout = DDHomeLayout.douyin.rawValue }
+                                if !on { homeLayout = DDHomeLayout.ins.rawValue }
                             }
                         )).labelsHidden().tint(Color(uiColor: .systemGreen)).ddNormalSwitch()
                             .accessibilityIdentifier("settings.layoutSwitch")

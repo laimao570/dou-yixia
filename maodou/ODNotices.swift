@@ -33,16 +33,14 @@ struct ODNotice: Codable, Identifiable, Equatable {
 /// 新条目 id 没读过 → 通知入口亮红点；popup=false 不弹窗打扰。
 enum DDUpdateNotices {
     static let all: [ODNotice] = [
-        ODNotice(id: "update-1.5.8", title: "\(DDBrand.displayName) 1.5.8 更新",
+        ODNotice(id: "update-1.5.9", title: "\(DDBrand.displayName) 1.5.9 更新",
                  body: """
 本次更新：
 【优化】
-· 去掉原布局二和布局三，原布局四改名布局二
-· 冷启动默认布局一，以前停在原布局二/三自动回布局一
-【新增】
-· 顶部五板块：推荐 / 精选 / 关注 / 关注直播 / 直播（按 MyDouyin 板块），两布局同口径；精选走官方精选流，关注直播只看关注主播开播
-· 布局二融合版：故事圈下动态海报，海报下滑展开沉浸全屏
-""", date: "2026-12-24", popup: false)
+· 融合版做进默认首页：打开直接是五板块顶部 + 故事圈 + 动态海报 + 大卡片流，海报下滑展开沉浸、返回回原位
+· 布局一保留，底栏「布局」可切换；每次打开默认融合首页
+· 板块加载中或为空时，故事圈和海报不再消失
+""", date: "2026-12-25", popup: false)
     ]
 }
 
