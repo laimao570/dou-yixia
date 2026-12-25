@@ -11,17 +11,17 @@
       "name": "猫抖 for iOS15",
       "bundleIdentifier": "com.maodouios15.app",
       "type": "1",
-      "version": "1.6.2",
-      "versionDate": "2026-12-25T07:01:49Z",
-      "versionDescription": "猫抖 for iOS15 1.6.2\n新增：App 推荐真接入——按抖音 App 端推荐流真拉取（匿名设备注册 + App 签名 + 官方推荐接口），网页推荐重复时自动换 App 推荐，也可在设置→推荐→推荐数据源手动选 App；App 源异常自动回网页，不刷空。推荐不混关注、已看去重与网页源一致。登录个性化效果、验证拦截、H.265 清晰度档需真机验证。\n未签名 IPA，需要自行签名安装。非抖音官方，仅供个人学习交流。",
+      "version": "1.6.3",
+      "versionDate": "2026-12-25T13:01:55Z",
+      "versionDescription": "猫抖 for iOS15 1.6.3\n修复：登录老掉——App 推荐源只匿名拉取，不再把网页登录状态带到模拟的安卓设备上，避免同一登录出现在两个设备指纹上被判异设备作废（代价：App 源不按账号个性化）；账号快照刷新前先核对身份，串号时不拿坏的覆盖好的；自动恢复冷却从 1 小时缩到 10 分钟，过期 cookie 不再假装恢复成功。登录是否还掉需真机验证。\n未签名 IPA，需要自行签名安装。非抖音官方，仅供个人学习交流。",
       "subtitle": "多种方式刷抖音 · 布局一 / 布局二",
       "localizedDescription": "猫抖 for iOS15：多种方式刷抖音。布局一、布局二两种首页布局，顶部推荐 / 精选 / 关注 / 关注直播 / 直播五板块，真实官方数据，兼容 iOS 15 起（原 dou 两下改名，覆盖安装数据不丢）。安装包为未签名 IPA，需要用自己的证书签名后安装。非抖音官方，仅供个人学习交流。",
       "lock": "0",
-      "downloadURL": "https://github.com/laimao570/maodou/releases/download/v1.6.2/maodou-ios15-1.6.2-unsigned.ipa",
+      "downloadURL": "https://github.com/laimao570/maodou/releases/download/v1.6.3/maodou-ios15-1.6.3-unsigned.ipa",
       "isLanZouCloud": "0",
       "iconURL": "https://raw.githubusercontent.com/laimao570/maodou/main/maodou/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "tintColor": "1677FF",
-      "size": "27210004"
+      "size": "27209596"
     }
   ]
 }
