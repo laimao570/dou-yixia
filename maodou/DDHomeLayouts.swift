@@ -40,7 +40,7 @@ enum DDHomeLayout: String, CaseIterable, Identifiable {
     var subtitle: String {
         switch self {
         case .douyin: "每日推荐"
-        case .ins: "故事海报大卡"
+        case .ins: "故事大卡"
         }
     }
     var symbol: String {
@@ -56,7 +56,7 @@ enum DDHomeLayout: String, CaseIterable, Identifiable {
         }
     }
     /// 洋洋 2026-12-25：融合A做进默认首页——每次冷启动直接布局二融合首页
-    /// （五板块顶部+故事圈+动态海报+大卡流），不记上次模式；本次运行内仍可
+    /// （五板块顶部+故事圈+大卡流），不记上次模式；本次运行内仍可
     /// 从底栏「布局」切布局一，下次打开在根视图构建前重置回布局二。
     /// 旧存档（原布局二/三 rawValue）解析失败同样回退布局二。
     /// 旧版迁移标记与待提示状态一并清掉，避免再弹旧提示。
@@ -849,7 +849,7 @@ struct DDLayoutHomeView: View {
             }
             prefetchCovers()
             feed.showToast("已刷新")
-            pickHeroVideo(force: true) // 布局一/二融合A共用动态海报，刷新换一条
+            if layout == .douyin { pickHeroVideo(force: true) } // 海报只在布局一，刷新换一条
         case .follow:
             let m = followHolder.model(bridge)
             let before = m.items.first?.id
@@ -1229,12 +1229,9 @@ struct DDLayoutHomeView: View {
                 }
                 Rectangle().fill(DDPalette.separator).frame(height: 0.5)
             }
-            // 融合A（洋洋选定）：故事圈下动态海报，下滑展开布局一沉浸全屏，
-            // 返回回布局二原位（沉浸内上滑仍是切下一条，不抢手势）
-            heroCarousel
-                .padding(.bottom, 6)
+            // 洋洋 2026-12-25 截图标记：默认融合首页去掉动态海报块，故事圈下直接大卡流
             if displayItems.isEmpty {
-                // 板块空/加载中：只占海报下方，故事圈与海报保持常驻可下拉刷新
+                // 板块空/加载中：只占故事圈下方，故事圈保持常驻可下拉刷新
                 VStack(spacing: 12) {
                     if sectionLoading {
                         ProgressView().tint(fg)
@@ -1369,8 +1366,8 @@ struct DDLayoutHomeView: View {
     /// 滚出/切 tab/进沉浸/退后台暂停保留缓冲。播放器本身无声，
     /// 界面不出现任何相关字样（洋洋要求）。
     private func syncHeroPlayback() {
-        // 融合A：布局一与布局二共用动态海报；任一预览卡接管时海报让路
-        guard previewActive, heroVisible,
+        // 动态海报只在布局一；默认融合首页（布局二）已去掉海报块，不后台播
+        guard layout == .douyin, previewActive, heroVisible,
               selectedPreviewID == nil, selectedCardID == nil,
               let item = heroVideoItem else {
             heroPlayer.pause()
@@ -1776,7 +1773,7 @@ struct DDLayoutHomeView: View {
         // 海报框按 16:9 横屏定高；画面完整等比显示（resizeAspect，
         // 不裁剪、不拉伸），4:3 等比例的空边由同图模糊垫底。
         // 点标题进详情、点其他区域全池随机换一个；与页面上下滑不冲突（拖动不触发 tap）。
-        let heroW = layout == .ins ? min(contentWidth, 760) : contentWidth
+        let heroW = contentWidth
         let heroH = min(max(heroW * 9 / 16, 200), 420)
         return ZStack(alignment: .bottomLeading) {
             if let item = heroVideoItem {

@@ -17,6 +17,7 @@ struct DYSettingsScreen: View {
     @AppStorage(DDHomeLayout.key) private var homeLayout = DDHomeLayout.ins.rawValue
     @AppStorage(DDHomeLayout.switchEnabledKey) private var layoutSwitchEnabled = true
     @AppStorage(DDRecommendRanker.enabledKey) private var smartRecommend = true
+    @AppStorage(DDRecommendSource.key) private var recommendSource = DDRecommendSource.auto.rawValue
     @State private var showResetProfile = false
     @AppStorage("douyin_danmaku_v1") private var danmakuEnabled = true
     @State private var danmakuExpanded = false
@@ -187,6 +188,17 @@ struct DYSettingsScreen: View {
                 }
 
                 DDGlassSection(title: "推荐") {
+                    DDSettingSegmentedRow(icon: "arrow.triangle.2.circlepath", tint: DDSettingTint.blue, title: "推荐数据源",
+                                 subtitle: (DDRecommendSource(rawValue: recommendSource) ?? .auto).subtitle,
+                                 expandableSubtitle: true) {
+                        Picker("推荐数据源", selection: $recommendSource) {
+                            ForEach(DDRecommendSource.allCases) { src in
+                                Text(src.title).tag(src.rawValue)
+                            }
+                        }
+                        .pickerStyle(.segmented)
+                        .accessibilityIdentifier("settings.recommendSource")
+                    }
                     DDSettingsHashtagRow()
                     DDSettingToggleRow(icon: "arrow.up.left.and.arrow.down.right", tint: DDSettingTint.blue, title: "横屏时只放横屏内容",
                                        subtitle: "横着拿或展开大屏时",

@@ -63,7 +63,7 @@ iOS 15–25 设备下 `maodou-ios15-1.5.9-unsigned.ipa`（猫抖 for iOS15）。
 <colgroup><col width="24%"><col width="52%"><col width="24%"></colgroup>
 <tr><th align="left" nowrap>功能模块</th><th align="left" nowrap>说明</th><th align="left" nowrap>入口</th></tr>
 <tr><td valign="top" nowrap><b>布局一</b></td><td valign="top" nowrap>大海报 + 缩略图，海报点标题进视频、点其他区域换一条，点封面预览、全屏</td><td valign="top" nowrap>底栏「布局」</td></tr>
-<tr><td valign="top" nowrap><b>布局二（默认）</b></td><td valign="top" nowrap>融合首页：五板块顶部 + 故事圈 + 动态海报（下滑展开沉浸）+ 大卡片流</td><td valign="top" nowrap>底栏「布局」</td></tr>
+<tr><td valign="top" nowrap><b>布局二（默认）</b></td><td valign="top" nowrap>融合首页：五板块顶部 + 故事圈 + 大卡片流（动态海报已去掉）</td><td valign="top" nowrap>底栏「布局」</td></tr>
 <tr><td valign="top" nowrap><b>统一视频页</b></td><td valign="top" nowrap>同一沉浸页，返回停原位</td><td valign="top" nowrap>点任意卡片</td></tr>
 <tr><td valign="top" nowrap><b>三频道共用排列</b></td><td valign="top" nowrap>推荐 / 朋友 / 直播同一套</td><td valign="top" nowrap>底栏「发现」</td></tr>
 </table>
@@ -205,6 +205,7 @@ open maodou.xcodeproj
 <tr><td valign="top" nowrap><a href="https://github.com/xianyulolo8/douyin-spark">xianyulolo8/douyin-spark</a></td><td valign="top" nowrap>私信结构思路借鉴</td><td valign="top" nowrap>借鉴</td></tr>
 <tr><td valign="top" nowrap><a href="https://github.com/jiajia2222/Moumusic">jiajia2222/Moumusic</a></td><td valign="top" nowrap>流畅度思路借鉴</td><td valign="top" nowrap>借鉴</td></tr>
 <tr><td valign="top" nowrap><a href="https://github.com/liuliuya2333/LiLite">liuliuya2333/LiLite（轻哩）</a></td><td valign="top" nowrap>借鉴</td><td valign="top" nowrap>借鉴</td></tr>
+<tr><td valign="top" nowrap><a href="https://github.com/margbug01/MyDouyin">margbug01/MyDouyin</a></td><td valign="top" nowrap>顶部五板块与 App 推荐备用源机制借鉴</td><td valign="top" nowrap>借鉴</td></tr>
 </table>
 
 猫抖以 [GPL-3.0](LICENSE) 发布。

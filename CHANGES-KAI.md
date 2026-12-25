@@ -1,6 +1,14 @@
 # 猫抖 改动说明（Kai 版）
 
-只保留最新版本 **1.5.9**。命名标准：Release 标题「猫抖 版本号」不带改版次数，双包包名 `maodou-版本号-unsigned.ipa`（iOS 26）/ `maodou-ios15-版本号-unsigned.ipa`（iOS 15，猫抖 for iOS15）不带 build 号。更新说明按「修复 / 优化 / 新增」分类。
+只保留最新版本 **1.6.0**。命名标准：Release 标题「猫抖 版本号」不带改版次数，双包包名 `maodou-版本号-unsigned.ipa`（iOS 26）/ `maodou-ios15-版本号-unsigned.ipa`（iOS 15，猫抖 for iOS15）不带 build 号。更新说明按「修复 / 优化 / 新增」分类。
+
+## 1.6.0
+
+### 优化
+- 默认融合首页去掉动态海报块（2026-12-25 洋洋截图标记故事圈下方黑色海报视频）：insList 不再渲染 heroCarousel，海报下滑沉浸随之去掉，故事圈+五板块+大卡流保留，布局一 ncatHome 海报保留；布局二副标题改「故事大卡」。本地未推送、真机未验证。
+
+### 新增
+- 推荐备用数据源（2026-12-25 洋洋主聊 Feed「试试」）：读 MyDouyin v0.4.12 实现——App 推荐走抖音 App 端 aid=1128 推荐流（opendy SDK：匿名设备注册、App 签名 X-Gorgon/X-Argus/X-Ladon、POST /aweme/v2/feed/ Protobuf、FeedSession pull_type/recent_gids 防重复），与网页流分开，网页重复时换刷。猫抖本地 1.6.0 build61（独立副本 ~/workspace/maodou-160，未推送，1.5.9 编译不受干扰）：不新增板块，DDRecommendSource 自动/网页/App 设置手动选，DDWebFeedHealth 连续两批新增占比<25% 判定网页重复自动切 App 源，ingestAppFeed 与网页同一套 allowedRecommendations+unseen（不混关注、已看去重），App 异常回网页+提示。**协议层未移植**：opendy 约 2400 行 Go（签名/注册/Protobuf/模型转换），盲移植 Swift 无本地编译验证大概率翻车，fetchAppFeed 目前诚实报错回落网页；需单独一轮移植+真机验证后才真正启用。借鉴署名 README 致谢加 MyDouyin。
 
 ## 1.5.9
 

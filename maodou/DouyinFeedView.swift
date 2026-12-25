@@ -1430,6 +1430,9 @@ final class DYFeedModel: ObservableObject {
     /// 是否已登录抖音（登录后推荐流才按账号个性化，点赞/收藏才能进账号）
     @Published var isLoggedIn = false
     private var hasMore = true
+    /// 推荐换源（1.6.0）：网页流健康度 + 本轮是否已切 App 源
+    private var webHealth = DDWebFeedHealth()
+    private var usingAppSource = false
     private let defaults: UserDefaults
     /// 切换界面模式（经典 ⇄ 默认/简洁/极简）会换一套根视图：当前条和各条进度记在模型上，
     /// 新根视图接着播同一条，不重新拉推荐（见 handoff()）。
@@ -1606,6 +1609,11 @@ final class DYFeedModel: ObservableObject {
         }
         var added = fill(want)
         announceFirstIfNeeded()
+        if DDRecommendSource.current == .app, added < want {
+            usingAppSource = true
+            added += await ingestAppFeed(want: want - added)
+            announceFirstIfNeeded()
+        }
         do {
             var pages = 0
             while added < want && pages < maxPages && (hasMore || items.isEmpty) {
@@ -1614,6 +1622,13 @@ final class DYFeedModel: ObservableObject {
                 pages += 1
                 let seen = Set(items.map(\.id)).union(pool.map(\.id))
                 let fresh = unseen(allowedRecommendations(r.items)).filter { a in !seen.contains(a.id) && (a.play != nil || !a.images.isEmpty || a.live != nil) }
+                // 网页流重复判定：连续两批新增占比太低，自动模式切 App 源补一批
+                if DDRecommendSource.current == .auto, !usingAppSource,
+                   webHealth.record(total: r.items.count, fresh: fresh.count) {
+                    usingAppSource = true
+                    let appAdded = await ingestAppFeed(want: want - added)
+                    if appAdded > 0 { added += appAdded; announceFirstIfNeeded() }
+                }
                 // 账号里已点赞/已收藏的，进页面就是选中态。
                 // 批量合并后一次赋值：逐条 insert 会让 @Published 连发、整屏跟着重算十几次
                 let newLiked = Set(fresh.filter { $0.userDigged == 1 }.map(\.id)).subtracting(liked)
@@ -1637,6 +1652,27 @@ final class DYFeedModel: ObservableObject {
             if !offlinePlayback, epoch == offlineEpoch, items.isEmpty { self.error = error.localizedDescription }
         }
         return added
+    }
+
+    /// App 推荐源补一批：与网页源同一套过滤（不混关注、已看去重、直播/广告开关）。
+    /// App 源异常诚实回落网页，不刷空列表。
+    private func ingestAppFeed(want: Int) async -> Int {
+        guard want > 0 else { return 0 }
+        do {
+            let r = try await DDAppRecommendFeed.fetch(pullDown: false)
+            let seen = Set(items.map(\.id)).union(pool.map(\.id))
+            let fresh = unseen(allowedRecommendations(r.items)).filter { a in !seen.contains(a.id) && (a.play != nil || !a.images.isEmpty || a.live != nil) }
+            guard !fresh.isEmpty else { return 0 }
+            DYSeenHistory.shared.markBatch(fresh.map(\.id))
+            pool.append(contentsOf: DDRecommendRanker.shared.rerank(fresh, recent: Array(items.suffix(12))))
+            showToast("已换 App 推荐")
+            return fill(want)
+        } catch {
+            usingAppSource = false
+            webHealth.reset()
+            showToast("App 推荐暂时不可用，已回网页推荐")
+            return 0
+        }
     }
 
     func reset() { items = []; hasMore = true; error = nil; pool = []; mixCredit = 1 - Self.portraitTarget }
