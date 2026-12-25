@@ -1611,7 +1611,7 @@ final class DYFeedModel: ObservableObject {
         announceFirstIfNeeded()
         if DDRecommendSource.current == .app, added < want {
             usingAppSource = true
-            added += await ingestAppFeed(want: want - added)
+            added += await ingestAppFeed(want: want - added, pullDown: pullDownRefresh)
             announceFirstIfNeeded()
         }
         do {
@@ -1656,10 +1656,10 @@ final class DYFeedModel: ObservableObject {
 
     /// App 推荐源补一批：与网页源同一套过滤（不混关注、已看去重、直播/广告开关）。
     /// App 源异常诚实回落网页，不刷空列表。
-    private func ingestAppFeed(want: Int) async -> Int {
+    private func ingestAppFeed(want: Int, pullDown: Bool = false) async -> Int {
         guard want > 0 else { return 0 }
         do {
-            let r = try await DDAppRecommendFeed.fetch(pullDown: false)
+            let r = try await DDAppRecommendFeed.fetch(pullDown: pullDown)
             let seen = Set(items.map(\.id)).union(pool.map(\.id))
             let fresh = unseen(allowedRecommendations(r.items)).filter { a in !seen.contains(a.id) && (a.play != nil || !a.images.isEmpty || a.live != nil) }
             guard !fresh.isEmpty else { return 0 }

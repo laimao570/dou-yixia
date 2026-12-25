@@ -5,9 +5,10 @@ import Foundation
 /// 网页版总是重复时换着刷。猫抖不新增板块，仍在「推荐」里换源：
 /// 自动（默认）= 网页流重复/异常时切 App 源，App 源异常回网页；
 /// 也可在设置手动选网页 / App。
-/// 注意：App 源协议层（设备注册 + App 签名 + Protobuf 解码，MyDouyin 里是
-/// opendy SDK 约 2400 行 Go）尚未移植验证，fetchAppFeed 目前诚实报错，
-/// 自动模式下会回落网页流，不会把推荐刷空。协议层单独一轮移植+真机验证后再启用。
+/// 1.6.2 起 App 源协议层已移植（DDAppRecommend.swift：匿名设备注册 +
+/// X-Gorgon/Argus/Ladon/Khronos 签名 + Protobuf 解码 + FeedSession 防重复，
+/// 借鉴 MyDouyin 机制）。登录个性化/验证拦截/H.265 档真机未验证，
+/// App 源异常仍诚实回落网页流，不会把推荐刷空。
 enum DDRecommendSource: String, CaseIterable, Identifiable {
     case auto, web, app
     var id: String { rawValue }
@@ -31,19 +32,14 @@ enum DDRecommendSource: String, CaseIterable, Identifiable {
     }
 }
 
-enum DDRecommendSourceError: LocalizedError {
-    case appFeedNotReady
-    var errorDescription: String? { "App 推荐源协议层待接入，先用网页推荐" }
-}
-
-/// App 推荐源入口：协议层移植完成后在这里接真实请求
+/// App 推荐源入口：真实请求在 DDAppRecommend.swift
 /// （POST /aweme/v2/feed/，pull_type 0 冷启动 / 1 刷新 / 2 续拉，
 /// recent_gids/show_ids 保最近 50 条防重复，与 MyDouyin FeedSession 同口径）。
 /// 返回条目仍走 DYFeedModel.allowedRecommendations + unseen，
 /// 保证推荐不混关注、已看去重与网页源一致。
 enum DDAppRecommendFeed {
     static func fetch(pullDown: Bool) async throws -> (items: [DYAweme], hasMore: Bool) {
-        throw DDRecommendSourceError.appFeedNotReady
+        try await DDAppFeedClient.shared.fetch(pullDown: pullDown)
     }
 }
 

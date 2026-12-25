@@ -33,11 +33,11 @@ struct ODNotice: Codable, Identifiable, Equatable {
 /// 新条目 id 没读过 → 通知入口亮红点；popup=false 不弹窗打扰。
 enum DDUpdateNotices {
     static let all: [ODNotice] = [
-        ODNotice(id: "update-1.6.1", title: "\(DDBrand.displayName) 1.6.1 更新",
+        ODNotice(id: "update-1.6.2", title: "\(DDBrand.displayName) 1.6.2 更新",
                  body: """
 本次更新：
-【修复】
-· 私信暂不支持的消息类型：语音可点按播放，位置/链接/文件/名片卡显示标题封面可点开，未知分享尽量显示文本/封面，不再整条只剩占位
+【新增】
+· App 推荐真接入：以前选 App 数据源会提示不可用、回网页推荐，现在按抖音 App 端推荐流真拉取，网页推荐重复时自动换 App 推荐，设置里也可手动选；异常仍自动回网页，不刷空
 """, date: "2026-12-25", popup: false)
     ]
 }

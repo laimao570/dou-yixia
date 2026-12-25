@@ -1,6 +1,11 @@
 # 猫抖 改动说明（Kai 版）
 
-只保留最新版本 **1.6.1**。命名标准：Release 标题「猫抖 版本号」不带改版次数，双包包名 `maodou-版本号-unsigned.ipa`（iOS 26）/ `maodou-ios15-版本号-unsigned.ipa`（iOS 15，猫抖 for iOS15）不带 build 号。更新说明按「修复 / 优化 / 新增」分类。
+只保留最新版本 **1.6.2**。命名标准：Release 标题「猫抖 版本号」不带改版次数，双包包名 `maodou-版本号-unsigned.ipa`（iOS 26）/ `maodou-ios15-版本号-unsigned.ipa`（iOS 15，猫抖 for iOS15）不带 build 号。更新说明按「修复 / 优化 / 新增」分类。
+
+## 1.6.2
+
+### 新增
+- App 推荐协议层移植（2026-12-25 洋洋批准「现在开始移植App协议层」）：基于 1.6.1 独立副本 ~/workspace/maodou-162，1.6.2 build63，本地未推送、不干扰 1.6.1 编译。新文件 maodou/DDAppRecommend.swift（借鉴 margbug01/MyDouyin opendy 机制，Apache-2.0，致谢已有，Swift 重写未抄代码）：匿名设备注册（log.snssdk.com/service/2/device_register/，tt 信封 AES-128-CBC+sha512+gzip，档案只存本机 UserDefaults）；App 签名 X-Gorgon 0404/X-Khronos/X-Ladon/X-Argus 551（Simon-128/256+SM3+AES-CBC）/X-SS-STUB；POST api3-normal-c.amemv.com/aweme/v2/feed/ aid=1128，Protobuf 解码（字段号同抖音 41.6.1 Wire 表，复用 DYLivePB 读取器）；FeedSession pull_type 0 冷启动/1 刷新/2 续拉、recent_gids/show_ids 保最近 50 条、last_req_id/cursor、会话内去重、换登录账号重置会话；登录 cookie（sessionid/sid_tt 等白名单）随请求带上；映射 DYAweme 选档口径与网页源 mapA 一致（dash/ByteVC2 排除、弱网档、重定向优先、gears/playFast/playSaver、图文实况、直播卡无 HLS/FLV 丢弃），回 DYFeedModel 同一套 allowedRecommendations+unseen（不混关注、已看去重、直播/广告开关）；空批最多续拉 4 页凑批，传输/429/5xx 重试一次，异常回网页+提示。诚实标注：MyDouyin 只实测匿名会话，登录个性化未验证；抖音要求验证（2154/10000）时无验证页只能稍后重试；清晰度多 H.265。本地无 Swift 工具链未编译，签名算法用 Python 镜像对 SM3 标准向量与参考实现逐项核对，真机待验：选 App 源能刷出、重复是否减少、登录个性化、验证拦截、播放档。
 
 ## 1.6.1
 

@@ -27,14 +27,14 @@ iPhone / iPad 原生第三方抖音客户端 · 一套代码双包：猫抖（iO
 
 ## 🆕 最新版本更新
 
-### `v1.6.1`
+### `v1.6.2`
 
-一套代码双包同号发布：iOS 26 设备下 `maodou-1.6.1-unsigned.ipa`（猫抖），
-iOS 15–25 设备下 `maodou-ios15-1.6.1-unsigned.ipa`（猫抖 for iOS15）。
+一套代码双包同号发布：iOS 26 设备下 `maodou-1.6.2-unsigned.ipa`（猫抖），
+iOS 15–25 设备下 `maodou-ios15-1.6.2-unsigned.ipa`（猫抖 for iOS15）。
 
-### 修复
+### 新增
 
-- 私信「暂不支持的消息类型」：语音可点按播放，位置/链接/文件/名片卡显示标题封面可点开，未知分享尽量显示文本/封面
+- App 推荐真接入：按抖音 App 端推荐流真拉取（匿名设备注册 + App 签名 + 官方推荐接口），网页推荐重复时自动换 App 推荐，设置→推荐→推荐数据源可手动选；App 源异常自动回网页。登录个性化、验证拦截、H.265 档需真机验证
 
 ## 目录
 
@@ -204,7 +204,7 @@ open maodou.xcodeproj
 <tr><td valign="top" nowrap><a href="https://github.com/xianyulolo8/douyin-spark">xianyulolo8/douyin-spark</a></td><td valign="top" nowrap>私信结构思路借鉴</td><td valign="top" nowrap>借鉴</td></tr>
 <tr><td valign="top" nowrap><a href="https://github.com/jiajia2222/Moumusic">jiajia2222/Moumusic</a></td><td valign="top" nowrap>流畅度思路借鉴</td><td valign="top" nowrap>借鉴</td></tr>
 <tr><td valign="top" nowrap><a href="https://github.com/liuliuya2333/LiLite">liuliuya2333/LiLite（轻哩）</a></td><td valign="top" nowrap>借鉴</td><td valign="top" nowrap>借鉴</td></tr>
-<tr><td valign="top" nowrap><a href="https://github.com/margbug01/MyDouyin">margbug01/MyDouyin</a></td><td valign="top" nowrap>顶部五板块与 App 推荐备用源机制借鉴</td><td valign="top" nowrap>借鉴</td></tr>
+<tr><td valign="top" nowrap><a href="https://github.com/margbug01/MyDouyin">margbug01/MyDouyin</a></td><td valign="top" nowrap>顶部五板块与 App 推荐机制借鉴</td><td valign="top" nowrap>借鉴</td></tr>
 </table>
 
 猫抖以 [GPL-3.0](LICENSE) 发布。
