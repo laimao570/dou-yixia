@@ -110,24 +110,30 @@ final class DYRelationModel: ObservableObject {
     /// 抖音给的列表总数（用来判断「到底了」和排查「只显示 20 个」）
     @Published var total = 0
     private var cursor = DYRelationCursor()
+    /// reset 代次：重置前发出的请求迟到回来时整包丢弃
+    private var generation = 0
     private let fetch: (DYRelationCursor) async throws -> (items: [DYRelationUser], next: DYRelationCursor, hasMore: Bool, total: Int)
 
     init(fetch: @escaping (DYRelationCursor) async throws -> (items: [DYRelationUser], next: DYRelationCursor, hasMore: Bool, total: Int)) {
         self.fetch = fetch
     }
 
-    func reset() { items = []; cursor = DYRelationCursor(); hasMore = true; error = nil; total = 0 }
+    func reset() {
+        generation += 1; items = []; cursor = DYRelationCursor(); hasMore = true; error = nil; total = 0; loading = false
+    }
 
     @discardableResult
     func loadMore() async -> [DYRelationUser] {
         guard !loading, hasMore else { return [] }
+        let gen = generation
         loading = true
-        defer { loading = false }
+        defer { if gen == generation { loading = false } }
         do {
             let asked = cursor
             let r = try await fetch(asked)
-            let seen = Set(items.map(\.id))
-            let fresh = r.items.filter { !seen.contains($0.id) }
+            guard gen == generation else { return [] }
+            var seen = Set(items.map(\.id))
+            let fresh = r.items.filter { seen.insert($0.id).inserted }
             items.append(contentsOf: fresh)
             if r.total > 0 { total = r.total }
             // 停止条件：服务端说没有了 / 这一页空 / 游标没前进（防无限回同一页）
@@ -139,6 +145,7 @@ final class DYRelationModel: ObservableObject {
             error = nil
             return fresh
         } catch {
+            guard gen == generation else { return [] }
             self.error = error.localizedDescription
             hasMore = false
             return []
@@ -182,7 +189,8 @@ struct DYRelationsScreen: View {
                 Text(model.total > model.items.count ? "\(kind.title)（\(model.items.count)/\(model.total)）"
                                                      : "\(kind.title)（\(model.items.count)）")
                     .font(.headline).foregroundStyle(DDPalette.textPrimary)
-                Spacer()
+                    .lineLimit(1).truncationMode(.tail)
+                Spacer(minLength: 0)
             }
             .padding(.leading, DDBackButtonMetrics.leading).padding(.top, DDBackButtonMetrics.topFromSafeTop)
 
@@ -263,11 +271,12 @@ struct DYRelationsScreen: View {
                 .frame(width: 48, height: 48).clipShape(Circle())
             VStack(alignment: .leading, spacing: 3) {
                 Text(u.name).font(.subheadline.weight(.semibold)).foregroundStyle(DDPalette.textPrimary)
+                    .lineLimit(1).truncationMode(.tail)
                 if !u.signature.isEmpty {
                     Text(u.signature).font(.caption).foregroundStyle(DDPalette.textPrimary.opacity(0.6)).lineLimit(1)
                 }
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
     }

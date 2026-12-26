@@ -1607,6 +1607,9 @@ struct DYListPlayer: View {
     @State private var showComments = false
     @State private var toast: String?
     @State private var showSettings = false
+    /// 设置/作者 sheet 的遮罩 owner：嵌套呈现回来重复 onAppear 不叠层
+    @State private var listSettingsCoverID = UUID()
+    @State private var listAuthorCoverID = UUID()
     @State private var web: DYWebTarget?
     /// 从消息点评论进来：自动开评论区并定位那条评论
     let commentFocus: DYCommentFocus?
@@ -1734,14 +1737,15 @@ struct DYListPlayer: View {
                 playback.loadingMore = true
                 pageTasks.append(Task {
                     let more = await loadMore()
+                    playback.loadingMore = false
                     guard !closed else { return }
                     playback.mergeIncoming(more, prepend: false)
                     noteItemsWatched(more)
-                    playback.loadingMore = false
                 })
             }
         }
         .onAppear {
+            closed = false
             if let id = playback.currentID { DDAudioFloor.commit(id, via: "list-appear"); DDAudioSessionGate.ensureActive() }
             // 预热池/整表记已看/拉旧页都挪到转场落定后：点开那一帧只建当前页起播，
             // 不再和全屏转场抢主线程（搜索点开特别卡的一半来源）。火时按当时当前条算，
@@ -1783,22 +1787,25 @@ struct DYListPlayer: View {
                 DDAudioEngineHub.shared.pauseAll()
                 DYLiveModel.log("DDSHAREPLAY close hard-stop")
             }
+            // 呈现者被拆时 sheet 的 onDismiss 可能不再来：自己那两层兜底放掉（幂等）
+            DDPlayback.shared.endCover(listSettingsCoverID)
+            DDPlayback.shared.endCover(listAuthorCoverID)
         }
         .environment(\.dyOpenSettings, { if !offlineLibrary { showSettings = true } })
-        .sheet(isPresented: $showSettings, onDismiss: { DDPlayback.shared.releaseCover() }) {
+        .sheet(isPresented: $showSettings, onDismiss: { DDPlayback.shared.endCover(listSettingsCoverID) }) {
             DYSettingsScreen()
-                .onAppear { DDPlayback.shared.pauseAll(reason: .cover) }   // 设置页也停掉视频
+                .onAppear { DDPlayback.shared.beginCover(listSettingsCoverID) }   // 设置页也停掉视频
         }
         .fullScreenCover(item: $web) { t in DouyinWebScreen(start: t.url) }
         .modifier(DYCollectPromptHost(owner: .list))
-        .sheet(item: $authorSheet, onDismiss: { if !offlineLibrary { DDPlayback.shared.releaseCover() } }) { a in
+        .sheet(item: $authorSheet, onDismiss: { DDPlayback.shared.endCover(listAuthorCoverID) }) { a in
             DDNavStack {
                 DYAuthorScreen(bridge: bridge, author: a, onWeb: { url in
                     authorSheet = nil
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { web = DYWebTarget(url: url) }
                 })
             }
-            .onAppear { if !offlineLibrary { DDPlayback.shared.pauseAll(reason: .cover) } }
+            .onAppear { if !offlineLibrary { DDPlayback.shared.beginCover(listAuthorCoverID) } }
         }
     }
 
@@ -1895,9 +1902,9 @@ struct DYListPlayer: View {
         playback.loadingOlder = true
         pageTasks.append(Task {
             let older = await loadOlder()
+            playback.loadingOlder = false
             guard !closed else { return }
             playback.mergeIncoming(older, prepend: true)
-            playback.loadingOlder = false
         })
     }
 
@@ -1913,9 +1920,9 @@ struct DYListPlayer: View {
         playback.loadingMore = true
         pageTasks.append(Task {
             let more = await loadMore()
+            playback.loadingMore = false
             guard !closed else { return }
             playback.mergeIncoming(more, prepend: false)
-            playback.loadingMore = false
             if let j = playback.items.firstIndex(where: { $0.id == id }), j + 1 < playback.items.count {
                 advance(from: id, to: playback.items[j + 1].id)
             }
@@ -2303,6 +2310,8 @@ struct DYSearchScreen: View {
     }
     @StateObject private var state: DYSearchSession
     @State private var open: DYListTarget?
+    /// 搜索点开视频那层遮罩的 owner，openVideo 盖、onDismiss 放
+    @State private var searchVideoCoverID = UUID()
 
     init(bridge: DouyinBridge, onAuthor: @escaping (DYAweme) -> Void, initialQuery: String = "",
          session: DYSearchSession? = nil, onClose: (() -> Void)? = nil) {
@@ -2477,7 +2486,7 @@ struct DYSearchScreen: View {
         }
         .fullScreenCover(item: $open, onDismiss: {
             state.presentsVideo = false
-            DDPlayback.shared.releaseCover()
+            DDPlayback.shared.endCover(searchVideoCoverID)
         }) { t in
             DYListPlayer(bridge: bridge, title: t.title, playback: t.playback,
                          loadMore: t.model.map { m in { await m.loadMore() } }, onAuthor: onAuthor, presentsAuthor: true)
@@ -2539,7 +2548,7 @@ struct DYSearchScreen: View {
         // 搜索层以前不拿遮罩停声（消息/我的都拿）：底下推荐页只靠 isCurrent 翻假停播，
         // 无缝音频引擎/图文音乐不在那条链上，点开搜索视频就和底下串音。
         // 先硬停并登记遮罩层级，播放页在这一层之上照常播；关掉在 onDismiss 配对释放。
-        DDPlayback.shared.pauseAll(reason: .cover)
+        DDPlayback.shared.beginCover(searchVideoCoverID)
         state.presentsVideo = true
         DYLiveModel.log("DDSEARCH open-video i=\(i) n=\(model.items.count)")
         open = DYListTarget(title: "搜索：\(state.keyword)", items: model.items, start: i, model: model)
@@ -3994,6 +4003,7 @@ private struct DYAuthorPlay: Identifiable {
 extension Notification.Name {
     /// 已在关注页时再次点顶部「关注」：不新增刷新按钮，直接重拉第一页。
     static let dyRefreshFollowFeed = Notification.Name("dyRefreshFollowFeed")
+    static let dyVoiceBubblePlay = Notification.Name("dyVoiceBubblePlay")
 }
 
 struct DYFollowFeed: View {

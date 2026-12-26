@@ -293,8 +293,10 @@ final class DYSearchPager<T: Identifiable>: ObservableObject {
         do {
             let r = try await fetch(cursor)
             let seen = Set(items.map { "\($0.id)" })
-            items.append(contentsOf: r.items.filter { !seen.contains("\($0.id)") })
-            hasMore = r.hasMore && !r.items.isEmpty && r.cursor != cursor
+            let fresh = r.items.filter { !seen.contains("\($0.id)") }
+            items.append(contentsOf: fresh)
+            // 直播/用户游标是 offset|sid：sid 每页都可能变，整页无新条目即游标没前进，停下防无限翻页
+            hasMore = r.hasMore && !fresh.isEmpty && r.cursor != cursor
             cursor = r.cursor
             error = nil
         } catch {
@@ -648,14 +650,14 @@ struct DYSearchLiveList: View {
             .overlay { DYSearchLiveCover(room: room) }
             .clipped()
             .overlay(alignment: .topLeading) {
-                Text("直播中").font(.caption2.weight(.bold)).foregroundStyle(DDPalette.onMedia)
+                Text("直播中").font(.caption2.weight(.bold)).foregroundStyle(DDPalette.onMedia).lineLimit(1)
                     .padding(.horizontal, 6).padding(.vertical, 3)
                     .background(RoundedRectangle(cornerRadius: 4).fill(Color.pink)).padding(6)
             }
             .overlay(alignment: .bottomLeading) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(room.title.isEmpty ? room.owner : room.title).font(.caption.weight(.semibold)).ddLineLimitReserving(2)
-                    Text(room.viewers.isEmpty ? room.owner : "\(room.owner) · \(room.viewers)人在看").font(.caption2).opacity(0.8).lineLimit(1)
+                    Text(room.viewers.isEmpty ? room.owner : "\(room.owner) · \(room.viewers)人在看").font(.caption2).opacity(0.8).lineLimit(1).truncationMode(.tail)
                 }
                 .foregroundStyle(DDPalette.onMedia).padding(8)
                 .frame(maxWidth: .infinity, alignment: .leading)

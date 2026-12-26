@@ -67,10 +67,10 @@ enum DYStream {
     /// 降一档清晰度 + 只预热下一条 + 不预连直播：只在「用流量且蜂窝省流量开」时
     static var saving: Bool { saverOn && DYNetPath.shared.cellular }
 
-    static func url(for id: String) -> URL { URL(string: "\(scheme)://v/\(id)")! }
+    static func url(for id: String) -> URL { URL(string: "\(scheme)://v/\(id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id)") ?? URL(string: "\(scheme)://v/0")! }
     /// 拖进度条的预览小图用：同一份缓存，但只读本地已有的，绝不联网、不开跳读窗口
     /// （以前预览走播放器同一个资源：手指扫过的每个位置都开 8 秒跳读窗口去下，
-    static func peekURL(for id: String) -> URL { URL(string: "\(scheme)://v/\(id)?peek=1")! }
+    static func peekURL(for id: String) -> URL { URL(string: "\(scheme)://v/\(id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id)?peek=1") ?? URL(string: "\(scheme)://v/0?peek=1")! }
     static func id(of url: URL) -> String? {
         guard url.scheme == scheme else { return nil }
         let id = url.lastPathComponent
@@ -707,6 +707,7 @@ final class DYStreamLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked 
             guard let self else { return }
             if DYVideoCache.localURL(e.id) != nil { return }
             do { try await self.ensureInfo(e) } catch { return }
+            var failures = 0
             while DYStreamStore.shared.isCurrent(e.id), !Task.isCancelled, DYVideoCache.localURL(e.id) == nil {
                 let horizon = DYStreamStore.shared.horizon(e) ?? 0
                 let pos = DYStreamStore.shared.position(e.id) ?? 0
@@ -735,9 +736,11 @@ final class DYStreamLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked 
                     try? await self.park(seconds: 2)
                     continue
                 }
-                do { try await self.download(e, fetch, sink: nil) } catch {
+                do { try await self.download(e, fetch, sink: nil); failures = 0 } catch {
                     e.lock.lock(); e.inflight.removeAll { $0 == fetch }; e.lock.unlock()
-                    if !DYChunkStream.isRevive(error) { try? await ddSleep(seconds: Double(1)) }
+                    failures += 1
+                    if failures >= 6 { return }   // 地址过期等持续失败：退避封顶，不再每秒打接口耗电
+                    if !DYChunkStream.isRevive(error) { try? await ddSleep(seconds: Double(min(1 << failures, 16))) }
                     continue
                 }
                 e.lock.lock(); e.inflight.removeAll { $0 == fetch }; e.lock.unlock()
@@ -751,6 +754,7 @@ final class DYStreamLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked 
         let key = DYStreamStore.shared.register(item, remote: remote)
         guard let e = DYStreamStore.shared.entry(key) else { return false }
         do { try await ensureInfo(e) } catch { return false }
+        var lastNeed: Int64 = -1, stalls = 0, busyWaits = 0
         while !Task.isCancelled {
             e.lock.lock()
             guard let total = e.total else { e.lock.unlock(); return false }
@@ -761,11 +765,20 @@ final class DYStreamLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked 
             if let next = DYStreamPlan.nextCachedStart(after: need, in: e.ranges) { end = min(end, next) }
             let busy = e.inflight.contains { $0.contains(need) }
             let fetch = need..<end
-            if !busy { e.inflight.append(fetch) }
+            if !busy, end > need { e.inflight.append(fetch) }
             e.lock.unlock()
-            if busy { try? await ddSleep(milliseconds: Double(200)); continue }
+            // 空区间（need 已到 total 却没拼齐 / total 为 0）：发出去也是无效 Range，直接停
+            guard end > need else { return false }
+            if busy {
+                busyWaits += 1
+                if busyWaits > 150 { return false }   // 等别人下同一段最多约 30 秒，防永久挂起
+                try? await ddSleep(milliseconds: Double(200)); continue
+            }
+            busyWaits = 0
             defer { e.lock.lock(); e.inflight.removeAll { $0 == fetch }; e.lock.unlock() }
             do { try await download(e, fetch, sink: nil) } catch { return false }
+            // 空 body / 零进展成功返回时 need 不动：连着 3 次就停，别紧循环 hammer 同一段
+            if need == lastNeed { stalls += 1; if stalls >= 3 { return false } } else { lastNeed = need; stalls = 0 }
         }
         return false
     }
@@ -776,6 +789,7 @@ final class DYStreamLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked 
         let key = DYStreamStore.shared.register(item, remote: remote)
         guard let e = DYStreamStore.shared.entry(key) else { return }
         do { try await ensureInfo(e) } catch { return }
+        var lastNeed: Int64 = -1, stalls = 0, busyWaits = 0
         while !Task.isCancelled {
             // horizon 自己要拿 e.lock（NSLock 不可重入），先在锁外算
             guard let horizon = DYStreamStore.shared.horizon(e) else { return }
@@ -788,12 +802,20 @@ final class DYStreamLoader: NSObject, AVAssetResourceLoaderDelegate, @unchecked 
             if let next = DYStreamPlan.nextCachedStart(after: need, in: e.ranges) { end = min(end, next) }
             let fetch = need..<end
             let busy = e.inflight.contains { $0.overlaps(fetch) }
-            if !busy { e.inflight.append(fetch) }
+            if !busy, end > need { e.inflight.append(fetch) }
             e.lock.unlock()
-            // 播放器（预热的那个）正在要这段：等它下完再看
-            if busy { try? await ddSleep(milliseconds: Double(150)); continue }
+            guard end > need else { return }   // 空区间不发无效 Range
+            // 播放器（预热的那个）正在要这段：等它下完再看（最多约 30 秒，防永久挂起）
+            if busy {
+                busyWaits += 1
+                if busyWaits > 200 { return }
+                try? await ddSleep(milliseconds: Double(150)); continue
+            }
+            busyWaits = 0
             defer { e.lock.lock(); e.inflight.removeAll { $0 == fetch }; e.lock.unlock() }
             do { try await download(e, fetch, sink: nil) } catch { return }
+            // 空 body / 零进展成功返回时 need 不动：连着 3 次就停，别紧循环 hammer 同一段
+            if need == lastNeed { stalls += 1; if stalls >= 3 { return } } else { lastNeed = need; stalls = 0 }
         }
     }
 

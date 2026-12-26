@@ -37,7 +37,8 @@ final class DYEmojiStore: ObservableObject {
             }
             images = loaded
         }
-        names = list.map(\.displayName).filter { images[$0] != nil }
+        var nameSeen = Set<String>()
+        names = list.map(\.displayName).filter { images[$0] != nil && nameSeen.insert($0).inserted }
         richCache.removeAll()
         generation += 1
     }

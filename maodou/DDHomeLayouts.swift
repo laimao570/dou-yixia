@@ -501,6 +501,7 @@ struct DDLayoutHomeView: View {
     @ObservedObject private var bottomBarReveal = DYBottomBarReveal.shared
     @State private var web: DYWebTarget?
     @State private var refreshing = false
+    @State private var storyFilling = false
     /// 下拉兜底触发锁：一次下拉只触发一次，回顶后重新武装（洋洋 2026-12-21 下拉无反应）
     @State private var pullArmed = true
     /// 自动加载更多节流：上次尝试时间 + 已停自动加载的频道（零增长/失败后停，手动重试恢复）
@@ -517,6 +518,7 @@ struct DDLayoutHomeView: View {
     /// 下方预览静音自动播放（只播选中这一条）；沉浸页盖住主页时停，揭开恢复
     @StateObject private var previewPlayer = DDNetflixPreviewPlayer()
     @State private var homeCovered = false
+    @State private var tabCoverID = UUID()
     /// 第二十二轮追加（全界面拖动释放）：主页搜索扇形展开/高亮/释放特效
     @State private var homeFanExpanded = false
     @State private var homeFanHighlight: Int? = nil
@@ -603,10 +605,10 @@ struct DDLayoutHomeView: View {
             let wasCovered = old == .messages || old == .mine
             let isCovered = selected == .messages || selected == .mine
             if isCovered && !wasCovered {
-                DDPlayback.shared.pauseAll(reason: .cover)
+                DDPlayback.shared.beginCover(tabCoverID)
                 previewPlayer.stop()   // Netflix 预览一并停播释放
                 heroPlayer.stop()
-            } else if wasCovered && !isCovered { DDPlayback.shared.releaseCover() }
+            } else if wasCovered && !isCovered { DDPlayback.shared.endCover(tabCoverID) }
         }
         .ddOnChange(of: selectedPreviewID) { _, _ in syncPreviewPlayback() }
         .ddOnChange(of: selectedCardID) { _, _ in syncPreviewPlayback() }
@@ -642,7 +644,7 @@ struct DDLayoutHomeView: View {
             // Bilibili/YouTube 刷新指示（Netflix 在海报区已有同款胶囊）
             if refreshing, layout != .douyin {
                 HStack(spacing: 8) {
-                    ProgressView().tint(DDPalette.textPrimary).controlSize(.small)
+                    // 只留文字：下拉时系统 refreshable 已有转圈，再放一个就是截图里的重影双圈
                     Text("刷新中").font(.footnote.weight(.semibold)).foregroundStyle(DDPalette.textPrimary)
                 }
                 .padding(.horizontal, 14).padding(.vertical, 8)
@@ -1165,10 +1167,15 @@ struct DDLayoutHomeView: View {
     private var timelineList: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
             ForEach(Array(sectionItems.enumerated()), id: \.element.id) { index, item in
-                DDStableContent(key: [item.id, item.cover ?? "", item.desc,
-                                      item.author.name, item.liveViewersText ?? "",
+                DDStableContent(key: [item.id, item.cover ?? "", item.coverAlt ?? "",
+                                      item.images.first ?? "", item.live?.cover ?? "", item.desc,
+                                      item.live?.title ?? "", item.author.name, item.author.avatar ?? "",
+                                      item.liveViewersText ?? "", String(item.duration),
+                                      String(item.width), String(item.height),
+                                      String(item.author.special ?? -1), String(item.author.follow ?? -1),
+                                      String(item.author.follower ?? -1),
                                       String(Int(item.publishedAt ?? 0)), item.live?.roomID ?? "",
-                                      item.live?.def ?? ""]) {
+                                      item.liveStreamKey]) {
                     DDTimelineRow(item: item, fg: fg, subFg: subFg,
                                   mediaPixel: timelinePixel,
                                   action: { open(item) })
@@ -1221,6 +1228,24 @@ struct DDLayoutHomeView: View {
         }.prefix(30).map { $0 }
     }
 
+    /// 故事圈补满：关注流第一页常只有 2 个作者（截图只剩 2 圈大空白），
+    /// 以前 ensureLoaded 只在为空时拉、从不为故事圈翻页。补到 12 个作者或到底/无增长为止。
+    @MainActor private func fillStoryItems() async {
+        guard !storyFilling else { return }
+        storyFilling = true
+        defer { storyFilling = false }
+        let m = followHolder.model(bridge)
+        var pages = 0
+        while storyItems.count < 12, m.hasMore, m.error == nil, pages < 4 {
+            while m.loading { try? await ddSleep(milliseconds: 100) }
+            if storyItems.count >= 12 { break }
+            let before = m.items.count
+            if before == 0 { await m.refresh() } else { _ = await m.loadMore() }
+            pages += 1
+            if m.items.count <= before { break }
+        }
+    }
+
     private var insList: some View {
         LazyVStack(alignment: .leading, spacing: 0) {
             if storyItems.isEmpty, followHolder.model(bridge).loading {
@@ -1253,13 +1278,24 @@ struct DDLayoutHomeView: View {
                                         }
                                     Text(item.author.name)
                                         .font(.caption2).foregroundStyle(fg)
-                                        .lineLimit(1).frame(width: 64)
+                                        .lineLimit(1).truncationMode(.tail)
+                                        .minimumScaleFactor(0.75).allowsTightening(true)
+                                        .frame(width: 64)
                                 }
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(item.author.name)
                             .accessibilityHint("点开最新作品")
+                        }
+                        // 故事圈补拉中先占位，不留截图里只剩 2 个圈的大空白
+                        if storyFilling || followHolder.model(bridge).loading {
+                            ForEach(0..<max(0, 6 - storyItems.count), id: \.self) { _ in
+                                VStack(spacing: 5) {
+                                    Circle().fill(DDPalette.card).frame(width: 64, height: 64)
+                                    Capsule().fill(DDPalette.card).frame(width: 36, height: 8)
+                                }
+                            }
                         }
                     }
                     .padding(.horizontal, 16).padding(.vertical, 10)
@@ -1285,14 +1321,21 @@ struct DDLayoutHomeView: View {
                 .padding(.vertical, 36)
             }
             ForEach(Array(displayItems.enumerated()), id: \.element.id) { index, item in
-                DDStableContent(key: [item.id, String(selectedCardID == item.id),
+                DDStableContent(key: [item.id, item.desc, String(item.width), String(item.height),
+                                      item.author.avatar ?? "", String(Int(item.publishedAt ?? 0)),
+                                      item.live?.roomID ?? "", String(selectedCardID == item.id),
                                       String(previewPlayer.ready && previewPlayer.currentID == item.id),
                                       String(item.stats.digg), String(item.stats.comment),
                                       String(item.stats.collect), String(item.stats.share),
                                       String(feed.liked.contains(item.id) || item.userDigged == 1),
                                       String(feed.collected.contains(item.id) || item.isCollect == 1),
                                       String(watchLaterIDs.contains(item.id)),
-                                      item.cover ?? "", item.author.name]) {
+                                      item.cover ?? "", item.coverAlt ?? "", item.images.first ?? "",
+                                      item.live?.cover ?? "", item.live?.title ?? "",
+                                      item.liveViewersText ?? "", String(item.duration),
+                                      String(item.userDigged ?? -1), String(item.isCollect ?? -1),
+                                      item.play ?? "", item.playSaver ?? "",
+                                      item.liveStreamKey, item.author.name]) {
                     DDInsCard(item: item, fg: fg, subFg: subFg,
                               titleActive: selectedCardID == item.id,
                               liked: feed.liked.contains(item.id) || item.userDigged == 1,
@@ -1317,7 +1360,7 @@ struct DDLayoutHomeView: View {
         .padding(.bottom, Self.floatingBarClearance)
         .frame(maxWidth: 760)
         .frame(maxWidth: .infinity)
-        .onAppear { ensureLoaded(.follow) }
+        .onAppear { ensureLoaded(.follow); Task { await fillStoryItems() } }
         .accessibilityIdentifier("douyin.home.ins")
     }
 
@@ -1424,7 +1467,8 @@ struct DDLayoutHomeView: View {
     }
 
     private var rowSignature: String {
-        "\(feed.items.count)|\(feed.items.prefix(12).map(\.id).joined(separator: ","))|\(feed.items.last?.id ?? "")"
+        // 全量 id 序列：只签前 12 条时第 13 条起封面/标题更新永远不上屏
+        "\(feed.items.count)|\(feed.items.map(\.id).joined(separator: ","))"
     }
 
     /// 当前页签数据（三布局共用）：官方顺序优先，本地只做朋友排序。
@@ -1433,7 +1477,7 @@ struct DDLayoutHomeView: View {
         let picks = picksHolder.model(bridge).items
         let live = liveModel.rooms
         let followSig = follow.prefix(24).map { "\($0.id):\($0.author.follow ?? -1)/\($0.author.follower ?? -1)/\($0.author.special ?? -1):\(Int($0.publishedAt ?? 0))" }.joined(separator: ",")
-        let sig = "\(homeSection.rawValue)|\(feedLiveOn)|\(rowSignature)|\(follow.count)|\(followSig)|\(follow.last?.id ?? "")|\(picks.count)|\(picks.last?.id ?? "")|\(followLiveRooms.count)|\(followLiveRooms.first?.id ?? "")|\(live.count)|\(live.first?.id ?? "")|\(live.last?.id ?? "")"
+        let sig = "\(homeSection.rawValue)|\(feedLiveOn)|\(rowSignature)|\(follow.count)|\(followSig)|\(follow.map(\.id).joined(separator: ","))|\(picks.map(\.id).joined(separator: ","))|\(followLiveRooms.map { "\($0.id):\($0.viewers)" }.joined(separator: ","))|\(live.map { "\($0.id):\($0.viewers)" }.joined(separator: ","))"
         if rowCache.sectionSignature == sig { return rowCache.sectionItems }
         var seen = Set<String>()
         let items: [DYAweme]
@@ -1487,11 +1531,13 @@ struct DDLayoutHomeView: View {
                         Text(section.title)
                             .font(selected ? .title3.weight(.bold) : .subheadline.weight(.medium))
                             .foregroundStyle(selected ? fg : subFg)
+                            .lineLimit(1).minimumScaleFactor(0.7).allowsTightening(true)
                         Capsule()
                             .fill(selected ? Color.red : Color.clear)
                             .frame(width: 22, height: 3)
                     }
                     .contentShape(Rectangle())
+                    .layoutPriority(selected ? 1 : 0)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(section.title)
@@ -1506,11 +1552,13 @@ struct DDLayoutHomeView: View {
             } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "magnifyingglass").font(.footnote.weight(.semibold))
+                        .fixedSize(horizontal: true, vertical: false)
                     Text("搜索").font(.subheadline)
+                        .lineLimit(1).minimumScaleFactor(0.8).allowsTightening(true)
                 }
                 .foregroundStyle(subFg)
                 .padding(.horizontal, 12)
-                .frame(height: 32)
+                .frame(minHeight: 32)
                 .contentShape(.capsule)
             }
             .buttonStyle(.plain)
@@ -1524,7 +1572,8 @@ struct DDLayoutHomeView: View {
         }
         .padding(.horizontal, 16)
         // 三布局页签行同高：Bilibili/YouTube 顶部与 Netflix 海报下完全一致
-        .frame(height: 44)
+        // （大字体时允许长高，不把页签字裁掉）
+        .frame(minHeight: 44)
         // 页签行对频道切换零动画：选中态一帧到位，不留祖先动画叠帧。
         .animation(nil, value: homeSection)
         .accessibilityIdentifier("douyin.home.sections")
@@ -1561,7 +1610,7 @@ struct DDLayoutHomeView: View {
             .padding(.bottom, Self.floatingBarClearance)
             if refreshing {
                 HStack(spacing: 8) {
-                    ProgressView().tint(DDPalette.textPrimary).controlSize(.small)
+                    // 只留文字：下拉时系统 refreshable 已有转圈，再放一个就是截图里的重影双圈
                     Text("刷新中").font(.footnote.weight(.semibold)).foregroundStyle(DDPalette.textPrimary)
                 }
                 .padding(.horizontal, 14).padding(.vertical, 8)
@@ -1586,7 +1635,7 @@ struct DDLayoutHomeView: View {
         let items = sectionItems
         // 分行结果缓存：主页 body 每轮重算（选中/刷新/预览就绪）以前都把整表
         // 重新切行复制一遍，条数越刷越多越贵；数据签名+列数没变就复用。
-        let rowsSig = "\(homeSection.rawValue)|\(rowSignature)|\(columns)|\(items.count)|\(items.first?.id ?? "")|\(items.last?.id ?? "")"
+        let rowsSig = "\(homeSection.rawValue)|\(columns)|\(items.map(\.id).joined(separator: ","))"
         if rowCache.rowsSignature != rowsSig {
             rowCache.rowsSignature = rowsSig
             rowCache.rows = stride(from: 0, to: items.count, by: columns).map {
@@ -1723,14 +1772,15 @@ struct DDLayoutHomeView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     HStack(spacing: 6) {
-                        DDLayoutAvatar(url: item.author.avatar, size: 22)
+                        DDLayoutAvatar(url: item.author.avatar, size: 22).fixedSize()
                         // 洋洋 2026-12-20：发布时间挪到右栏右下角，作者行只剩
                         // 头像+作者名，整行宽度都给名字，完整显示不被日期挤截。
                         DDStaticAuthorName(text: item.author.name, font: .subheadline, color: subFg)
                     }
                     Text(item.live != nil ? "点开直播间" : "点开全屏播放")
                         .font(.subheadline.weight(.semibold)).foregroundStyle(DDPalette.onMedia)
-                        .padding(.horizontal, 16).frame(height: 34)
+                        .lineLimit(1).minimumScaleFactor(0.7).allowsTightening(true)
+                        .padding(.horizontal, 16).frame(minHeight: 34)
                         .background(Capsule().fill(Color.red))
                     // 洋洋 2026-12-20：按钮下方该视频点赞/评论/收藏/转发量。
                     // 右栏只有约 226pt，四项挤一行会被截断看不见；
@@ -1741,8 +1791,10 @@ struct DDLayoutHomeView: View {
                         // 只显示官方在线人数，没拉到就明说，不编数。
                         HStack(spacing: 5) {
                             Image(systemName: "eye.fill").font(.caption.weight(.semibold))
+                                .fixedSize(horizontal: true, vertical: false)
                             Text(item.liveViewersText.map { "\($0) 人在看" } ?? "在线人数暂时没拉到")
                                 .font(.subheadline.weight(.medium)).lineLimit(1)
+                                .truncationMode(.tail).minimumScaleFactor(0.8).allowsTightening(true)
                         }
                         .foregroundStyle(subFg)
                         .accessibilityLabel(item.liveViewersText.map { "在线人数 \($0)" } ?? "在线人数暂时没拉到")
@@ -1765,7 +1817,8 @@ struct DDLayoutHomeView: View {
                     if let t = item.publicationText() {
                         Spacer(minLength: 6)
                         Text(t).font(.footnote).foregroundStyle(subFg)
-                            .lineLimit(1).fixedSize()
+                            .lineLimit(1).truncationMode(.tail).minimumScaleFactor(0.8)
+                            .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .trailing)
                     }
                 }
@@ -1791,6 +1844,7 @@ struct DDLayoutHomeView: View {
         HStack(spacing: 4) {
             Image(systemName: icon)
                 .font(.caption.weight(.semibold))
+                .fixedSize(horizontal: true, vertical: false)
             Text(DYFormat.count(value))
                 .font(.subheadline.weight(.medium))
                 .lineLimit(1)
@@ -1841,7 +1895,8 @@ struct DDLayoutHomeView: View {
                     Button { openHero(item) } label: {
                         Text(item.cardTitle)
                             .font(.headline).foregroundStyle(.white)
-                            .lineLimit(2).truncationMode(.tail)
+                            .lineLimit(2).truncationMode(.tail).minimumScaleFactor(0.8)
+                            .fixedSize(horizontal: false, vertical: true)
                             .multilineTextAlignment(.leading)
                             .padding(.vertical, 8)
                             .contentShape(Rectangle())
@@ -1851,7 +1906,7 @@ struct DDLayoutHomeView: View {
                     .accessibilityIdentifier("douyin.home.hero.title")
                     Text("@\(item.author.name)")
                         .font(.footnote).foregroundStyle(.white.opacity(0.85))
-                        .lineLimit(1)
+                        .lineLimit(1).truncationMode(.tail).minimumScaleFactor(0.85)
                         .allowsHitTesting(false)
                 }
                 .shadow(color: .black.opacity(0.55), radius: 6, y: 1)
@@ -2139,6 +2194,7 @@ struct DDLayoutHomeView: View {
                         }
                     }
                 Text(title).font(.caption2.weight(selected ? .semibold : .regular))
+                    .lineLimit(1).minimumScaleFactor(0.8).allowsTightening(true)
             }
             .foregroundStyle(selected ? fg : subFg)
             // 点按区撑满胶囊全高（原只有中间约 42pt，点胶囊上下沿无反应）；
@@ -2208,6 +2264,16 @@ private extension DYAweme {
             .compactMap { $0 }
             .filter { !$0.isEmpty && seen.insert($0).inserted }
             .compactMap(URL.init(string:))
+    }
+    /// 直播流身份：房间 + webRid + FLV/HLS 各档地址（带档名排序，换档不漏）
+    /// + 默认清晰度。流地址一换（重连/换线/令牌刷新）身份就变，封面抓帧
+    /// 任务与卡片等值键都靠它感知，不再拿旧地址抓帧。非直播为空串。
+    var liveStreamKey: String {
+        guard let live else { return "" }
+        let flv = live.flv.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
+        let hls = live.hls.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }
+        return ([live.roomID, live.webRid, live.def ?? ""] + flv + hls)
+            .joined(separator: "|")
     }
     var cardTitle: String {
         let t = desc.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -2440,7 +2506,13 @@ final class DDLiveFrameCover {
     func frame(for live: DYAweme.FeedLive) async -> UIImage? {
         if paused || scrollPaused { return cached(roomID: live.roomID) }
         if isFresh(roomID: live.roomID), let hit = cached(roomID: live.roomID) { return hit }
-        if let task = inFlight[live.roomID] { return await task.value }
+        if let task = inFlight[live.roomID] {
+            let value = await task.value
+            if !task.isCancelled || value != nil { return value }
+            // 在飞的抓帧已被取消（流地址换了、卡片任务重启）：等它收工后
+            // 用新地址重抓，不把取消误当抓帧失败进冷却干等。
+            if Task.isCancelled { return nil }
+        }
         if let failed = failedAt[live.roomID], Date().timeIntervalSince(failed) < Self.retrySeconds { return nil }
         let task = Task<UIImage?, Never> { [weak self] in
             guard let self else { return nil }
@@ -2642,8 +2714,27 @@ private struct DDLayoutCover: View {
     /// 完整画幅：原图等比适配全露，空边用同图模糊垫底，不裁掉画面文字
     var completeFrame: Bool = false
     @State private var uiImage: UIImage?
-    @State private var shownID: String?
+    /// uiImage 属于哪份画面（displayKey）：条目/封面/房间一换对不上就下屏，
+    /// 旧封面不顶新标题；直播只按房间记，流地址换了旧帧先留着不闪占位。
+    @State private var shownKey: String?
     @State private var failedAll = false
+
+    private var displayKey: String { Self.displayKey(item: item, maxPixel: maxPixel) }
+    private static func displayKey(item: DYAweme, maxPixel: Int) -> String {
+        if let live = item.live, !DDLiveCoverMode.useStaticCover {
+            return "live|\(live.roomID)"
+        }
+        return "cover|\(maxPixel)|" + item.coverURLs.map(\.absoluteString).joined(separator: ",")
+    }
+
+    /// 加载任务身份：条目 + 缩略档 + 静态/真实帧模式 + 全部候选封面 +
+    /// 直播流身份（房间/webRid/FLV/HLS 各档地址/默认清晰度）。任一影响
+    /// 抓帧或封面的字段变了就重启任务，不再拿旧流地址/旧封面候选硬撑。
+    private var loadTaskID: String {
+        [item.id, String(maxPixel), String(DDLiveCoverMode.useStaticCover),
+         item.coverURLs.map(\.absoluteString).joined(separator: ","),
+         item.liveStreamKey].joined(separator: "|")
+    }
     /// 真实帧是否已上屏（false 时屏上是官方封面占位垫底）
     @State private var liveFrameReady = false
 
@@ -2661,7 +2752,8 @@ private struct DDLayoutCover: View {
                 .compactMap { ImageCache.shared.memoryThumb($0, maxPixel: maxPixel) }
                 .first { !Self.isNearBlack($0) }
         _uiImage = State(initialValue: hit)
-        _shownID = State(initialValue: hit == nil ? nil : item.id)
+        _shownKey = State(initialValue: hit == nil ? nil
+            : Self.displayKey(item: item, maxPixel: maxPixel))
         _liveFrameReady = State(initialValue: frameHit != nil)
     }
 
@@ -2676,7 +2768,7 @@ private struct DDLayoutCover: View {
                     // 占位不用近黑灰：渐变底 + 播放图标，加载中/失败都不出现纯黑块
                     LinearGradient(colors: [DDPalette.placeholder, DDPalette.elevated],
                                    startPoint: .topLeading, endPoint: .bottomTrailing)
-                    if let shown = uiImage, shownID == item.id {
+                    if let shown = uiImage, shownKey == displayKey {
                         // 按容器实际尺寸等比填充裁切，不拉伸变形（直播方图进横卡也不歪）
                         GeometryReader { geo in
                             if completeFrame {
@@ -2702,7 +2794,8 @@ private struct DDLayoutCover: View {
                             DDLayoutAvatar(url: item.author.avatar, size: 40)
                             Text(failedAll ? "直播画面暂时没拉到" : "直播画面加载中")
                                 .font(.caption2).foregroundStyle(DDPalette.textSecondary)
-                                .lineLimit(1).padding(.horizontal, 6)
+                                .lineLimit(1).truncationMode(.tail).minimumScaleFactor(0.8)
+                                .padding(.horizontal, 6)
                         }
                     } else {
                         VStack(spacing: 6) {
@@ -2710,7 +2803,8 @@ private struct DDLayoutCover: View {
                                 .font(.system(size: 34)).foregroundStyle(DDPalette.textSecondary)
                             if failedAll {
                                 Text(item.author.name).font(.caption).foregroundStyle(DDPalette.textSecondary)
-                                    .lineLimit(1).padding(.horizontal, 10)
+                                    .lineLimit(1).truncationMode(.tail).minimumScaleFactor(0.8)
+                                    .padding(.horizontal, 10)
                             }
                         }
                     }
@@ -2724,8 +2818,10 @@ private struct DDLayoutCover: View {
                     // LIVE 徽标 + 官方在线数（没拉到在线数只显示 LIVE，不编数）
                     HStack(spacing: 4) {
                         Text("LIVE").font(.caption2.weight(.heavy))
+                            .fixedSize(horizontal: true, vertical: false)
                         if let v = item.liveViewersText {
                             Text(v).font(.caption2.weight(.semibold))
+                                .lineLimit(1).truncationMode(.tail).minimumScaleFactor(0.75)
                         }
                     }
                     .foregroundStyle(.white)
@@ -2739,12 +2835,13 @@ private struct DDLayoutCover: View {
                 if item.live != nil, !DDLiveCoverMode.useStaticCover, !liveFrameReady, uiImage != nil {
                     Text(failedAll ? "真实画面重试中" : "真实画面加载中")
                         .font(.caption2.weight(.semibold)).foregroundStyle(.white)
+                        .lineLimit(1).minimumScaleFactor(0.75).allowsTightening(true)
                         .padding(.horizontal, 6).padding(.vertical, 3)
                         .background(Capsule().fill(Color.black.opacity(0.55)))
                         .padding(6)
                 }
             }
-            .task(id: item.id + "|" + (item.live?.roomID ?? item.coverURLs.first?.absoluteString ?? "")) { await load() }
+            .task(id: loadTaskID) { await load() }
     }
 
     /// 同步内存命中（重建/退出主页那帧直接上图，不先闪渐变占位再异步复原）
@@ -2763,17 +2860,17 @@ private struct DDLayoutCover: View {
         }
         // 静态模式直播卡走下面普通封面管线（官方 cover → 头像回退）
         // 切条时先清掉上一条的图（只留本条内存命中），不然旧封面顶着新标题（封面未跟上）
-        // shownID 绑定条目：异步回来时条目已换，旧图绝不上屏（封面与内容不匹配）
-        let id = item.id
+        // shownKey 绑定画面身份：异步回来时封面已换，旧图绝不上屏（封面与内容不匹配）
+        let id = displayKey
         uiImage = memoryHit
-        shownID = uiImage == nil ? nil : id
+        shownKey = uiImage == nil ? nil : id
         failedAll = false
         let urls = item.coverURLs
         guard !urls.isEmpty else { failedAll = true; return }
         if let hit = urls.lazy.compactMap({ ImageCache.shared.memoryThumb($0, maxPixel: maxPixel) }).first,
            !Self.isNearBlack(hit) {
             uiImage = hit
-            shownID = id
+            shownKey = id
             return
         }
         for (i, url) in urls.enumerated() {
@@ -2782,7 +2879,7 @@ private struct DDLayoutCover: View {
             if Task.isCancelled { return }
             if i < urls.count - 1, Self.isNearBlack(img) { continue }
             uiImage = img
-            shownID = id
+            shownKey = id
             return
         }
         failedAll = true
@@ -2792,23 +2889,27 @@ private struct DDLayoutCover: View {
     /// 内容一致，失败隔重试间隔再试。离屏后 .task 取消即停，
     /// 已在抓的那一帧随取消收工，不占队列。
     private func loadLiveFrame(_ live: DYAweme.FeedLive) async {
-        let id = item.id
+        let id = displayKey
         if let hit = DDLiveFrameCover.shared.cached(roomID: live.roomID) {
-            uiImage = hit; shownID = id; failedAll = false; liveFrameReady = true
+            uiImage = hit; shownKey = id; failedAll = false; liveFrameReady = true
+        } else if shownKey == id, uiImage != nil {
+            // 同房间已有画面上屏、只是流地址换了重启任务：旧帧留着等新帧，
+            // 不退回官方封面垫底、不闪占位。
+            failedAll = false
         } else {
             // 官方封面仅占位垫底（内存命中先上，异步补），真实帧抓到即替换
             liveFrameReady = false
-            uiImage = memoryHit; shownID = uiImage == nil ? nil : id; failedAll = false
+            uiImage = memoryHit; shownKey = uiImage == nil ? nil : id; failedAll = false
             if uiImage == nil, let url = item.coverURLs.first,
                let img = await ImageCache.shared.loadThumb(url, maxPixel: maxPixel),
-               !Task.isCancelled, shownID == nil {
-                uiImage = img; shownID = id
+               !Task.isCancelled, shownKey == nil {
+                uiImage = img; shownKey = id
             }
         }
         while !Task.isCancelled {
             if let image = await DDLiveFrameCover.shared.frame(for: live) {
                 if Task.isCancelled { return }
-                uiImage = image; shownID = id; failedAll = false; liveFrameReady = true
+                uiImage = image; shownKey = id; failedAll = false; liveFrameReady = true
                 try? await ddSleep(seconds: DDLiveFrameCover.freshSeconds)
             } else {
                 if Task.isCancelled { return }
@@ -2874,11 +2975,13 @@ private struct DDDurationBadge: View {
     var body: some View {
         if item.live != nil {
             Text("直播中").font(.caption2.weight(.bold)).foregroundStyle(Color.red)
+                .lineLimit(1).minimumScaleFactor(0.8).allowsTightening(true)
                 .padding(.horizontal, 7).padding(.vertical, 3)
                 .ddSystemGlassStatic(in: .capsule)
         } else if item.duration > 0 {
             Text(DYFormat.clock(item.duration)).font(.caption2.weight(.semibold))
-                .lineLimit(1).fixedSize()
+                .lineLimit(1).minimumScaleFactor(0.8).allowsTightening(true)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 7).padding(.vertical, 3)
                 .ddSystemGlassStatic(in: .capsule)
         }
@@ -2941,7 +3044,7 @@ private struct DDTimelineRow: View {
         Button(action: action) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top, spacing: 10) {
-                    DDLayoutAvatar(url: item.author.avatar, size: 40, rounded: true)
+                    DDLayoutAvatar(url: item.author.avatar, size: 40, rounded: true).fixedSize()
                     VStack(alignment: .leading, spacing: 6) {
                         Text(item.author.name.isEmpty ? "直播间" : item.author.name)
                             .font(.system(size: 17, weight: .semibold))
@@ -2981,14 +3084,14 @@ private struct DDTimelineRow: View {
                             Text(sourceText)
                                 .font(.system(size: 15))
                                 .foregroundStyle(nameColor)
-                                .lineLimit(1)
+                                .lineLimit(1).truncationMode(.tail).minimumScaleFactor(0.85)
                                 .padding(.top, 4)
                         }
                         if let timeText {
                             Text(timeText)
                                 .font(.system(size: 14))
                                 .foregroundStyle(subFg.opacity(0.75))
-                                .lineLimit(1)
+                                .lineLimit(1).truncationMode(.tail).minimumScaleFactor(0.85)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -3058,15 +3161,20 @@ private struct DDInsCard: View {
                                                startPoint: .bottomLeading, endPoint: .topTrailing),
                                 lineWidth: 2)
                         }
+                        .fixedSize()
                     VStack(alignment: .leading, spacing: 1) {
                         Text(item.author.name.isEmpty ? "直播间" : item.author.name)
                             .font(.subheadline.weight(.semibold)).foregroundStyle(fg).lineLimit(1)
+                            .truncationMode(.tail).minimumScaleFactor(0.85).allowsTightening(true)
                         if let t = item.publicationText() {
                             Text(t).font(.caption2).foregroundStyle(subFg).lineLimit(1)
+                                .truncationMode(.tail).minimumScaleFactor(0.85)
                         } else if item.live != nil {
                             Text("正在直播").font(.caption2).foregroundStyle(subFg).lineLimit(1)
+                                .truncationMode(.tail).minimumScaleFactor(0.85)
                         }
                     }
+                    .layoutPriority(1)
                     Spacer(minLength: 8)
                 }
                 .padding(.horizontal, 14).padding(.vertical, 10)
@@ -3096,12 +3204,14 @@ private struct DDInsCard: View {
 
             // 视频下方操作行：视频四键都是真功能，右侧稍后再看。
             // 直播没有点赞/评论/收藏/分享真数据（套壳 0）：不放伪造按钮，只留官方在看人数。
-            HStack(spacing: 18) {
+            HStack(spacing: 10) {
                 if item.live != nil {
                     HStack(spacing: 5) {
                         Image(systemName: "eye.fill").font(.system(size: 17, weight: .regular))
+                            .fixedSize(horizontal: true, vertical: false)
                         Text(item.liveViewersText.map { "\($0) 人在看" } ?? "正在直播")
                             .font(.footnote.weight(.medium)).lineLimit(1)
+                            .truncationMode(.tail).minimumScaleFactor(0.8).allowsTightening(true)
                     }.foregroundStyle(subFg)
                     Spacer(minLength: 8)
                 } else {
@@ -3173,33 +3283,37 @@ private struct DDInsCard: View {
                         HStack(spacing: 4) {
                             Image(systemName: watchLater ? "clock.fill" : "clock")
                                 .font(.system(size: 17, weight: .regular))
+                                .fixedSize(horizontal: true, vertical: false)
                             Text("稍后再看").font(.footnote.weight(.medium))
+                                .lineLimit(1).minimumScaleFactor(0.7).allowsTightening(true)
                         }
                         .foregroundStyle(watchLater ? Color.orange : fg)
-                        .lineLimit(1).fixedSize()
+                        .lineLimit(1).minimumScaleFactor(0.8)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.plain).layoutPriority(1)
                     .accessibilityLabel(watchLater ? "移出稍后再看" : "加入稍后再看")
                 }
                 }
             }
             .padding(.horizontal, 14).padding(.top, 10)
 
-            if !caption.isEmpty {
-                Button(action: titleAction) {
-                    Text(caption)
-                        .font(.subheadline).foregroundStyle(fg)
-                        .multilineTextAlignment(.leading)
-                        .lineLimit(3).truncationMode(.tail)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 14).padding(.top, 6)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint(titleActive ? "预览播放中，再点文案停止" : "点文案开始静音预览")
+            // 标题固定预留两行高（截图标题压到下一条作者行）：以前 lineLimit 3 +
+            // equatable key 不含 desc，刷新换批后卡高按旧标题估算、新标题画出卡外。
+            // 现在 key 含 desc/尺寸且标题区恒定两行高，卡高不再随标题行数漂移。
+            Button(action: titleAction) {
+                Text(caption.isEmpty ? " " : caption)
+                    .font(.subheadline).foregroundStyle(fg)
+                    .multilineTextAlignment(.leading)
+                    .lineLimit(2).truncationMode(.tail).allowsTightening(true)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, minHeight: 42, alignment: .topLeading)
+                    .padding(.horizontal, 14).padding(.top, 6)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .disabled(caption.isEmpty)
+            .accessibilityHint(titleActive ? "预览播放中，再点文案停止" : "点文案开始静音预览")
             Rectangle().fill(DDPalette.separator).frame(height: 0.5)
                 .padding(.top, 14)
         }
@@ -3207,12 +3321,17 @@ private struct DDInsCard: View {
     }
 
     private func stat(_ symbol: String, _ value: Int) -> some View {
-        HStack(spacing: 5) {
-            Image(systemName: symbol).font(.system(size: 20, weight: .regular))
-            if value > 0 { Text(DYFormat.count(value)).font(.footnote.weight(.medium)) }
+        HStack(spacing: 3) {
+            Image(systemName: symbol).font(.system(size: 18, weight: .regular))
+                .fixedSize(horizontal: true, vertical: false)
+            if value > 0 {
+                Text(DYFormat.count(value)).font(.footnote.weight(.medium))
+                    .lineLimit(1).truncationMode(.tail)
+                    .minimumScaleFactor(0.7).allowsTightening(true)
+            }
         }
         .foregroundStyle(fg)
-        .lineLimit(1).fixedSize()
+        .lineLimit(1).minimumScaleFactor(0.75)
     }
 }
 

@@ -40,6 +40,12 @@ struct DYFeedLivePage: View {
     @State private var playingSource: DYLiveStream?
     @State private var started = false
     @State private var suspendedForInactivity = false
+    /// DDPlayback 登记 id 与所在遮罩层级（首页 0）：转发面板/沉浸退出等 cover
+    /// 盖上来时由 DDPlayback 统一停声，遮罩释放再恢复，不再只靠 isCurrent 翻假
+    @State private var playbackID = UUID()
+    @Environment(\.ddCoverLevel) private var coverLevel
+    /// 被 cover 暂停中（画面/连接保留，释放遮罩 resume 同一路，不重连）
+    @State private var coverSuspended = false
     @State private var sourceIndex = 0
     @State private var failed = false
     /// 主播已经下播：不再连，交给列表删卡
@@ -149,8 +155,10 @@ struct DYFeedLivePage: View {
         .contentShape(Rectangle())
         .onTapGesture { if !ended { enter() } }
         .ignoresSafeArea()
-        .onAppear { if isCurrent { start() } }
-        .ddOnChange(of: isCurrent) { _, cur in cur ? start() : stop() }
+        .onAppear { registerPlayback(); if isCurrent { start() } }
+        // isCurrent 翻转时重新登记：stop/start 闭包捕获的是登记那一刻的 isCurrent，
+        // 不刷新会让迟到的遮罩恢复误判「还是当前条」复活已划走的直播
+        .ddOnChange(of: isCurrent) { _, cur in registerPlayback(); cur ? start() : stop() }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)) { _ in
             suspendForInactivity()
         }
@@ -183,7 +191,7 @@ struct DYFeedLivePage: View {
                 c.pause()
                 DYLiveModel.log("DDLIVEAUDIO lift-mute+pause room=\(live.roomID.suffix(6))")
                 DDAudioFloor.noteRevoked(item.id, engine: "vlc-live")
-            } else if phase == DDAudioFloor.Phase.cancel.rawValue, to == item.id, isCurrent, !muted {
+            } else if phase == DDAudioFloor.Phase.cancel.rawValue, to == item.id, isCurrent, !muted, !coverSuspended {
                 // 没翻过去（回弹 / 手势取消）：声音还回来
                 DYLiveModel.log("DDLIVEAUDIO bounce-unmute room=\(live.roomID.suffix(6)) ep=\(DDAudioFloor.epoch)")
                 (warm?.controller ?? player).resume()
@@ -196,17 +204,17 @@ struct DYFeedLivePage: View {
             if m {
                 restoreTask?.cancel(); restoreTask = nil
                 c.outputMuted = true; c.mediaPlayer.audio?.isMuted = true
-            } else if started, isCurrent, DYFeedLiveWarm.plain {
+            } else if started, isCurrent, !coverSuspended, DYFeedLiveWarm.plain {
                 c.outputMuted = false
                 c.mediaPlayer.audio?.isMuted = false
                 c.mediaPlayer.audio?.volume = 100
-            } else if started, isCurrent, let t = DDAudioFloor.token(item.id) {
+            } else if started, isCurrent, !coverSuspended, let t = DDAudioFloor.token(item.id) {
                 c.outputMuted = false
                 restoreVolume(c, token: t)
             }
         }
 
-        .onDisappear { stop() }
+        .onDisappear { DDPlayback.shared.unregister(playbackID); stop() }
         .task(id: isCurrent ? live.webRid : "") {
             guard isCurrent, !live.webRid.isEmpty else { return }
             if let c = DYLiveEnterClient.cachedStats(webRid: live.webRid) { liveLikes = c.like; liveViewers = c.viewers; liveTotal = c.total; return }
@@ -267,6 +275,7 @@ struct DYFeedLivePage: View {
         guard started, let source = playingSource, c.mediaPlayer.hasVideoOut, c.videoSize.width > 0,
               let view = warm?.view ?? (c.boundSurface as? VLCPlayerUIView) else { stop(); return }
         started = false
+        coverSuspended = false
         shownAt = 0
         restoreTask?.cancel(); restoreTask = nil
         c.onError = nil
@@ -285,8 +294,56 @@ struct DYFeedLivePage: View {
         if isCurrent { Task { @MainActor in onEnded() } }
     }
 
+    /// 登记到 DDPlayback：cover 盖上停声、释放恢复。后台/失焦不走这里
+    /// （pauseReason 不是 .cover 时 stop 直接放行），仍由 willResign/进后台
+    /// 通知的 suspendForInactivity 处理，避免和「后台播放」开关打架。
+    private func registerPlayback() {
+        DDPlayback.shared.register(playbackID,
+                                   stop: { suspendForCover() },
+                                   start: { resumeFromCover() },
+                                   coverLevel: coverLevel)
+    }
+
+    private func suspendForCover() {
+        guard DDPlayback.shared.pauseReason == .cover, started, !ended else { return }
+        coverSuspended = true
+        restoreTask?.cancel(); restoreTask = nil
+        let c = warm?.controller ?? player
+        DYFeedLiveWarm.silenceNow(c)
+        // 只静音不够：已排进系统音频输出的几百毫秒照样响完，暂停当场清缓冲（同抬手静音）
+        c.pause()
+        DYLiveModel.log("DDFEEDLIVE cover-pause room=\(live.roomID.suffix(6))")
+    }
+
+    private func resumeFromCover() {
+        guard coverSuspended else { return }
+        coverSuspended = false
+        // 迟到恢复不复活：已划走/已下播/失焦暂停中/还有别的遮罩盖着都不起播
+        guard isCurrent, !ended, !suspendedForInactivity,
+              DDPlayback.shared.isUncovered(level: coverLevel) else { return }
+        guard started else { start(); return }   // 起播被遮罩挡住那次，释放后补起播
+        let c = warm?.controller ?? player
+        c.resume()
+        if DYFeedLiveWarm.plain {
+            c.outputMuted = muted
+            if !muted { unmuteSoon(c) }
+        } else {
+            let token = muted ? nil : DDAudioFloor.token(item.id)
+            c.outputMuted = token == nil
+            if let token { restoreVolume(c, token: token) }
+        }
+        DYLiveModel.log("DDFEEDLIVE cover-resume room=\(live.roomID.suffix(6))")
+    }
+
     private func start() {
+        // 被遮罩盖着不起播（转发面板下分页停稳、回前台等迟到回调）；
+        // 记下欠一次起播，遮罩释放时 resumeFromCover 补上
+        guard DDPlayback.shared.isUncovered(level: coverLevel) else {
+            if isCurrent, !ended { coverSuspended = true }
+            return
+        }
         guard !suspendedForInactivity else { return }
+        coverSuspended = false
         if DYLiveEnterClient.isEnded(webRid: live.webRid) {
             if let w = DYFeedLiveWarm.shared.take(live.roomID) { DYFeedLiveWarm.dispose(w) }
             ended = true
@@ -365,12 +422,12 @@ struct DYFeedLivePage: View {
             while waited < 5 {
                 try? await ddSleep(milliseconds: Double(250))
                 waited += 0.25
-                guard !Task.isCancelled, let c, started, isCurrent, warm == nil, c === player,
+                guard !Task.isCancelled, let c, started, isCurrent, !coverSuspended, warm == nil, c === player,
                       c.videoSize.width <= 0 else { return }
                 if waited >= 2, (c.mediaPlayer.media?.statistics.decodedAudio ?? 0) <= 0,
                    (c.mediaPlayer.media?.statistics.decodedVideo ?? 0) <= 0 { break }
             }
-            guard !Task.isCancelled, let c, started, isCurrent, warm == nil, c === player,
+            guard !Task.isCancelled, let c, started, isCurrent, !coverSuspended, warm == nil, c === player,
                   c.videoSize.width <= 0, stallRetries < 2 else { return }
             if DYLiveEnterClient.isEnded(webRid: live.webRid) { markEnded(); return }
             stallRetries += 1
@@ -425,6 +482,7 @@ struct DYFeedLivePage: View {
 
     private func stop(immediately: Bool = false) {
         if shownAt > 0 { DYLiveModel.log("DDFEEDLIVE leave-before-frame room=\(live.roomID.suffix(6)) after=\(Int((CACurrentMediaTime() - shownAt) * 1000))ms"); shownAt = 0 }
+        coverSuspended = false
         guard started else { return }
         let t0 = CACurrentMediaTime()
         defer { let ms = Int((CACurrentMediaTime() - t0) * 1000); if ms > 8 { DYLiveModel.log("DDFEEDLIVE stop-main=\(ms)ms") } }
@@ -450,7 +508,7 @@ struct DYFeedLivePage: View {
         c.outputMuted = false
         restoreTask = Task { @MainActor [weak c] in
             for _ in 0..<30 {
-                guard !Task.isCancelled, let c, !muted, started, isCurrent, DDAudioFloor.leaving == nil,
+                guard !Task.isCancelled, let c, !muted, started, isCurrent, !coverSuspended, DDAudioFloor.leaving == nil,
                       UIApplication.shared.applicationState == .active,
                       c === (warm?.controller ?? player) else { return }
                 if let a = c.mediaPlayer.audio {
@@ -470,7 +528,7 @@ struct DYFeedLivePage: View {
         noteGranted(c, token: token)
         restoreTask = Task { @MainActor [weak c] in
             for _ in 0..<30 {
-                guard !Task.isCancelled, let c, !muted, started, DDAudioFloor.valid(token),
+                guard !Task.isCancelled, let c, !muted, started, !coverSuspended, DDAudioFloor.valid(token),
                       c === (warm?.controller ?? player) else { return }
                 if let a = c.mediaPlayer.audio {
                     if a.isMuted { a.isMuted = false }   // 离开时静音过（DYFeedLiveWarm.silenceNow）

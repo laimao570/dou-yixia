@@ -285,8 +285,18 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
 
     // 初始值直接用同步缓存命中：view 重建时缓存里有图就当帧显示，不闪。
     @State private var uiImage: UIImage?
-    /// 下载失败（缓存与网络都拿不到）→ phase 形式回 `.failure`
+    /// uiImage 是为哪个 url+缩略档加载的。view 被回收复用、url 换成下一条时，
+    /// 旧图与新 url 对不上就绝不上屏（旧图顶着新内容），当帧改走新 url 的
+    /// 内存命中或 placeholder；迟到的旧请求回来也只会把图记在旧 key 下，
+    /// 覆盖不了新图。旧图本身留在状态里，url 切回去还能当帧显示。
+    @State private var loadedKey: String?
+    /// 下载失败（缓存与网络都拿不到）→ phase 形式回 `.failure`；
+    /// 同样按 key 记，旧 url 的失败不许串到新 url 上。
     @State private var failed = false
+    @State private var failedKey: String?
+
+    /// 当前 url+缩略档的身份（与 .task(id:) 同口径）
+    private var imageKey: String { "\(url?.absoluteString ?? "")#\(thumbnailMaxPixel ?? 0)" }
 
     init(
         url: URL?,
@@ -300,7 +310,10 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
         self.thumbnailMaxPixel = thumbnailMaxPixel
         // 关键：初始化时同步命中缓存，作为 @State 的初始值。
         // 这样 view 一构建（含滚动回收后的重建）就有图，body 首帧不会走 placeholder。
-        _uiImage = State(initialValue: url.flatMap { Self.memoryHit($0, thumbnailMaxPixel) })
+        let hit = url.flatMap { Self.memoryHit($0, thumbnailMaxPixel) }
+        _uiImage = State(initialValue: hit)
+        _loadedKey = State(initialValue: hit == nil ? nil
+            : "\(url?.absoluteString ?? "")#\(thumbnailMaxPixel ?? 0)")
     }
 
     private static func memoryHit(_ url: URL, _ maxPixel: Int?) -> UIImage? {
@@ -317,19 +330,25 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
         self.content = { content(.success($0)) }
         self.placeholder = { EmptyView() }
         self.phaseContent = content
-        _uiImage = State(initialValue: url.flatMap { ImageCache.shared.memoryCached($0) })
+        let hit = url.flatMap { ImageCache.shared.memoryCached($0) }
+        _uiImage = State(initialValue: hit)
+        _loadedKey = State(initialValue: hit == nil ? nil : "\(url?.absoluteString ?? "")#0")
     }
 
     var body: some View {
         // 关键：body 同步读缓存作为兜底。即使 @State 因 view 重建被重置，
         // 只要缓存里有图，当前帧也能立刻显示，不会闪回 placeholder。
         // 只读内存缓存——磁盘读改异步（diskCachedAsync），主线程不碰盘。
-        let display = uiImage ?? url.flatMap { Self.memoryHit($0, thumbnailMaxPixel) }
+        // 状态里的图先按 key 校验：url 已换而图还是上一条的，当帧就不显示，
+        // 改走新 url 的内存命中，没有就 placeholder，绝不旧图顶新内容。
+        let key = imageKey
+        let display = (loadedKey == key ? uiImage : nil)
+            ?? url.flatMap { Self.memoryHit($0, thumbnailMaxPixel) }
         return Group {
             if let phaseContent {
                 if let img = display {
                     phaseContent(.success(Image(uiImage: img)))
-                } else if failed {
+                } else if failed, failedKey == key {
                     phaseContent(.failure)
                 } else {
                     phaseContent(.empty)
@@ -340,29 +359,33 @@ struct CachedAsyncImage<Content: View, Placeholder: View>: View {
                 placeholder()
             }
         }
-        .task(id: "\(url?.absoluteString ?? "")#\(thumbnailMaxPixel ?? 0)") {
-            if failed { failed = false }
-            guard let url else { failed = true; return }
+        .task(id: key) {
+            if failed { failed = false; failedKey = nil }
+            guard let url else { failed = true; failedKey = key; return }
             // 始终按当前 url 取图：
             //  - 命中当前 url 的缓存（内存/磁盘）→ 显示（幂等，无网络）
             //  - 未命中（= cacheBust 换了 URL 或首次）→ 后台下载，完成后替换
             // ⚠️ 别用 "uiImage != nil 就 return" —— 重新生成打 cacheBust 后 URL 变了，
             //    但旧图还在 uiImage 里，直接 return 会让新图永远不加载。
-            //    下载期间保留旧图（不闪 placeholder），新图就绪后无缝替换。
+            //    换 url 后旧图立即下屏（body 按 key 校验），下载期间 placeholder，
+            //    新图就绪后上屏；回写一律带上本任务的 key，迟到的旧请求即使
+            //    赶在取消生效前回来，也只记在旧 key 下，盖不住新图。
             if let hit = Self.memoryHit(url, thumbnailMaxPixel) {
-                if uiImage !== hit { uiImage = hit }  // 同图不写状态，免整行重绘
+                if uiImage !== hit || loadedKey != key { uiImage = hit; loadedKey = key }
                 return
             }
             if let maxPixel = thumbnailMaxPixel {
                 let img = await ImageCache.shared.loadThumb(url, maxPixel: maxPixel)
                 // URL 已变、旧任务被取消：不许把旧图/失败状态写回去覆盖新图
                 guard !Task.isCancelled else { return }
-                if let img { if uiImage !== img { uiImage = img } } else if !failed { failed = true }
+                if let img { uiImage = img; loadedKey = key }
+                else { failed = true; failedKey = key }
                 return
             }
             let img = await ImageCache.shared.load(url)
             guard !Task.isCancelled else { return }
-            if let img { if uiImage !== img { uiImage = img } } else if !failed { failed = true }
+            if let img { uiImage = img; loadedKey = key }
+            else { failed = true; failedKey = key }
         }
     }
 }

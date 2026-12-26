@@ -94,12 +94,15 @@ enum DYGzip {
         let isize = Int(b[b.count - 4]) | Int(b[b.count - 3]) << 8 | Int(b[b.count - 2]) << 16 | Int(b[b.count - 1]) << 24
         let deflated = Array(b[i..<(b.count - 8)])
         #if canImport(Compression)
-        var capacity = max(isize, deflated.count * 4, 1024)
+        // 服务端声明的 isize 不可信：设 16MB 上限，畸形帧不能逼分配数 GB 被系统杀
+        guard isize <= 16 * 1024 * 1024 else { return nil }
+        var capacity = min(max(isize, deflated.count * 4, 1024), 16 * 1024 * 1024)
         for _ in 0..<4 {
             var out = [UInt8](repeating: 0, count: capacity)
             let n = compression_decode_buffer(&out, capacity, deflated, deflated.count, nil, COMPRESSION_ZLIB)
             if n > 0, n < capacity || n == isize { return Data(out[0..<n]) }
-            capacity *= 4
+            if capacity >= 16 * 1024 * 1024 { break }
+            capacity = min(capacity * 4, 16 * 1024 * 1024)
         }
         #endif
         return nil
@@ -184,13 +187,13 @@ enum DYLiveIM {
         switch method {
         case "WebcastLikeMessage":
             let total = p.int(3)
-            return total > 0 ? DYLiveRoomStats(likeTotal: Int(total)) : nil
+            return total > 0 ? DYLiveRoomStats(likeTotal: Int(min(total, 9_999_999_999))) : nil
         case "WebcastRoomStatsMessage":
             let n = p.int(5)
-            return n > 0 ? DYLiveRoomStats(online: Int(n)) : nil
+            return n > 0 ? DYLiveRoomStats(online: Int(min(n, 9_999_999_999))) : nil
         case "WebcastRoomUserSeqMessage":
             let n = p.int(3)
-            return n > 0 ? DYLiveRoomStats(online: Int(n)) : nil
+            return n > 0 ? DYLiveRoomStats(online: Int(min(n, 9_999_999_999))) : nil
         case "WebcastRoomRankMessage":
             let avatars = p.subs(2).compactMap { imageURL($0.sub(1)?.sub(9)) }
             return DYLiveRoomStats(topViewers: Array(avatars.prefix(3)))
@@ -219,7 +222,7 @@ enum DYLiveIM {
     }
 
     static func event(method: String, msgID: UInt64, _ p: DYLivePB.Fields) -> DYLiveIMEvent? {
-        let id = String(msgID)
+        let id = msgID > 0 ? String(msgID) : "m:\(method):\(p.string(3).hashValue):\(nickname(p.sub(2)).hashValue)"
         switch method {
         case "WebcastChatMessage":
             let text = p.string(3)
@@ -234,7 +237,7 @@ enum DYLiveIM {
             let gift = p.sub(15)
             let name = gift?.string(16) ?? ""
             let user = p.sub(7)
-            let count = Int(max(p.int(29), p.int(5), p.int(6), 1))
+            let count = Int(min(max(p.int(29), p.int(5), p.int(6), 1), 999_999))
             // 连击：同一个人、同一个礼物、同一组（groupId field 11）合成一条，个数往上加
             let key = "gift:\(user?.int(1) ?? 0):\(p.int(2)):\(p.int(11))"
             return DYLiveIMEvent(id: key, kind: .gift, user: nickname(user), text: "送出了 \(name.isEmpty ? "礼物" : name)",

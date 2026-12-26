@@ -247,7 +247,8 @@ enum DYImageXRequests {
 
     /// 第 2 步：把文件本体传到存储节点
     static func upload(address: DYImageXUploadAddress, data: Data, fileName: String, userID: String) -> URLRequest {
-        var req = URLRequest(url: URL(string: "https://\(address.host)/upload/v1/\(address.storeURI)")!)
+        let uploadURL = URL(string: "https://\(address.host)/upload/v1/\(address.storeURI)") ?? URL(string: "https://\(address.host)/")!
+        var req = URLRequest(url: uploadURL)
         req.httpMethod = "POST"
         req.timeoutInterval = 120
         for (k, v) in address.extraHeaders { req.setValue(v, forHTTPHeaderField: k) }

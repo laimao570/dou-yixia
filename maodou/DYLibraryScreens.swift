@@ -48,22 +48,32 @@ final class DYSimplePager<T: Identifiable & Equatable>: ObservableObject {
     @Published var error: String?
     @Published var hasMore = true
     private var cursor = "0"
+    /// reload 代次：刷新前发出的请求迟到回来时整包丢弃，别把旧页拼进新列表/覆盖新游标
+    private var generation = 0
     private let fetch: (String) async throws -> (items: [T], cursor: String, hasMore: Bool)
     init(_ fetch: @escaping (String) async throws -> (items: [T], cursor: String, hasMore: Bool)) { self.fetch = fetch }
 
-    func reload() async { cursor = "0"; hasMore = true; items = []; await more() }
+    func reload() async {
+        generation += 1; cursor = "0"; hasMore = true; items = []; error = nil; loading = false
+        await more()
+    }
     func more() async {
         guard !loading, hasMore else { return }
+        let gen = generation
         loading = true
-        defer { loading = false }
+        defer { if gen == generation { loading = false } }
         do {
             let r = try await fetch(cursor)
+            guard gen == generation else { return }
             let seen = Set(items.map(\.id))
-            items += r.items.filter { !seen.contains($0.id) }
-            hasMore = r.hasMore && !r.items.isEmpty && r.cursor != cursor
+            let fresh = r.items.filter { !seen.contains($0.id) }
+            items += fresh
+            // 游标变了但整页都是已见条目（服务端回同一页）也算没前进，停下防空转翻页
+            hasMore = r.hasMore && !fresh.isEmpty && r.cursor != cursor
             cursor = r.cursor
             error = nil
         } catch {
+            guard gen == generation else { return }
             self.error = error.localizedDescription
             hasMore = false
         }
@@ -182,12 +192,12 @@ struct DYCollectsFoldersScreen: View {
                 .frame(width: 56, height: 56).clipShape(RoundedRectangle(cornerRadius: 8))
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(f.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    Text(f.name).font(.subheadline.weight(.semibold)).lineLimit(1).truncationMode(.tail)
                     if f.secret == 1 { Image(systemName: "lock.fill").font(.caption2).foregroundStyle(DDPalette.textSecondary) }
                 }
-                Text("\(f.total) 个视频").font(.caption).foregroundStyle(DDPalette.textSecondary)
+                Text("\(f.total) 个视频").font(.caption).foregroundStyle(DDPalette.textSecondary).lineLimit(1)
             }
-            Spacer()
+            .frame(maxWidth: .infinity, alignment: .leading)
             Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
         }
         .contentShape(Rectangle())
@@ -386,11 +396,11 @@ struct DYCollectedMixesScreen: View {
                                 placeholder: { Color.primary.opacity(0.08) }
                                 .frame(width: 56, height: 74).clipShape(RoundedRectangle(cornerRadius: 6))
                             VStack(alignment: .leading, spacing: 3) {
-                                Text(m.name).font(.subheadline.weight(.semibold)).lineLimit(2)
+                                Text(m.name).font(.subheadline.weight(.semibold)).lineLimit(2).truncationMode(.tail)
                                 Text([m.author, m.episodes > 0 ? "更新至第 \(m.episodes) 集" : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
-                                    .font(.caption).foregroundStyle(DDPalette.textSecondary)
+                                    .font(.caption).foregroundStyle(DDPalette.textSecondary).lineLimit(1).truncationMode(.tail)
                             }
-                            Spacer()
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .contentShape(Rectangle())
                     }
@@ -472,12 +482,12 @@ struct DYCollectedMusicScreen: View {
                             placeholder: { Color.primary.opacity(0.08).overlay(Image(systemName: "music.note").foregroundStyle(DDPalette.textSecondary)) }
                             .frame(width: 48, height: 48).clipShape(RoundedRectangle(cornerRadius: 6))
                         VStack(alignment: .leading, spacing: 3) {
-                            Text(m.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                            Text(m.title).font(.subheadline.weight(.semibold)).lineLimit(1).truncationMode(.tail)
                             Text([m.author, m.duration > 0 ? String(format: "%d:%02d", m.duration / 60, m.duration % 60) : nil]
                                 .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
-                                .font(.caption).foregroundStyle(DDPalette.textSecondary)
+                                .font(.caption).foregroundStyle(DDPalette.textSecondary).lineLimit(1).truncationMode(.tail)
                         }
-                        Spacer()
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .accessibilityIdentifier("douyin.music.row")
                     .swipeActions {
@@ -573,7 +583,8 @@ struct DYDiggUsersScreen: View {
                                 placeholder: { Color.primary.opacity(0.08) }
                                 .frame(width: 40, height: 40).clipShape(Circle())
                             Text(u.name.isEmpty ? "抖音用户" : u.name).font(.subheadline)
-                            Spacer()
+                                .lineLimit(1).truncationMode(.tail)
+                                .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .contentShape(Rectangle())
                     }
@@ -636,6 +647,7 @@ struct DYCollectPromptHost: ViewModifier {
                     HStack(spacing: 10) {
                         Image(systemName: "checkmark.circle.fill").foregroundStyle(DDPalette.textPrimary)
                         Text(done ?? "收藏成功").font(.subheadline.weight(.medium))
+                            .lineLimit(2).truncationMode(.tail)
                         Spacer(minLength: 8)
                         if done == nil, DouyinBridge.primary != nil {
                             Button { prompt.openPicker() } label: {
@@ -646,7 +658,7 @@ struct DYCollectPromptHost: ViewModifier {
                             .accessibilityIdentifier("douyin.collect.addToFolder")
                         }
                     }
-                    .padding(.horizontal, 16).frame(height: 48)
+                    .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 48)
                     .frame(maxWidth: 520)
                     .ddLiquidGlassCard(cornerRadius: 14)
                     .padding(.horizontal, 20).padding(.bottom, 90)

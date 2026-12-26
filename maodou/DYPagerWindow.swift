@@ -10,7 +10,7 @@ import SwiftUI
 struct DYPagerPlaceholder: View, Equatable {
     let item: DYAweme
     let showsCover: Bool
-    static func == (a: Self, b: Self) -> Bool { a.item.id == b.item.id && a.showsCover == b.showsCover }
+    static func == (a: Self, b: Self) -> Bool { a.item.id == b.item.id && a.showsCover == b.showsCover && a.item.cover == b.item.cover && a.item.images.first == b.item.images.first }
     var body: some View {
         ZStack {
             Color.black

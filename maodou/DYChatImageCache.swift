@@ -114,6 +114,7 @@ final class DYChatImageSchemeHandler: NSObject, WKURLSchemeHandler {
     private nonisolated(unsafe) static var hits = 0
     private nonisolated(unsafe) static var misses = 0
     private let queue = DispatchQueue(label: "chat-image-loader", qos: .utility)
+    private var stopped = Set<ObjectIdentifier>()
 
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
         guard let url = task.request.url,
@@ -136,6 +137,7 @@ final class DYChatImageSchemeHandler: NSObject, WKURLSchemeHandler {
             if let cached = DYChatImageCache.shared.cachedData(for: key) {
                 Self.hits += 1
                 DispatchQueue.main.async {
+                    guard !self.stopped.contains(ObjectIdentifier(task as AnyObject)) else { return }
                     self.respond(task, url: url, data: cached, fromCache: true)
                 }
                 return
@@ -147,6 +149,7 @@ final class DYChatImageSchemeHandler: NSObject, WKURLSchemeHandler {
             session.dataTask(with: request) { data, resp, _ in
                 let code = (resp as? HTTPURLResponse)?.statusCode ?? 404
                 DispatchQueue.main.async {
+                    guard !self.stopped.contains(ObjectIdentifier(task as AnyObject)) else { return }
                     guard let data, code == 200, !data.isEmpty else {
                         task.didFailWithError(URLError(.resourceUnavailable))
                         return
@@ -158,7 +161,7 @@ final class DYChatImageSchemeHandler: NSObject, WKURLSchemeHandler {
         }
     }
 
-    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) {}
+    func webView(_ webView: WKWebView, stop task: WKURLSchemeTask) { stopped.insert(ObjectIdentifier(task as AnyObject)) }
 
     private func respond(_ task: WKURLSchemeTask, url: URL, data: Data, fromCache: Bool) {
         let mime: String

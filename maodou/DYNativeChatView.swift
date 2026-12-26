@@ -620,7 +620,7 @@ enum DYEncryptedImageCache {
     static func get(_ url: URL) -> UIImage? {
         if let m = mem.object(forKey: url as NSURL) { return m }
         guard let d = try? Data(contentsOf: file(url)), let img = UIImage(data: d) else { return nil }
-        mem.setObject(img, forKey: url as NSURL)
+        mem.setObject(img, forKey: url as NSURL, cost: Int(img.size.width * img.size.height * img.scale * img.scale * 4))
         return img
     }
     /// 后台读盘+预解码（preparingForDisplay 把解码成本付在后台，滚动时直接贴图）
@@ -631,11 +631,11 @@ enum DYEncryptedImageCache {
             guard let d = try? Data(contentsOf: target) else { return nil }
             return UIImage(data: d)?.preparingForDisplay()
         }.value
-        if let img { mem.setObject(img, forKey: url as NSURL) }
+        if let img { mem.setObject(img, forKey: url as NSURL, cost: Int(img.size.width * img.size.height * img.scale * img.scale * 4)) }
         return img
     }
     static func put(_ url: URL, _ data: Data, _ img: UIImage) {
-        mem.setObject(img, forKey: url as NSURL)
+        mem.setObject(img, forKey: url as NSURL, cost: Int(img.size.width * img.size.height * img.scale * img.scale * 4))
         let target = file(url)
         Task.detached(priority: .utility) { try? data.write(to: target, options: .atomic) }
     }
@@ -738,6 +738,7 @@ struct DYVoiceBubble: View {
     let mine: Bool
     @State private var player: AVPlayer?
     @State private var playing = false
+    @State private var endObserver: NSObjectProtocol?
     var body: some View {
         Button {
             guard let url else { return }
@@ -746,9 +747,10 @@ struct DYVoiceBubble: View {
                 try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
                 try? AVAudioSession.sharedInstance().setActive(true)
                 player = AVPlayer(url: url)
-                NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime,
+                endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime,
                                                        object: player?.currentItem, queue: .main) { _ in playing = false }
             }
+            NotificationCenter.default.post(name: .dyVoiceBubblePlay, object: url)
             player?.seek(to: .zero); player?.play(); playing = true
         } label: {
             HStack(spacing: 8) {
@@ -764,6 +766,13 @@ struct DYVoiceBubble: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(duration > 0 ? "语音 \(duration) 秒" : "语音")
-        .onDisappear { player?.pause(); playing = false }
+        .onReceive(NotificationCenter.default.publisher(for: .dyVoiceBubblePlay)) { note in
+            if (note.object as? URL) != url { player?.pause(); playing = false }
+        }
+        .onDisappear {
+            player?.pause(); playing = false
+            if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+            endObserver = nil
+        }
     }
 }

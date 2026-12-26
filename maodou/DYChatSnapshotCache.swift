@@ -48,7 +48,7 @@ final class DYChatSnapshotCache {
         if let hit = memory.object(forKey: key.file as NSString) { return hit }
         let url = dir.appendingPathComponent(key.file)
         guard let data = try? Data(contentsOf: url), let img = UIImage(data: data, scale: UIScreen.main.scale) else { return nil }
-        memory.setObject(img, forKey: key.file as NSString)
+        memory.setObject(img, forKey: key.file as NSString, cost: Int(img.size.width * img.size.height * img.scale * img.scale * 4))
         return img
     }
 
@@ -62,7 +62,7 @@ final class DYChatSnapshotCache {
             web.takeSnapshot(with: config) { image, _ in cont.resume(returning: image) }
         }
         guard let img else { return }
-        memory.setObject(img, forKey: key.file as NSString)
+        memory.setObject(img, forKey: key.file as NSString, cost: Int(img.size.width * img.size.height * img.scale * img.scale * 4))
         let url = dir.appendingPathComponent(key.file)
         let d = dir
         io.async {

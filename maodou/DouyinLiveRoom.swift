@@ -1731,6 +1731,8 @@ struct DYLiveFeed: View {
     @State private var showFollowLive = false
     /// 直播间里点了主播：打开原生主播主页
     @State private var liveAuthor: DYAweme.Author?
+    /// 主播主页 sheet 的遮罩 owner：重复 onAppear 不叠层，onDismiss 只放自己那层
+    @State private var liveAuthorCoverID = UUID()
     /// 「发现更多」只放分类。关注开播走旁边的「关注直播」。
     @State private var showDiscover = false
     /// 关注主播头像条：默认收起，只显示「N 位正在直播」胶囊；点胶囊展开，选了主播或离开直播页就收起。
@@ -2032,7 +2034,7 @@ struct DYLiveFeed: View {
             .ddPresentationDetents([.medium, .large])
             .ddPresentationDragIndicator(.visible)
         }
-        .sheet(item: $liveAuthor, onDismiss: { DDPlayback.shared.releaseCover() }) { author in
+        .sheet(item: $liveAuthor, onDismiss: { DDPlayback.shared.endCover(liveAuthorCoverID) }) { author in
             DDNavStack {
                 DYAuthorScreen(bridge: bridge, author: author, onWeb: { url in
                     liveAuthor = nil
@@ -2040,7 +2042,7 @@ struct DYLiveFeed: View {
                 })
             }
             // 主页里可能点开作品播放：先把直播停住，关掉主页再接上
-            .onAppear { DDPlayback.shared.pauseAll(reason: .cover) }
+            .onAppear { DDPlayback.shared.beginCover(liveAuthorCoverID) }
         }
         .sheet(isPresented: $showFollowLive) {
             DYFollowLiveSheet(bridge: bridge) { room in

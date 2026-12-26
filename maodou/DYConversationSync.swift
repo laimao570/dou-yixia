@@ -58,7 +58,8 @@ enum DYConversationSync {
         let updated = Dictionary(rows.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         let existingIDs = Set(existing.map(\.id))
         // 按最后消息时间倒序：有新消息的会话排最上面
-        let merged = (rows.filter { !existingIDs.contains($0.id) } + existing.map { updated[$0.id] ?? $0 })
+        var mergedSeen = Set<String>()
+        let merged = (rows.filter { !existingIDs.contains($0.id) } + existing.map { updated[$0.id] ?? $0 }).filter { mergedSeen.insert($0.id).inserted }
             .sorted(by: DYConversationRow.byTimeDesc)
         cache.reconcileHiddenConversations(merged)
         if merged != existing {

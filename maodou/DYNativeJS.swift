@@ -43,6 +43,7 @@ final class DYNativeJS {
         var result: String?
         // 搜索类接口（search/item、general/search、discover/search、live/search）抖音额外校验浏览器页面环境，
         // 原生直连会被 verify_check / bdturing 拦下；一律留在网页里跑。联想词 search/sug 不受影响，仍走原生。
+        if nameCache.count > 256 { nameCache.removeAll() }   // 脚本种类有限，封顶防 hash 键无上限涨
         if isPageOnly(body) {
             nameCache[key] = .some(nil)
             return nil

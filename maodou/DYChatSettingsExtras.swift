@@ -32,22 +32,57 @@ final class DYChatBackgroundStore: ObservableObject {
         return dir.appendingPathComponent(safe + ".jpg")
     }
 
+    /// 背景图内存缓存（count+cost 双上限）：body 只读这里，不再每次重绘同步读盘+解码
+    private let imageCache: NSCache<NSString, UIImage> = {
+        let c = NSCache<NSString, UIImage>()
+        c.countLimit = 4
+        c.totalCostLimit = 32 * 1024 * 1024
+        return c
+    }()
+    private func cacheCost(_ img: UIImage) -> Int {
+        Int(img.size.width * img.size.height * img.scale * img.scale * 4)
+    }
+
     func choice(_ id: String) -> String { UserDefaults.standard.string(forKey: key(id)) ?? "" }
     func preset(_ id: String) -> Preset? { Self.presets.first { $0.id == choice(id) } }
-    func image(_ id: String) -> UIImage? {
-        guard choice(id) == "image", let d = try? Data(contentsOf: imageURL(id)) else { return nil }
-        return UIImage(data: d)
+    /// 只查内存（body 安全，零 IO）
+    func cachedImage(_ id: String) -> UIImage? {
+        guard choice(id) == "image" else { return nil }
+        return imageCache.object(forKey: Self.bareID(id) as NSString)
+    }
+    /// 异步读盘+后台预解码，结果进缓存；body 里用 .task 调这个，不要同步读
+    func loadImage(_ id: String) async -> UIImage? {
+        if let hit = cachedImage(id) { return hit }
+        guard choice(id) == "image" else { return nil }
+        let url = imageURL(id)
+        let img = await Task.detached(priority: .userInitiated) { () -> UIImage? in
+            guard let d = try? Data(contentsOf: url) else { return nil }
+            return UIImage(data: d)?.preparingForDisplay()
+        }.value
+        // 读盘期间用户可能已换/删背景：回来再核对一次，别把旧图塞回缓存
+        if let img, choice(id) == "image" {
+            imageCache.setObject(img, forKey: Self.bareID(id) as NSString, cost: cacheCost(img))
+        }
+        return img
     }
     func setPreset(_ presetID: String, for id: String) {
+        imageCache.removeObject(forKey: Self.bareID(id) as NSString)
         UserDefaults.standard.set(presetID, forKey: key(id)); revision += 1
     }
     func setImage(_ data: Data, for id: String) {
         // 落盘前压一档，避免原图几十 MB 占缓存
-        let out = UIImage(data: data).flatMap { $0.jpegData(compressionQuality: 0.82) } ?? data
+        let decoded = UIImage(data: data)
+        let out = decoded.flatMap { $0.jpegData(compressionQuality: 0.82) } ?? data
         try? out.write(to: imageURL(id), options: .atomic)
+        if let decoded {
+            imageCache.setObject(decoded, forKey: Self.bareID(id) as NSString, cost: cacheCost(decoded))
+        } else {
+            imageCache.removeObject(forKey: Self.bareID(id) as NSString)
+        }
         UserDefaults.standard.set("image", forKey: key(id)); revision += 1
     }
     func reset(_ id: String) {
+        imageCache.removeObject(forKey: Self.bareID(id) as NSString)
         UserDefaults.standard.removeObject(forKey: key(id))
         try? FileManager.default.removeItem(at: imageURL(id)); revision += 1
     }
@@ -58,9 +93,13 @@ struct DYChatBackgroundView: View {
     let conversationID: String
     @ObservedObject private var store = DYChatBackgroundStore.shared
     @Environment(\.colorScheme) private var scheme
+    /// 异步加载好的背景图 + 它属于哪个会话/版本（切会话时旧图不闪现）
+    @State private var loaded: UIImage?
+    @State private var loadedKey = ""
+    private var loadKey: String { "\(conversationID)|\(store.revision)" }
     var body: some View {
         Group {
-            if let img = store.image(conversationID) {
+            if let img = loadedKey == loadKey ? loaded : store.cachedImage(conversationID) {
                 Image(uiImage: img).resizable().scaledToFill()
                     .overlay(Color.black.opacity(0.04))
             } else if let p = store.preset(conversationID) {
@@ -74,6 +113,12 @@ struct DYChatBackgroundView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
         .accessibilityHidden(true)
+        .task(id: loadKey) {
+            let key = loadKey
+            let img = await store.loadImage(conversationID)
+            guard !Task.isCancelled else { return }
+            loaded = img; loadedKey = key
+        }
     }
 }
 
@@ -96,7 +141,7 @@ struct DYChatBackgroundPicker: View {
                                             .shadow(radius: 3)
                                     }
                                 }
-                            Text(p.name).font(.caption)
+                            Text(p.name).font(.caption).lineLimit(1).truncationMode(.tail)
                         }
                     }
                     .buttonStyle(.plain)

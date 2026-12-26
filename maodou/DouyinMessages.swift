@@ -3690,7 +3690,7 @@ struct DYNoticeListScreen: View {
                     if !added.isEmpty || !more { break }
                 }
                 page = DYCachedNoticePage(items: items + added, maxTime: cursor, hasMore: more)
-                cache.store(page, group: requestedGroup)
+                if gen == loadGen { cache.store(page, group: requestedGroup) }
                 DYLiveModel.log("DDNOTICE more group=\(requestedGroup) added=\(added.count) more=\(more)")
             }
             guard gen == loadGen, !Task.isCancelled else { return }
@@ -4543,6 +4543,8 @@ struct DYForwardScreen: View {
     @State private var shortLinking = false
     @State private var saving = false
     @State private var saveMessage: String?
+    /// 转发面板遮罩 owner：重复 onAppear 不叠层，onDisappear 只放自己那层
+    @State private var forwardCoverID = UUID()
 
     private var actions: [DYForwardPanelAction] {
         var result: [DYForwardPanelAction] = []
@@ -4750,13 +4752,14 @@ struct DYForwardScreen: View {
                 if panelVisible { close() }
             }
             // 对话框形态和「更多」一样不打断播放
-            if !usesClassicLayout && bubbleAnchor == nil && !fromOfflineLibrary { DDPlayback.shared.pauseAll(reason: .cover) }
+            if !usesClassicLayout && bubbleAnchor == nil && !fromOfflineLibrary { DDPlayback.shared.beginCover(forwardCoverID) }
         }
         .onDisappear {
             panelVisible = false
             model.presented = false
             if onlineActionsAllowed { model.cancelPreparation() }
-            if !usesClassicLayout && bubbleAnchor == nil && !fromOfflineLibrary { DDPlayback.shared.releaseCover() }
+            // 无条件放自己那层（没盖过是空操作）：形态条件中途变化也不会泄漏/误放别人的层
+            DDPlayback.shared.endCover(forwardCoverID)
         }
     }
     private var webPicker: Bool { onlineActionsAllowed && !DYForwardWebModel.nativeCard && (!model.layoutFixture || DYForwardWebModel.pickerFixture) }
@@ -4941,6 +4944,7 @@ struct DYForwardOfficialScreen: View {
     let item: DYAweme
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model = DYForwardWebModel()
+    @State private var coverID = UUID()
     var body: some View {
         DDNavStack {
             VStack(spacing: 0) {
@@ -4966,10 +4970,10 @@ struct DYForwardOfficialScreen: View {
                 }
             }
         }
-        .onAppear { DDPlayback.shared.pauseAll(reason: .cover) }
+        .onAppear { DDPlayback.shared.beginCover(coverID) }
         .onDisappear {
             model.stop()
-            DDPlayback.shared.releaseCover()
+            DDPlayback.shared.endCover(coverID)
         }
     }
 }

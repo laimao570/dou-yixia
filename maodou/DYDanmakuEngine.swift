@@ -369,6 +369,7 @@ final class DYDanmakuEngineView: UIView {
             layer.position = CGPoint(x: screen, y: CGFloat(lane) * DYDanmakuStyle.laneHeight)
             clip.addSublayer(layer)
             flying.append(DYFlying(id: d.id, layer: layer, width: size.width, lane: lane, born: t, speed: speed, screen: screen))
+            if lastShown.count > 2000 { lastShown = lastShown.filter { d.offset - $0.value < 10 } }
             lastShown[key] = d.offset
             done.insert(d.id)
             spawnedAt.append(t)

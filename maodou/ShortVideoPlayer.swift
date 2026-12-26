@@ -32,14 +32,33 @@ final class DDPlayback {
     /// 真正进后台的时刻：久离重进不自动续播之前的视频（洋洋 2026-12-26）
     private var backgroundedAt: Date?
     /// 转发等覆盖层还盖着。后台锁不能把它清掉，前台回调也不能在它消失前把直播拉起来。
-    private var coverCount = 0
+    /// 遮罩按 owner 登记，不再裸计数：同一呈现者重复 onAppear 只占一层，
+    /// 迟到的 onDismiss/onDisappear 也只能放掉自己那一层，不误放别人的。
+    private var coverOwners: Set<UUID> = []
+    /// 旧调用点（pauseAll(.cover)/releaseCover）兼容栈：每次 pauseAll 生成一个
+    /// 匿名 owner 入栈，releaseCover 只弹栈顶一个，语义与旧计数完全一致，
+    /// 且永远不会误放上面具名 owner 的遮罩。允许改的文件已全部迁到具名 owner。
+    private var legacyCoverOwners: [UUID] = []
     // Settings may destroy their presenter when switching UI mode.
     // Stable owners make root teardown and late sheet dismissal idempotent.
     private var settingsCovers: Set<UUID> = []
     var coverHold: Bool { coverDepth > 0 }
-    var coverDepth: Int { coverCount + settingsCovers.count }
+    var coverDepth: Int { coverOwners.count + legacyCoverOwners.count + settingsCovers.count }
     /// 这一层的播放器现在是不是露在最上面
     func isUncovered(level: Int) -> Bool { coverDepth == 0 || (level > 0 && coverDepth <= level) }
+
+    /// 盖上一层遮罩并立即停声。owner 应是呈现者稳定的 @State UUID：
+    /// 重复调用幂等（不叠层、不重复停声），与 endCover(owner) 配对。
+    func beginCover(_ owner: UUID) {
+        guard coverOwners.insert(owner).inserted else { return }
+        pauseAll(reason: .cover, countLegacyCover: false)
+    }
+
+    /// 放掉自己那一层遮罩；没盖过/已放过都是空操作，不误放别人的层。
+    func endCover(_ owner: UUID) {
+        guard coverOwners.remove(owner) != nil else { return }
+        resumeAfterLastCover()
+    }
 
     func beginSettingsCover(_ owner: UUID) {
         guard settingsCovers.insert(owner).inserted else { return }
@@ -124,7 +143,9 @@ final class DDPlayback {
 
     private func pauseAll(reason: DDPlaybackPauseReason, countLegacyCover: Bool) {
         let addsLegacyCover = reason == .cover && countLegacyCover
-        if addsLegacyCover { coverCount += 1 }
+        // 旧路径每次生成匿名 owner 入栈，与旧 coverCount += 1 等价
+        let legacyOwner = addsLegacyCover ? UUID() : nil
+        if let legacyOwner { legacyCoverOwners.append(legacyOwner) }
         let backgroundWhileCover = reason == .background && !appIsActive && coverHold
         if !backgroundWhileCover {
             // 第二十五轮追加（退出视频声音仍在）：覆盖暂停不走直播门控。
@@ -132,7 +153,10 @@ final class DDPlayback {
             // 之后切到消息/我的等非视频页声音照响。覆盖=人已离开视频页，必须无条件停声。
             if reason != .cover {
                 guard DYLivePlaybackGate.apply(appIsActive: appIsActive, command: .pause) else {
-                    if addsLegacyCover { coverCount = max(0, coverCount - 1) }
+                    // 回滚只摘掉本次入栈的匿名 owner，不动其他层
+                    if let legacyOwner, let i = legacyCoverOwners.lastIndex(of: legacyOwner) {
+                        legacyCoverOwners.remove(at: i)
+                    }
                     return
                 }
             }
@@ -202,10 +226,10 @@ final class DDPlayback {
         guard !coverHold else { startPlayersOnTop(); return }
         startRegisteredPlayers()
     }
-    /// 覆盖层消失。还在后台时只减计数；人已经回到前台才启动。
+    /// 旧路径覆盖层消失：只弹一个匿名 owner（与旧计数 -1 等价），
+    /// 具名 owner 的层不受影响。还在后台时只减层；人已经回到前台才启动。
     func releaseCover() {
-        guard coverCount > 0 else { return }
-        coverCount -= 1
+        guard legacyCoverOwners.popLast() != nil else { return }
         resumeAfterLastCover()
     }
     private func resumeAfterLastCover() {
@@ -929,7 +953,7 @@ struct PlayerPage: View {
             if DYPiPChain.shared.owns(player) { handBackPiPChain(reason: "foreground"); return }
             // 被信息页/我的/设置等盖住时不许自己起播：以前每个播放器都直接监听回前台并恢复，
             // 绕过了 DDPlayback 的遮罩计数 → 停在信息页切出去再回来，外面的视频照样出声。
-            // 遮罩期间交给 DDPlayback.releaseCover() 在真正回到首页时统一恢复。
+            // 遮罩期间交给 DDPlayback 在遮罩 owner 释放、真正回到首页时统一恢复。
             guard DDPlayback.shared.isUncovered(level: coverLevel) || offlineContext?.inLibrary == true else {
                 DYLiveModel.log("DDRESUME skip id=\(id.suffix(6)) cover")
                 return

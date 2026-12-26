@@ -41,7 +41,7 @@ final class DYDanmakuModel: ObservableObject {
         // 长视频几十批就是几十次整页重算。先攒着，2 秒合并发布一次，拉完再发最后一批。
         var pending = items
         var lastPublish = Date.distantPast
-        for await chunk in b.danmakuStream(item.id, durationMs: Int(item.duration * 1000)) {
+        for await chunk in b.danmakuStream(item.id, durationMs: Int(min(max(item.duration.isFinite ? item.duration : 0, 0), 86400) * 1000)) {
             pending = DYDanmaku.merged(pending, chunk)
             if Date().timeIntervalSince(lastPublish) >= 2 {
                 items = pending

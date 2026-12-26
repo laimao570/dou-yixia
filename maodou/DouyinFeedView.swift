@@ -1632,7 +1632,8 @@ final class DYFeedModel: ObservableObject {
                 guard !Task.isCancelled, !offlinePlayback, epoch == offlineEpoch else { return added }
                 pages += 1
                 let seen = Set(items.map(\.id)).union(pool.map(\.id))
-                let fresh = unseen(allowedRecommendations(r.items)).filter { a in !seen.contains(a.id) && (a.play != nil || !a.images.isEmpty || a.live != nil) }
+                var batchSeen = seen
+                let fresh = unseen(allowedRecommendations(r.items)).filter { a in !a.id.isEmpty && batchSeen.insert(a.id).inserted && (a.play != nil || !a.images.isEmpty || a.live != nil) }
                 // 网页流重复判定：连续两批新增占比太低，自动模式切 App 源补一批
                 if DDRecommendSource.current == .auto, !usingAppSource,
                    webHealth.record(total: r.items.count, fresh: fresh.count) {
@@ -1650,7 +1651,7 @@ final class DYFeedModel: ObservableObject {
                 // 智能推荐：抖音原生批次入池前按本地兴趣画像重排（关/冷启动=原生顺序）
                 DYSeenHistory.shared.markBatch(fresh.map(\.id))
                 pool.append(contentsOf: DDRecommendRanker.shared.rerank(fresh, recent: Array(items.suffix(12))))
-                hasMore = r.hasMore || !r.items.isEmpty
+                hasMore = r.hasMore && !fresh.isEmpty
                 added += fill(want - added)
                 announceFirstIfNeeded()
             }
@@ -1675,7 +1676,8 @@ final class DYFeedModel: ObservableObject {
             let r = try await DDAppRecommendFeed.fetch(pullDown: pullDown)
             guard epoch == offlineEpoch else { return 0 }
             let seen = Set(items.map(\.id)).union(pool.map(\.id))
-            let fresh = unseen(allowedRecommendations(r.items)).filter { a in !seen.contains(a.id) && (a.play != nil || !a.images.isEmpty || a.live != nil) }
+            var batchSeen = seen
+            let fresh = unseen(allowedRecommendations(r.items)).filter { a in !a.id.isEmpty && batchSeen.insert(a.id).inserted && (a.play != nil || !a.images.isEmpty || a.live != nil) }
             guard !fresh.isEmpty else { return 0 }
             DYSeenHistory.shared.markBatch(fresh.map(\.id))
             pool.append(contentsOf: DDRecommendRanker.shared.rerank(fresh, recent: Array(items.suffix(12))))
@@ -1855,6 +1857,9 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
     private var showSearch: Bool { searchSession != nil }
     @State var lastFeedPull = Date.distantPast
     @State private var showMine = false
+    /// 信息/我的全屏页的遮罩 owner：重复 onAppear 不叠层，迟到 onDismiss 只放自己那层
+    @State private var mineCoverID = UUID()
+    @State private var messagesCoverID = UUID()
     /// 顶栏「我的」按钮用的账号头像
     @State private var authorTarget: DYAweme.Author?
     @Environment(\.horizontalSizeClass) private var hSize
@@ -2166,6 +2171,9 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
                 preloaderRef.clear()
             }
             DDPlayback.shared.endSettingsCover(settingsCoverID)
+            // 呈现者被拆掉时 onDismiss 可能不再来：自己那两层遮罩在这里兜底放掉（幂等）
+            DDPlayback.shared.endCover(messagesCoverID)
+            DDPlayback.shared.endCover(mineCoverID)
         }
     }
 
@@ -2217,7 +2225,7 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
             DouyinWebScreen(start: t.url)
         }
         .sheet(isPresented: $showAppLogin, onDismiss: { reloadAfterLogin() }) { DYAppLoginScreen() }
-        .fullScreenCover(isPresented: $showMessages, onDismiss: { DDPlayback.shared.releaseCover(); messagesStartOnMine = false }) {
+        .fullScreenCover(isPresented: $showMessages, onDismiss: { DDPlayback.shared.endCover(messagesCoverID); messagesStartOnMine = false }) {
             // 信息 + 我的融合：点右侧栏「我的」在信息页里原地切换，返回键回到信息（不再跳到另一个全屏页）
             DYMessagesScreen(bridge: bridge, onClose: { showMessages = false },
                              mineContent: AnyView(DYMineScreen(bridge: bridge,
@@ -2229,8 +2237,8 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
                 showMessages = false
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { web = DYWebTarget(url: u) }
             })
-            // 信息页盖着时外层视频必须停，切后台再回来也不许自己恢复
-            .onAppear { DDPlayback.shared.pauseAll(reason: .cover) }
+            // 停声由 ddOnChange(showMessages) 一处加 cover、onDismiss 一处放：
+            // 以前 onAppear 又加一次，每开一次净泄漏 +1，首页再也恢复不了
         }
         .task { await pollNoticeUnread() }
         .task {
@@ -2254,7 +2262,7 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
         .ddOnChange(of: showMessages) { _, open in
             if open {
                 DYMessageOpenProbe.tapped()
-                DDPlayback.shared.pauseAll(reason: .cover)   // 立即停声，不等视频页退场
+                DDPlayback.shared.beginCover(messagesCoverID)   // 立即停声，不等视频页退场
                 Task { @MainActor in
                     try? await ddSleep(milliseconds: Double(350))   // 弹出动画走完再让视频页退场
                     if showMessages { messagesCovering = true }
@@ -2490,11 +2498,11 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
         // 沉浸模式同时藏时间 / 信号（根视图按 DDStatusBarPolicy 藏）
         .ddOnChange(of: statusBarHidden, initial: true) { _, on in DDStatusBarPolicy.shared.immersive = on }
         .onDisappear { DDStatusBarPolicy.shared.immersive = false }
-        .fullScreenCover(isPresented: $showMine, onDismiss: { DDPlayback.shared.releaseCover() }) {
+        .fullScreenCover(isPresented: $showMine, onDismiss: { DDPlayback.shared.endCover(mineCoverID) }) {
             DYMineScreen(bridge: bridge,
                          onLogin: { reloadAfterLogin() },
                          onAuthor: { a in authorTarget = a.author })
-                .onAppear { DDPlayback.shared.pauseAll(reason: .cover) }
+                .onAppear { DDPlayback.shared.beginCover(mineCoverID) }
         }
         .sheet(item: $authorTarget) { a in
             DDNavStack {
@@ -2751,6 +2759,13 @@ struct DYVideoPage: View, Equatable {
     static func == (a: DYVideoPage, b: DYVideoPage) -> Bool {
         a.item == b.item && a.isCurrent == b.isCurrent && a.liked == b.liked
             && a.collected == b.collected && a.resume == b.resume && a.insets == b.insets
+            && (a.bridge == nil) == (b.bridge == nil)
+            && (a.onChannelDrag == nil) == (b.onChannelDrag == nil)
+            && (a.onShowFollowing == nil) == (b.onShowFollowing == nil)
+            && (a.onNavigateLeft == nil) == (b.onNavigateLeft == nil)
+            && (a.onDislike == nil) == (b.onDislike == nil)
+            && (a.onSearch == nil) == (b.onSearch == nil)
+            && (a.onBack == nil) == (b.onBack == nil)
     }
     @Environment(\.dyOpenSearch) private var environmentSearch
     @Environment(\.dySearchCoversVideo) private var searchCoversVideo
@@ -2891,7 +2906,12 @@ struct DouyinFeedScreen: View {
     /// 隐藏期间冻结 body + cover 暂停闸门常闭；内存警告时才真正拆掉。
     @State private var immersiveMounted = false
     @State private var immersiveCoverHeld = false
+    /// 沉浸隐藏期遮罩的 owner：进/出/切布局/内存拆解都只动自己这一层
+    @State private var immersiveCoverID = UUID()
     @State private var immersiveEntering = false
+    /// 进出代次：快速进出时迟到的延时回调（开频道/退出收尾）凭代次作废，
+    /// 不把刚重新进入的沉浸页藏掉、不在退出后复活播放/误放遮罩
+    @State private var immersiveTransition = 0
     private var homeLayout: DDHomeLayout { DDHomeLayout(rawValue: homeLayoutRaw) ?? .ins }
         /// 第十六轮：沉浸页只在点开封面（override）时可见，一级界面是推荐主页
     private var immersiveVisible: Bool { immersiveOverride }
@@ -2902,15 +2922,22 @@ struct DouyinFeedScreen: View {
         if let itemID { shared.feed.handoffCurrentID = itemID }
         let firstMount = !immersiveMounted
         immersiveMounted = true
-        if immersiveCoverHeld { DDPlayback.shared.releaseCover(); immersiveCoverHeld = false }
+        immersiveTransition += 1
+        let transition = immersiveTransition
+        // 只放自己隐藏期那一层（幂等）；退出收尾若迟到，代次已变，不会再藏/误放
+        DDPlayback.shared.endCover(immersiveCoverID)
+        immersiveCoverHeld = false
         immersiveExiting = false
         immersiveEntering = true
         immersiveOverride = true
         DispatchQueue.main.async {
+            guard transition == immersiveTransition, immersiveOverride else { return }
             withAnimation(.easeOut(duration: 0.24)) { immersiveEntering = false }
         }
-        // 频道定位等进入动画走完再切，避免切频道动画与进入动画同帧叠加
+        // 频道定位等进入动画走完再切，避免切频道动画与进入动画同帧叠加；
+        // 这期间已退出/再次进入的，迟到回调作废，不在隐藏期切频道复活播放
         DispatchQueue.main.asyncAfter(deadline: .now() + (firstMount ? 0.35 : 0.28)) {
+            guard transition == immersiveTransition, immersiveOverride, !immersiveExiting else { return }
             DDHomeLayout.openChannel(channel, itemID: itemID)
         }
     }
@@ -2920,7 +2947,10 @@ struct DouyinFeedScreen: View {
     /// 下次进入直接揭开，动画期间只做合成层位移/透明度。
     private func exitImmersive(immediate: Bool = false) {
         guard immersiveOverride, !immersiveExiting else { return }
-        DDPlayback.shared.pauseAll(reason: .cover)
+        immersiveTransition += 1
+        let transition = immersiveTransition
+        immersiveEntering = false
+        DDPlayback.shared.beginCover(immersiveCoverID)
         immersiveCoverHeld = true
         if immediate {
             // 直播退出（洋洋 2026-12-22）：同帧隐藏沉浸层直接露主界面，
@@ -2933,6 +2963,9 @@ struct DouyinFeedScreen: View {
         }
         withAnimation(.easeIn(duration: 0.22)) { immersiveExiting = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.26) {
+            // 退出动画期间又重新进入：这次收尾作废，不能藏掉新进入的沉浸页、
+            // 不能发 homeRevealed 复活主页预览（遮罩已由进入方释放）
+            guard transition == immersiveTransition, immersiveExiting else { return }
             immersiveOverride = false
             immersiveExiting = false
             // 主页重新露出来：恢复下方静音预览（选中项还在时）
@@ -2986,12 +3019,16 @@ struct DouyinFeedScreen: View {
         }
         // 第十四轮修正：左侧独立返回圆钮去掉，返回并入左上角界面模式菜单（onBackHome）
         .ddOnChange(of: homeLayoutRaw) { _, raw in
+            // 作废进/出延时回调：切布局后迟到的开频道/退出收尾一律不执行
+            immersiveTransition += 1
             immersiveOverride = false
+            immersiveExiting = false
+            immersiveEntering = false
+            DDStatusBarPolicy.shared.immersive = false
             // 第十六轮：切回抖音落一级推荐主页，不直接进沉浸；沉浸常驻层隐藏并暂停
-            if immersiveMounted, !immersiveCoverHeld {
-                DDPlayback.shared.pauseAll(reason: .cover)
+            if immersiveMounted {
+                DDPlayback.shared.beginCover(immersiveCoverID)
                 immersiveCoverHeld = true
-                DDStatusBarPolicy.shared.immersive = false
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didReceiveMemoryWarningNotification)) { _ in
@@ -3002,8 +3039,18 @@ struct DouyinFeedScreen: View {
             DYStreamStore.shared.scheduleTrim()
             // 内存吃紧且沉浸页正隐藏：真正拆掉常驻层释放播放器，下次进入重建
             guard immersiveMounted, !immersiveVisible else { return }
+            immersiveTransition += 1
             immersiveMounted = false
-            if immersiveCoverHeld { DDPlayback.shared.releaseCover(); immersiveCoverHeld = false }
+            immersiveExiting = false
+            immersiveEntering = false
+            DDPlayback.shared.endCover(immersiveCoverID)
+            immersiveCoverHeld = false
+        }
+        .onDisappear {
+            // 根视图被拆：作废延时回调并放掉自己那层遮罩，不泄漏给下一棵树
+            immersiveTransition += 1
+            DDPlayback.shared.endCover(immersiveCoverID)
+            immersiveCoverHeld = false
         }
         .modifier(DYHashtagFilterPresentation())
         // 剪贴板里有抖音视频链接：回到 App 直接打开播放
@@ -3150,6 +3197,8 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
     @State private var playbackSuspended = false
     /// 启动时就停在非首页：外层暂停只记一次，避免每次 scene 变化都加一层「被遮住」
     @State private var restoredTabPauseApplied = false
+    /// 非首页 Tab 的遮罩 owner：消息↔我的之间切换不叠层，回首页只放自己那层
+    @State private var tabCoverID = UUID()
     @StateObject private var followList = DYPagedModelHolder()
     @State private var followCurrentID: String?
     private var showMessages: Bool {
@@ -3441,6 +3490,9 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
                 preloaderRef.clear()
             }
             DDPlayback.shared.endSettingsCover(settingsCoverID)
+            // 呈现者被拆掉（切布局/内存拆常驻层）时放掉 Tab 那层；重建后恢复任务会按 mainTab 重新盖
+            DDPlayback.shared.endCover(tabCoverID)
+            restoredTabPauseApplied = false
         }
         .environment(\.dyOpenCommentAuthor, { a in showComments = false; authorTarget = a })
         .environment(\.dyOpenSettings, { showSettings = true })
@@ -3638,14 +3690,14 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
             saveSession()
             // 只在「离开首页」时加一层覆盖、回首页释放一层：消息↔我的之间切换
             // 旧逻辑每切一次都 +1、回首页只 -1，计数泄漏后覆盖永远不清、停声/恢复全乱
-            if old == .home && selected != .home { DDPlayback.shared.pauseAll(reason: .cover) }
-            else if old != .home && selected == .home { DDPlayback.shared.releaseCover() }
+            if old == .home && selected != .home { DDPlayback.shared.beginCover(tabCoverID) }
+            else if old != .home && selected == .home { DDPlayback.shared.endCover(tabCoverID) }
         }
         .task {
             // 重启恢复：直接落在消息/我的/直播页时，外层视频必须保持暂停（只做一次，避免重复计数）
             if mainTab != .home, !restoredTabPauseApplied {
                 restoredTabPauseApplied = true
-                DDPlayback.shared.pauseAll(reason: .cover)
+                DDPlayback.shared.beginCover(tabCoverID)
             }
         }
     }
@@ -5570,7 +5622,7 @@ enum DYFormat {
 
     static func clock(_ t: Double) -> String {
         guard t.isFinite, t >= 0 else { return "0:00" }
-        let i = Int(t.rounded(.down))
+        let i = Int(min(t, 86400 * 7).rounded(.down))
         return i >= 3600 ? String(format: "%d:%02d:%02d", i / 3600, i % 3600 / 60, i % 60) : String(format: "%d:%02d", i / 60, i % 60)
     }
     static func count(_ n: Int) -> String {
@@ -6785,10 +6837,12 @@ struct DYCommentPanel: View {
             let r = try await bridge.fetchReplies(targetID, commentID: c.id, cursor: replyCursor[c.id] ?? 0)
             guard aweme.id == targetID else { return }
             DYLiveModel.log("DDREPLY cid=\(c.id) n=\(r.items.count) first=\(r.items.first?.text ?? "-")")
-            let seen = Set((replies[c.id] ?? []).map(\.id))
-            replies[c.id, default: []].append(contentsOf: r.items.filter { !seen.contains($0.id) })
+            var seen = Set((replies[c.id] ?? []).map(\.id))
+            let oldCursor = replyCursor[c.id] ?? 0
+            let freshReplies = r.items.filter { seen.insert($0.id).inserted }
+            replies[c.id, default: []].append(contentsOf: freshReplies)
             replyCursor[c.id] = r.cursor
-            replyMore[c.id] = r.hasMore && !r.items.isEmpty
+            replyMore[c.id] = r.hasMore && r.cursor != oldCursor && !freshReplies.isEmpty
             replyErr[c.id] = nil
         } catch {
             DYLiveModel.log("DDREPLY cid=\(c.id) error=\(error)")
@@ -6822,17 +6876,19 @@ struct DYCommentPanel: View {
             let r = try await bridge.fetchComments(targetID, cursor: cursor, insert: ins)
             // 上一条视频的请求迟到回来：整批丢弃，绝不 append 进当前视频的评论区
             guard aweme.id == targetID, generation == loadGeneration else { return }
-            let seen = Set(items.map(\.id))
+            var seen = Set(items.map(\.id))
+            let oldCursor = cursor
+            let freshComments = r.items.filter { seen.insert($0.id).inserted }
             // 展开动画期间整批一次赋值：以前逐条 insert digged + 多次写状态，
             // 面板 body 在呈现动画里反复重算，展开明显顿一下
             var nextDigged = digged
             for c in r.items where c.userDigged == 1 { nextDigged.insert(c.id) }
             var tx = Transaction(); tx.disablesAnimations = true
             withTransaction(tx) {
-                items.append(contentsOf: r.items.filter { !seen.contains($0.id) })
+                items.append(contentsOf: freshComments)
                 digged = nextDigged
                 cursor = r.cursor
-                hasMore = r.hasMore && !r.items.isEmpty
+                hasMore = r.hasMore && r.cursor != oldCursor && !freshComments.isEmpty
                 total = max(total, r.total, aweme.stats.comment)
                 error = nil
             }

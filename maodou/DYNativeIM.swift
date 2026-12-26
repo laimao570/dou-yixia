@@ -151,7 +151,7 @@ struct DYIMMessage: Equatable, Identifiable {
     var rowKey: String {
         if !clientID.isEmpty { return "c:" + clientID }
         if serverID > 0 { return String(serverID) }
-        return "x:\(sender):\(index):\(createdMS):\(type):\(content.count)"
+        return "x:\(sender):\(index):\(createdMS):\(type):\(content.hashValue)"
     }
     /// 本地发送状态（只在自己刚发的气泡上）：-1 发送中 / -2 没发出去 / -3 结果未确认
     static let sending = -1, sendFailed = -2, sendUnconfirmed = -3
@@ -996,10 +996,15 @@ final class DYNativeIM {
         guard !userCacheLoaded else { return }
         userCacheLoaded = true
         if let d = try? Data(contentsOf: Self.userCacheURL), let list = try? JSONDecoder().decode([DYIMUser].self, from: d) {
-            for u in list { userCache[u.uid] = u }
+            for u in list.suffix(2000) { userCache[u.uid] = u }   // 封顶：旧文件再大也只载最近 2000
         }
     }
     private func saveUserCache() {
+        // 内存+落盘都封顶 2000：超了先砍一半（被砍的下次用到再查），followFresh 同步砍防无上限涨
+        if userCache.count > 2000 {
+            for k in Array(userCache.keys.prefix(userCache.count - 1000)) { userCache[k] = nil; followFresh.remove(k) }
+        }
+        if followFresh.count > 2000 { followFresh = Set(followFresh.prefix(1000)) }
         if let d = try? JSONEncoder().encode(Array(userCache.values)) { try? d.write(to: Self.userCacheURL, options: .atomic) }
     }
 

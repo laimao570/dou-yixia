@@ -115,6 +115,7 @@ private struct DYForwardChatScreen: View {
     let receipt: DYForwardReceipt
     @Environment(\.dismiss) private var dismiss
     @StateObject private var bridge: DouyinBridge
+    @State private var coverID = UUID()
 
     init(receipt: DYForwardReceipt) {
         self.receipt = receipt
@@ -128,7 +129,7 @@ private struct DYForwardChatScreen: View {
 
     var body: some View {
         DYMessagesScreen(bridge: bridge, onClose: { dismiss() }, onWeb: { _ in }, forwardedShare: receipt)
-            .onAppear { DDPlayback.shared.pauseAll(reason: .cover) }
-            .onDisappear { DDPlayback.shared.releaseCover() }
+            .onAppear { DDPlayback.shared.beginCover(coverID) }
+            .onDisappear { DDPlayback.shared.endCover(coverID) }
     }
 }
