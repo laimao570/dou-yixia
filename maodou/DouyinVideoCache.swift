@@ -511,10 +511,13 @@ actor DYVideoCache {
     /// 非推荐流的播放器（搜索结果、作者作品、分享视频等）里出现过的视频：不是推荐流「待看」，
     /// 下完入库时也要记成已看，否则重启后会被当成启动秒开池，反复塞回推荐最前面。
     func markListWatched(_ ids: [String]) {
+        // 整批一次建索引：以前逐条 firstIndex 线性扫缓存表，搜索整表记已看是 O(n×m)
+        let indexByID = Dictionary(entries.indices.map { (entries[$0].aweme.id, $0) },
+                                   uniquingKeysWith: { first, _ in first })
         var changed = false
         for id in ids {
             watchedIDs.insert(id)
-            guard let i = entries.firstIndex(where: { $0.aweme.id == id }), !entries[i].watched else { continue }
+            guard let i = indexByID[id], !entries[i].watched else { continue }
             entries[i].watched = true
             changed = true
         }

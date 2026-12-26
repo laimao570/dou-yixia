@@ -494,6 +494,9 @@ struct DDLayoutHomeView: View {
     private var hidesBottomBar: Bool { mainTab == .messages && messagesChatOpen }
     @State private var visitedTabs: Set<DYMainTab> = [.home]
     @State private var authorTarget: DYAweme.Author?
+    /// 大卡评论面板 / 稍后再看本地已加集合（图标状态；列表本体在我的页「稍后再看」官方列表）
+    @State private var commentItem: DYAweme?
+    @State private var watchLaterIDs: Set<String> = Set(UserDefaults.standard.stringArray(forKey: "dd_watch_later_ids_v1") ?? [])
     @ObservedObject private var messageCache = DYMessageCache.shared
     @ObservedObject private var bottomBarReveal = DYBottomBarReveal.shared
     @State private var web: DYWebTarget?
@@ -670,6 +673,10 @@ struct DDLayoutHomeView: View {
             prefetchChannelsIdle()
         }
         .modifier(DYSearchPresentation(bridge: bridge, session: $searchSession, isSplit: $searchIsSplit))
+        .sheet(item: $commentItem) { item in
+            DYCommentSheet(bridge: bridge, aweme: item, onClose: { commentItem = nil })
+                .ddPresentationDetents([.large])
+        }
         .sheet(item: $authorTarget) { author in
             DDNavStack { DYAuthorScreen(bridge: bridge, author: author, onWeb: { u in web = DYWebTarget(url: u) }) }
         }
@@ -677,6 +684,30 @@ struct DDLayoutHomeView: View {
     }
 
     // MARK: 频道切换 / 数据
+
+    /// 大卡稍后再看：走官方接口加入，列表在我的页「稍后再看」可达；再点移出。
+    /// 本地集合只记图标状态，抖音确认成功才翻转。
+    private func toggleWatchLater(_ item: DYAweme) {
+        let added = watchLaterIDs.contains(item.id)
+        Task { @MainActor in
+            do {
+                let result = added ? try await bridge.removeWatchLater(item.id)
+                                   : try await bridge.addWatchLater(item.id)
+                switch result {
+                case .ok:
+                    if added { watchLaterIDs.remove(item.id) } else { watchLaterIDs.insert(item.id) }
+                    UserDefaults.standard.set(Array(watchLaterIDs), forKey: "dd_watch_later_ids_v1")
+                    feed.showToast(added ? "已移出稍后再看" : "已加入稍后再看，在我的页查看")
+                case .notLoggedIn:
+                    feed.showToast("抖音未登录：菜单 → 网页版 / 登录")
+                case .failed(let why):
+                    feed.showToast(why)
+                }
+            } catch {
+                feed.showToast(error.localizedDescription)
+            }
+        }
+    }
 
     private func selectChannel(_ c: DDHomeChannel) {
         if c == channel {
@@ -844,11 +875,17 @@ struct DDLayoutHomeView: View {
             selectedPreviewID = nil
             selectedCardID = nil
             feed.replaceRecommendations(with: replacement)
-            if feed.items.count < 36 {
-                await feed.loadMore(bridge, want: 36 - feed.items.count)
-            }
             prefetchCovers()
             feed.showToast("已刷新")
+            // 补到 36 条放后台：以前 await 补满才停转圈/提示，刷新看起来非常慢；
+            // 首屏已换新批，剩余边刷边补（滚到底的 loadMore 同样能接上）
+            if feed.items.count < 36 {
+                let b = bridge
+                Task { @MainActor in
+                    await feed.loadMore(b, want: 36 - feed.items.count)
+                    prefetchCovers()
+                }
+            }
             if layout == .douyin { pickHeroVideo(force: true) } // 海报只在布局一，刷新换一条
         case .follow:
             let m = followHolder.model(bridge)
@@ -1252,13 +1289,23 @@ struct DDLayoutHomeView: View {
                                       String(previewPlayer.ready && previewPlayer.currentID == item.id),
                                       String(item.stats.digg), String(item.stats.comment),
                                       String(item.stats.collect), String(item.stats.share),
+                                      String(feed.liked.contains(item.id) || item.userDigged == 1),
+                                      String(feed.collected.contains(item.id) || item.isCollect == 1),
+                                      String(watchLaterIDs.contains(item.id)),
                                       item.cover ?? "", item.author.name]) {
                     DDInsCard(item: item, fg: fg, subFg: subFg,
                               titleActive: selectedCardID == item.id,
+                              liked: feed.liked.contains(item.id) || item.userDigged == 1,
+                              collected: feed.collected.contains(item.id) || item.isCollect == 1,
+                              watchLater: watchLaterIDs.contains(item.id),
                               previewPlayer: previewPlayer,
                               action: { open(item) },
                               authorAction: { authorTarget = item.author },
-                              titleAction: { toggleCardPreview(item) })
+                              titleAction: { toggleCardPreview(item) },
+                              likeAction: { feed.toggleLike(item.id, force: nil, bridge: bridge) },
+                              commentAction: { commentItem = item },
+                              collectAction: { feed.toggleCollect(item.id, bridge: bridge) },
+                              watchLaterAction: { toggleWatchLater(item) })
                 }
                 .equatable()
                 .id(item.id)
@@ -2971,10 +3018,24 @@ private struct DDInsCard: View {
     let fg: Color
     let subFg: Color
     var titleActive: Bool = false
+    var liked: Bool = false
+    var collected: Bool = false
+    var watchLater: Bool = false
     @ObservedObject var previewPlayer: DDNetflixPreviewPlayer
     let action: () -> Void
     let authorAction: () -> Void
     let titleAction: () -> Void
+    var likeAction: () -> Void = {}
+    var commentAction: () -> Void = {}
+    var collectAction: () -> Void = {}
+    var watchLaterAction: () -> Void = {}
+    /// 大卡点赞/收藏特效（洋洋：特效别忘了）：只在「加上」时播——
+    /// 红心/黄星从上方落入按钮+粒子爆开+落地扩散环，按钮同步弹跳；
+    /// 取消不播。沉浸页同款语义（DYLikeCollectBurst），大卡落点就是按钮本身。
+    @State private var heartBurst = false
+    @State private var starBurst = false
+    @State private var heartBurstToken = 0
+    @State private var starBurstToken = 0
 
     private var mediaAspect: CGFloat {
         guard item.width > 0, item.height > 0 else { return 4 / 5 }
@@ -3033,14 +3094,94 @@ private struct DDInsCard: View {
             .accessibilityLabel(caption.isEmpty ? item.author.name : caption)
             .accessibilityHint(item.live != nil ? "点开直播间" : "点开全屏播放")
 
+            // 视频下方操作行：视频四键都是真功能，右侧稍后再看。
+            // 直播没有点赞/评论/收藏/分享真数据（套壳 0）：不放伪造按钮，只留官方在看人数。
             HStack(spacing: 18) {
-                stat("heart", item.stats.digg)
-                stat("bubble.right", item.stats.comment)
-                stat("star", item.stats.collect)
-                stat("arrowshape.turn.up.right", item.stats.share)
+                if item.live != nil {
+                    HStack(spacing: 5) {
+                        Image(systemName: "eye.fill").font(.system(size: 17, weight: .regular))
+                        Text(item.liveViewersText.map { "\($0) 人在看" } ?? "正在直播")
+                            .font(.footnote.weight(.medium)).lineLimit(1)
+                    }.foregroundStyle(subFg)
+                    Spacer(minLength: 8)
+                } else {
+                if item.live == nil {
+                    Button {
+                        if !liked {
+                            heartBurstToken += 1
+                            heartBurst = true
+                            let token = heartBurstToken
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.95) {
+                                if heartBurstToken == token { heartBurst = false }
+                            }
+                        }
+                        likeAction()
+                    } label: {
+                        stat(liked ? "heart.fill" : "heart", item.stats.digg + (liked && item.userDigged != 1 ? 1 : 0))
+                            .foregroundStyle(liked ? Color.red : fg)
+                            .scaleEffect(heartBurst ? 1.22 : 1)
+                            .animation(.spring(response: 0.32, dampingFraction: 0.45), value: heartBurst)
+                            .overlay(alignment: .leading) {
+                                if heartBurst {
+                                    DDCardLikeCollectBurst(star: false)
+                                        .id(heartBurstToken)
+                                        .offset(x: 10)
+                                }
+                            }
+                    }
+                    .buttonStyle(.plain).accessibilityLabel(liked ? "取消点赞" : "点赞")
+                }
+                Button(action: commentAction) {
+                    stat("bubble.right", item.stats.comment)
+                }
+                .buttonStyle(.plain).accessibilityLabel("评论")
+                if item.live == nil {
+                    Button {
+                        if !collected {
+                            starBurstToken += 1
+                            starBurst = true
+                            let token = starBurstToken
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.95) {
+                                if starBurstToken == token { starBurst = false }
+                            }
+                        }
+                        collectAction()
+                    } label: {
+                        stat(collected ? "star.fill" : "star", item.stats.collect + (collected && item.isCollect != 1 ? 1 : 0))
+                            .foregroundStyle(collected ? Color.yellow : fg)
+                            .scaleEffect(starBurst ? 1.22 : 1)
+                            .animation(.spring(response: 0.32, dampingFraction: 0.45), value: starBurst)
+                            .overlay(alignment: .leading) {
+                                if starBurst {
+                                    DDCardLikeCollectBurst(star: true)
+                                        .id(starBurstToken)
+                                        .offset(x: 10)
+                                }
+                            }
+                    }
+                    .buttonStyle(.plain).accessibilityLabel(collected ? "取消收藏" : "收藏")
+                }
+                DDShareLink(item: item.webURL, message: DYShareLink.shareText(for: item)) {
+                    stat("arrowshape.turn.up.right", item.stats.share)
+                }
+                .buttonStyle(.plain).accessibilityLabel("分享")
                 Spacer(minLength: 8)
-                if let viewers = item.liveViewersText {
-                    Text("\(viewers) 人在看").font(.footnote).foregroundStyle(subFg).lineLimit(1)
+                if false {
+                    EmptyView()
+                } else {
+                    Button(action: watchLaterAction) {
+                        HStack(spacing: 4) {
+                            Image(systemName: watchLater ? "clock.fill" : "clock")
+                                .font(.system(size: 17, weight: .regular))
+                            Text("稍后再看").font(.footnote.weight(.medium))
+                        }
+                        .foregroundStyle(watchLater ? Color.orange : fg)
+                        .lineLimit(1).fixedSize()
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(watchLater ? "移出稍后再看" : "加入稍后再看")
+                }
                 }
             }
             .padding(.horizontal, 14).padding(.top, 10)
@@ -3072,6 +3213,57 @@ private struct DDInsCard: View {
         }
         .foregroundStyle(fg)
         .lineLimit(1).fixedSize()
+    }
+}
+
+/// 大卡点赞红心 / 收藏黄星落入特效：大图标从按钮上方弧线落入、
+/// 粒子爆开、落地扩散环，约 0.9 秒自毁；不吃点击、不触发重排
+/// （只 transform/opacity），滚动中点赞也不卡。
+private struct DDCardLikeCollectBurst: View {
+    let star: Bool
+    @State private var pop = false
+    @State private var landed = false
+    @State private var ring = false
+    private var tint: Color { star ? .yellow : .red }
+    private var icon: String { star ? "star.fill" : "heart.fill" }
+    var body: some View {
+        ZStack {
+            ForEach(0..<8, id: \.self) { i in
+                Image(systemName: icon)
+                    .font(.system(size: i % 2 == 0 ? 13 : 9))
+                    .foregroundStyle(tint)
+                    .offset(x: pop ? cos(Double(i) * .pi / 4) * 34 : 0,
+                            y: pop ? sin(Double(i) * .pi / 4) * 34 - 10 : -18)
+                    .opacity(pop ? 0 : 1)
+                    .rotationEffect(.degrees(pop && star ? 140 : 0))
+                    .animation(.easeOut(duration: 0.55).delay(0.18), value: pop)
+            }
+            if landed {
+                Circle().stroke(tint, lineWidth: 2.5)
+                    .frame(width: 30, height: 30)
+                    .scaleEffect(ring ? 1.8 : 0.5)
+                    .opacity(ring ? 0 : 0.85)
+            }
+            Image(systemName: icon)
+                .font(.system(size: 44))
+                .foregroundStyle(tint)
+                .shadow(color: tint.opacity(0.45), radius: 10)
+                .scaleEffect(pop ? 0.45 : 1.15)
+                .rotationEffect(.degrees(pop ? (star ? 300 : -10) : 8))
+                .offset(y: pop ? 0 : -56)
+                .opacity(landed ? 0 : 1)
+                .animation(.spring(response: 0.42, dampingFraction: 0.62), value: pop)
+                .animation(.easeOut(duration: 0.15), value: landed)
+        }
+        .frame(width: 1, height: 1)
+        .allowsHitTesting(false)
+        .onAppear {
+            pop = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.42) {
+                landed = true
+                withAnimation(.easeOut(duration: 0.35)) { ring = true }
+            }
+        }
     }
 }
 

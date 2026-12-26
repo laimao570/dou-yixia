@@ -9,7 +9,7 @@ struct DYLiveStream: Hashable {
     let isFLV: Bool
     /// 水箱开大：弱网下进水管断 1 秒也不至于马上断流。
     /// 代价是延迟多约 1 秒，直播场景换连贯更重要。
-    var cacheMS: Int32 { isFLV ? 3000 : 3500 }
+    var cacheMS: Int32 { isFLV ? 1200 : 2000 }
 }
 
 extension DYLiveRoom {
@@ -339,8 +339,12 @@ final class DYLiveModel: ObservableObject {
             self.endReconnects = 0
             self.retryTask?.cancel()
             Self.log("DDLIVE_READY room=\(self.loadedRoom ?? "-") elapsed=\(String(format: "%.3f", ProcessInfo.processInfo.systemUptime - self.startedAt)) videoOut=true")
-            // 这一间出画了再预加载下一间，不跟它抢起播带宽
-            self.updateWarmNext()
+            // 出画后延后预加载下一间：头几秒带宽/解码全给当前画面，防进房卡顿
+            Task { [weak self] in
+                try? await ddSleep(seconds: 3)
+                guard let self, self.ready, self.visible, self.entered else { return }
+                self.updateWarmNext()
+            }
         }
         c.onVideoSize = { [weak self, weak c] size in
             guard let self, let c, c === self.vlc, self.loadedRoom != nil, self.playbackVideoSize != size else { return }
@@ -1033,7 +1037,12 @@ final class DYLiveModel: ObservableObject {
         stallTicks = 0
         lastStreamTime = 0
         armStallWatch(generation: generation)
-        probeSources(generation: generation)
+        // 首包探测延后：进房头几秒带宽全给起播，不跟画面抢
+        Task { [weak self] in
+            try? await ddSleep(seconds: 4)
+            guard let self, generation == self.streamGeneration else { return }
+            self.probeSources(generation: generation)
+        }
     }
 
     @discardableResult
@@ -1209,6 +1218,15 @@ final class DYLiveModel: ObservableObject {
     /// 进房后当前间没有商品就用进房接口（与换 H.264 同一回包）深扫一次；有真实商品才挂上，没有不假显。
     private var productChecked = Set<String>()
     func ensureProduct() {
+        // 小黄车补拉延后：不与起播/H264换线同抢进房接口与带宽
+        let targetID = currentID
+        Task { [weak self] in
+            try? await ddSleep(seconds: 2.5)
+            guard let self, self.entered, self.currentID == targetID else { return }
+            self.ensureProductNow()
+        }
+    }
+    private func ensureProductNow() {
         guard entered, let room = rooms.first(where: { $0.id == currentID }) ?? roomRef,
               room.product == nil, !room.webRid.isEmpty, !productChecked.contains(room.id) else { return }
         productChecked.insert(room.id)
@@ -1708,7 +1726,7 @@ struct DYLiveFeed: View {
     var onChannelDragEnd: ((CGFloat, CGFloat, CGFloat, Bool) -> Void)? = nil
     /// 退出直播间直接回主界面（洋洋 2026-12-22），不再停在直播预览
     var onExitRoom: (() -> Void)? = nil
-    @StateObject private var chat = DYLiveChat()
+    @State private var chat = DYLiveChat() // 不订阅：弹幕高频发布不能重算整页分页，子视图各自观察
     @State private var showCategories = false
     @State private var showFollowLive = false
     /// 直播间里点了主播：打开原生主播主页
@@ -1731,7 +1749,6 @@ struct DYLiveFeed: View {
     @State private var lastVerticalDragAt: Date?
     @State private var scrollEndTask: Task<Void, Never>?
     /// 只记焦点给分页锁用；输入状态在 DYLiveCommentInput 内，打字不惊动整页
-    @State private var inputFocused = false
     /// 键盘盖住当前视口底部的高度。分页本身忽略键盘安全区，只用这个值把评论栏抬上去。
     @State private var keyboardOverlap: CGFloat = 0
     @State private var viewportMinY: CGFloat = 0
@@ -1934,7 +1951,6 @@ struct DYLiveFeed: View {
         }
         .ddOnChange(of: model.currentID) { _, id in
             if let id, scrollID != id { scrollID = id }
-            inputFocused = false
             presentCurrentRoom()
             model.warmNeighbors()
             if !model.isFollowedVisit, !model.isFollowedCatalog, let id, let i = model.rooms.firstIndex(where: { $0.id == id }), i >= model.rooms.count - 3 {
@@ -1950,10 +1966,9 @@ struct DYLiveFeed: View {
             if chat.loadedRoom == id { return }
             // 预览预热：官网页面渲染输入框要十几秒，停留 0.7 秒没翻走就先开起来，
             // 但快速上下翻台不会每间都开一次评论网页。
-            if !model.entered {
-                do { try await ddSleep(milliseconds: Double(700)) } catch { return }
-                guard !Task.isCancelled, id == chatTarget else { return }
-            }
+            // 进房也延后开评论网页：先让直播画面出画，网页不抢起播带宽/CPU；预览预热过则 loadedRoom 已命中直接返回
+            do { try await ddSleep(milliseconds: Double(model.entered ? 900 : 700)) } catch { return }
+            guard !Task.isCancelled, id == chatTarget else { return }
             chat.open(id)
         }
         .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
@@ -1963,11 +1978,10 @@ struct DYLiveFeed: View {
         .ddOnChange(of: model.entered) { _, entered in
             if entered {
                 dismissPreviewOverlays()
-                inputFocused = false; keyboardOverlap = 0
+                keyboardOverlap = 0
                 if model.rooms.count < 5, !model.isFollowedVisit { Task { await model.load(bridge) } }
             }
             else {
-                inputFocused = false
                 chat.close()
                 // 退出直接回主界面，不停直播预览
                 onExitRoom?()
@@ -2455,16 +2469,11 @@ struct DYLiveFeed: View {
                     // 拆开算，避免整段初始化表达式类型检查超时（1.3.8 run #50）
                     let isCurrent = model.currentID == room.id
                     let chatReady = isCurrent && chat.loadedRoom == room.webRid
-                    let roomMessages: [DYLiveIMEvent] = chatReady ? chat.messages : []
-                    let roomTicker: DYLiveIMEvent? = chatReady ? chat.ticker : nil
-                    let roomStats: DYLiveRoomStats = chatReady ? chat.stats : DYLiveRoomStats()
                     let roomInput: AnyView = isCurrent ? AnyView(commentInput) : AnyView(EmptyView())
                     let roomAmbient: DYLiveAmbientAxis? = isCurrent ? ambientAxis : nil
                     let roomIsolationID = "\(bridge.followSession):\(room.id)"
                     DYLiveRoomPage(room: room, model: model, isCurrent: isCurrent,
-                                   messages: roomMessages,
-                                   ticker: roomTicker,
-                                   stats: roomStats,
+                                   chat: chatReady ? chat : DYLiveChat.inert, chatReady: chatReady,
                                    keyboardOverlap: isCurrent ? keyboardOverlap : 0,
                                    input: roomInput, onWeb: onWeb,
                                    videoPane: video, interactionPane: interaction,
@@ -2605,7 +2614,7 @@ struct DYLiveFeed: View {
 
     private var commentInput: some View {
         DYLiveCommentInput(chat: chat, chatRoom: chatRoom, onWeb: onWeb,
-                           onFocus: { inputFocused = $0 })
+                           onFocus: { _ in })
             .id(model.currentID ?? "")
     }
 }
@@ -2687,7 +2696,17 @@ private struct DYLiveCommentInput: View {
                 break
             }
         }
+        .task(id: queuedSend) {
+            guard let queued = queuedSend else { return }
+            try? await ddSleep(seconds: 12)
+            guard !Task.isCancelled, queuedSend == queued else { return }
+            queuedSend = nil
+            sendError = "评论区连接超时，已重新连接，请再点发送"
+            chat.refresh()
+        }
     }
+
+    // 排队超时在 body 的 .task(id: queuedSend) 处理，见下
 
     /// 输入框提示：登录墙 / 禁言 / 加载中要分开说，不能一律显示「连接中」
     private var composerHint: String {
@@ -2739,7 +2758,7 @@ private struct DYLiveCommentInput: View {
             let error = await chat.send(text)
             guard chatRoom == target else { sending = false; return }
             if let error { sendError = error }
-            else if draft == submittedDraft { draft = ""; sendError = nil; inputFocused = false; emojiOpen = false }
+            else if draft == submittedDraft { draft = ""; sendError = nil; emojiOpen = false } // 保留键盘，连续发言不反复呼出
             sending = false
         }
     }
@@ -2789,10 +2808,11 @@ private struct DYLiveRoomPage: View {
     let room: DYLiveRoom
     @ObservedObject var model: DYLiveModel
     let isCurrent: Bool
-    let messages: [DYLiveIMEvent]
-    var ticker: DYLiveIMEvent? = nil
-    /// 头部：本场点赞、在线人数、前三名观众（来自弹幕数据）
-    var stats = DYLiveRoomStats()
+    @ObservedObject var chat: DYLiveChat
+    var chatReady = false
+    private var messages: [DYLiveIMEvent] { chatReady ? chat.messages : [] }
+    private var ticker: DYLiveIMEvent? { chatReady ? chat.ticker : nil }
+    private var stats: DYLiveRoomStats { chatReady ? chat.stats : DYLiveRoomStats() }
     let keyboardOverlap: CGFloat
     let input: AnyView
     let onWeb: (URL) -> Void

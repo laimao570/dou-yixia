@@ -15,6 +15,8 @@ private final class DYWeakScriptHandler: NSObject, WKScriptMessageHandler {
 
 @MainActor
 final class DYLiveChat: NSObject, ObservableObject, WKNavigationDelegate, WKScriptMessageHandler {
+    /// 非当前直播页占位：永不发布，邻页不被弹幕刷新惊动
+    static let inert = DYLiveChat()
     @Published private(set) var messages: [DYLiveIMEvent] = []
     /// 进场 / 点赞：官方只在聊天区底下滚一行、不断被下一条替换，不进聊天列表（不然全是「xx 来了」）
     @Published private(set) var ticker: DYLiveIMEvent?
@@ -47,6 +49,9 @@ final class DYLiveChat: NSObject, ObservableObject, WKNavigationDelegate, WKScri
     private var openedAt = ProcessInfo.processInfo.systemUptime
     private var composerLogged = false
     private var seq = 0
+    private var pendingEvents: [DYLiveIMEvent] = []
+    private var flushTask: Task<Void, Never>?
+    private var lastStatsPublish: TimeInterval = 0
     private var ticks = 0
     private var generation = UUID()
 
@@ -95,6 +100,7 @@ final class DYLiveChat: NSObject, ObservableObject, WKNavigationDelegate, WKScri
         nativeRoomID = nil
         nativeRoomFor = nil
         messages = []
+        pendingEvents = []; flushTask?.cancel(); flushTask = nil
         ticker = nil
         stats = DYLiveRoomStats()
         imActive = false
@@ -278,7 +284,7 @@ final class DYLiveChat: NSObject, ObservableObject, WKNavigationDelegate, WKScri
     /// 未登录时官网不渲染输入框，只在聊天区显示「需先登录，才能开始聊天」，光看有没有输入框会误判成「连接中」。
     static let composerStateJS = #"""
     (() => {
-      const box = document.querySelector('[data-e2e="live-chatting"] [contenteditable="true"], textarea, [contenteditable="true"]');
+      const box = document.querySelector('[data-e2e="live-chatting"] [contenteditable="true"], [data-e2e="live-chatting"] textarea') || [...document.querySelectorAll('textarea,[contenteditable="true"]')].find(e => /说点什么|聊天|发言/.test(e.getAttribute('placeholder') || e.getAttribute('data-placeholder') || e.textContent || ''));
       if (box && !box.disabled && !box.readOnly && box.getAttribute('aria-disabled') !== 'true') return { ready: true };
       const text = (document.body && document.body.innerText) || '';
       if (/需先登录|请先登录|登录后(?:才能|即可)/.test(text)) return { ready: false, wall: 'login' };
@@ -290,7 +296,7 @@ final class DYLiveChat: NSObject, ObservableObject, WKNavigationDelegate, WKScri
 
     static let sendJS = #"""
     return await (async () => {
-      const box = document.querySelector('[data-e2e="live-chatting"] [contenteditable="true"], textarea, [contenteditable="true"]');
+      const box = document.querySelector('[data-e2e="live-chatting"] [contenteditable="true"], [data-e2e="live-chatting"] textarea') || [...document.querySelectorAll('textarea,[contenteditable="true"]')].find(e => /说点什么|聊天|发言/.test(e.getAttribute('placeholder') || e.getAttribute('data-placeholder') || e.textContent || ''));
       // 失败时把页面上的限制提示一起带回去：登录墙 / 禁言 / 需要验证，光看状态码分不清
       const hint = () => {
         const t = (document.body && document.body.innerText) || '';
@@ -382,7 +388,11 @@ final class DYLiveChat: NSObject, ObservableObject, WKNavigationDelegate, WKScri
             let (events, methods, stats) = DYLiveIM.events(fromFrame: raw, kind: kind)
             DispatchQueue.main.async {
                 guard let self, self.generation == token else { return }
-                if !stats.isEmpty { var s = self.stats; s.apply(stats); if s != self.stats { self.stats = s } }
+                // 人数/点赞节流 1 秒发布，不跟弹幕一起高频重算界面
+                if !stats.isEmpty, ProcessInfo.processInfo.systemUptime - self.lastStatsPublish > 1 {
+                    self.lastStatsPublish = ProcessInfo.processInfo.systemUptime
+                    var s = self.stats; s.apply(stats); if s != self.stats { self.stats = s }
+                }
                 self.receive(events: events, methods: methods, kind: kind, bytes: raw.count, raw: raw)
             }
         }
@@ -399,8 +409,18 @@ final class DYLiveChat: NSObject, ObservableObject, WKNavigationDelegate, WKScri
         guard !events.isEmpty else { return }
         if !imActive { imActive = true; DYLiveModel.log("DDLIVEIM active (页面文字停用)") }
         let (list, passing) = DYLiveIM.split(events)
-        if !list.isEmpty { messages = DYLiveIM.merge(messages, list) }
         if let passing { ticker = passing }
+        guard !list.isEmpty else { return }
+        // 弹幕合并 300ms 一批上屏：热门间一秒几十条逐条发布会拖卡画面/键盘
+        pendingEvents.append(contentsOf: list)
+        guard flushTask == nil else { return }
+        flushTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard let self, !Task.isCancelled else { return }
+            self.flushTask = nil
+            let batch = self.pendingEvents; self.pendingEvents = []
+            if !batch.isEmpty { self.messages = DYLiveIM.merge(self.messages, batch) }
+        }
     }
 
     #if DEBUG
@@ -532,6 +552,7 @@ final class DYLiveChat: NSObject, ObservableObject, WKNavigationDelegate, WKScri
         nativeRoomID = nil
         nativeRoomFor = nil
         messages = []
+        pendingEvents = []; flushTask?.cancel(); flushTask = nil
         ticker = nil
         stats = DYLiveRoomStats()
         web.stopLoading()

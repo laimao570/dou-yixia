@@ -150,8 +150,8 @@ final class DDAppFeedClient {
         let cfg = URLSessionConfiguration.ephemeral
         cfg.httpCookieStorage = nil
         cfg.httpShouldSetCookies = false
-        cfg.timeoutIntervalForRequest = 20
-        cfg.timeoutIntervalForResource = 30
+        cfg.timeoutIntervalForRequest = 8
+        cfg.timeoutIntervalForResource = 12
         return URLSession(configuration: cfg)
     }()
 

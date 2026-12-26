@@ -1656,6 +1656,7 @@ struct DYListPlayer: View {
         self.hardStopOnDismiss = hardStopOnDismiss
         _showComments = State(initialValue: commentFocus != nil)
         _playback = StateObject(wrappedValue: playback)
+        _scrollPos = State(initialValue: playback.currentID)
         self.loadMore = loadMore
         self.loadOlder = loadOlder
         self.onAuthor = onAuthor
@@ -1742,11 +1743,19 @@ struct DYListPlayer: View {
         }
         .onAppear {
             if let id = playback.currentID { DDAudioFloor.commit(id, via: "list-appear"); DDAudioSessionGate.ensureActive() }
-            if !offlineLibrary, let i = playback.items.firstIndex(where: { $0.id == playback.currentID }) {
+            // 预热池/整表记已看/拉旧页都挪到转场落定后：点开那一帧只建当前页起播，
+            // 不再和全屏转场抢主线程（搜索点开特别卡的一半来源）。火时按当时当前条算，
+            // 这期间用户已滑走则由 currentID 变化那条路处理，这里不重复干。
+            guard !offlineLibrary else { return }
+            let appearID = playback.currentID
+            pageTasks.append(Task {
+                try? await ddSleep(milliseconds: Double(450))
+                guard !closed, playback.currentID == appearID,
+                      let i = playback.items.firstIndex(where: { $0.id == playback.currentID }) else { return }
                 preloader.update(playback.items, current: i)
                 noteItemsWatched(playback.items)
                 loadOlderIfNeeded(around: i)
-            }
+            })
         }
         .onReceive(DYLikeSyncCenter.shared.$lastChange) { change in
             playback.applyExternalLikeChange(change)
@@ -1794,38 +1803,27 @@ struct DYListPlayer: View {
     }
 
     @ViewBuilder private func pager(_ insets: EdgeInsets) -> some View {
-        // iOS 15 兼容：@Bindable（17+）去掉，$playback.currentID 走 @StateObject 投影
-        if offlineLibrary {
-            DYFeedPager(items: playback.items, currentID: $playback.currentID, scrollID: $scrollPos,
-                        userScrolling: $userScrolling, scrollEndTask: $scrollEndTask) { item, _ in
-                page(item, insets: insets)
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityIdentifier("offline.library.player")
-        } else {
-            ScrollView(.vertical) {
-                DYPagerStack(items: playback.items, currentID: playback.currentID, page: { item in
-                    page(item, insets: insets)
-                })
-                .ddScrollTargetLayout()
-                .background(DYPagingSpeedBridge(ids: playback.items.map(\.id), currentID: $playback.currentID))
-            }
-            .ddScrollPaging(id: $scrollPos, ids: playback.items.map(\.id), anchor: .center)
-            .onAppear { scrollPos = playback.currentID }
-            .ddOnChange(of: playback.currentID) { _, new in if scrollPos != new { scrollPos = new } }
-            .ddScrollIndicators(.hidden)
-            .ignoresSafeArea()
+        // 与推荐流/离线库同一分页器：只挂当前 ±2 槽、不绑 scrollPosition。
+        // 旧实现整表 LazyVStack 枚举全部条目（搜索结果越翻越长、点开越卡），
+        // 还同时绑 scrollPosition + 分页代理 snap/realign 两套定位互相抢位置，
+        // 点开深处条目时画面/功能乱跳、收尾被外部跳位打断。DYFeedPager 的
+        // behaviorOnly 分页正是为避开这场抢位（见 DDCompatC 注释）。
+        DYFeedPager(items: playback.items, currentID: $playback.currentID, scrollID: $scrollPos,
+                    userScrolling: $userScrolling, scrollEndTask: $scrollEndTask) { item, isCurrentItem in
+            page(item, insets: insets, isCurrentItem: isCurrentItem)
         }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(offlineLibrary ? "offline.library.player" : "douyin.list.pager")
     }
 
-    @ViewBuilder private func page(_ item: DYAweme, insets: EdgeInsets) -> some View {
+    @ViewBuilder private func page(_ item: DYAweme, insets: EdgeInsets, isCurrentItem: Bool) -> some View {
         // 统一播放页：底部留白抬到沉浸页 dock 之上，信息/进度条/小胶囊列三布局同位
         let insets = unifiedHomeChrome
             ? EdgeInsets(top: insets.top, leading: insets.leading,
                          bottom: insets.bottom + DDPlayerChrome.bottomDockHeight, trailing: insets.trailing)
             : insets
         let video = DYVideoPage(
-            item: item, isCurrent: item.id == playback.currentID && (!offlineLibrary || (authorSheet == nil && web == nil)),
+            item: item, isCurrent: isCurrentItem && (!offlineLibrary || (authorSheet == nil && web == nil)),
             insets: insets, resume: playback.resume[item.id],
             liked: playback.liked.contains(item.id), collected: playback.collected.contains(item.id),
             onLike: { toggleLike(item.id, force: nil) }, onCollect: { toggleCollect(item.id) },
@@ -2477,7 +2475,10 @@ struct DYSearchScreen: View {
             guard !Task.isCancelled else { return }
             state.suggestions = result
         }
-        .fullScreenCover(item: $open, onDismiss: { state.presentsVideo = false }) { t in
+        .fullScreenCover(item: $open, onDismiss: {
+            state.presentsVideo = false
+            DDPlayback.shared.releaseCover()
+        }) { t in
             DYListPlayer(bridge: bridge, title: t.title, playback: t.playback,
                          loadMore: t.model.map { m in { await m.loadMore() } }, onAuthor: onAuthor, presentsAuthor: true)
         }
@@ -2535,7 +2536,12 @@ struct DYSearchScreen: View {
 
     private func openVideo(_ model: DYPagedModel, _ i: Int) {
         guard open == nil else { return }
+        // 搜索层以前不拿遮罩停声（消息/我的都拿）：底下推荐页只靠 isCurrent 翻假停播，
+        // 无缝音频引擎/图文音乐不在那条链上，点开搜索视频就和底下串音。
+        // 先硬停并登记遮罩层级，播放页在这一层之上照常播；关掉在 onDismiss 配对释放。
+        DDPlayback.shared.pauseAll(reason: .cover)
         state.presentsVideo = true
+        DYLiveModel.log("DDSEARCH open-video i=\(i) n=\(model.items.count)")
         open = DYListTarget(title: "搜索：\(state.keyword)", items: model.items, start: i, model: model)
     }
 

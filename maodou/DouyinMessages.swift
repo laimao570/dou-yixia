@@ -1732,6 +1732,16 @@ struct DYMessagesScreen: View {
 
     /// 聊天里点分享的视频 → 原生播放器
     private func openSharedVideo(_ id: String) {
+        // 卡片没抽到作品 id 时以前点击毫无反应（看着像点不开）：给可见提示并记日志线索
+        guard (15...25).contains(id.count), id.allSatisfy(\.isNumber) else {
+            DYLiveModel.log("DDMSGVIDEO tap no-id len=\(id.count)")
+            videoTip = "这条分享暂时打不开，请稍后再试"
+            Task { @MainActor in
+                try? await ddSleep(seconds: Double(2))
+                if videoTip == "这条分享暂时打不开，请稍后再试" { videoTip = nil }
+            }
+            return
+        }
         Task { @MainActor in
             do {
                 let card = nativeChat.sharedWorkCards.first(where: { $0.id == id })

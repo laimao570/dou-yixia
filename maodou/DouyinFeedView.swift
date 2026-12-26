@@ -483,7 +483,7 @@ final class DouyinBridge: NSObject, ObservableObject, WKNavigationDelegate {
         #endif
         let args: [String: Any] = ["refresh": String(refreshIndex), "install": String(Self.installTime),
                                    "pull": pullDown ? "1" : (refreshIndex <= 2 ? "0" : "2")]
-        let p = try JSONDecoder().decode(DYFeedPage.self, from: try await call(Self.tabFeedJS, args: args))
+        let p = try JSONDecoder().decode(DYFeedPage.self, from: try await call(Self.tabFeedJS, args: args, attempts: 2))
         DYLiveModel.log("DDFEED idx=\(refreshIndex) \(p.diag ?? "-") more=\(p.hasMore) msg=\(p.msg ?? "-")")
         if let mix = p.mix { DYLiveModel.log("DDFEEDMIX idx=\(refreshIndex) \(mix)") }
         guard p.status == 200 else { throw DYError.blocked("HTTP \(p.status)") }
@@ -1421,6 +1421,8 @@ final class DYFeedModel: ObservableObject {
     var onlineRecoveryTask: Task<Void, Never>?
     var recoveringOnlineEpoch: Int?
     var offlineEpoch = 0
+    /// 当前 loading 属于哪一代：刷新换代后旧预取仍在飞时，新一轮 loadMore 不被它堵住
+    var loadingEpoch = -1
     var pathIsOffline = false
     /// 空推荐重试进行中，避免前台恢复和路径回调叠在一起再锁回离线
     var recoveringEmpty = false
@@ -1438,6 +1440,8 @@ final class DYFeedModel: ObservableObject {
     /// 新根视图接着播同一条，不重新拉推荐（见 handoff()）。
     var handoffCurrentID: String?
     var handoffPositions: [String: Double] = [:]
+    /// 冷启动秒开只做一次：两套根视图都会调 restoreForLaunch，第二次再播种会把旧池塞回来
+    private var didRestoreForLaunch = false
 
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
@@ -1529,8 +1533,8 @@ final class DYFeedModel: ObservableObject {
             pool.removeFirst(n)
             return n
         }
-        var n = 0
-        while n < maxN, !pool.isEmpty {
+        var placed: [DYAweme] = []
+        while placed.count < maxN, !pool.isEmpty {
             let idx: Int?
             if r <= 0 {
                 idx = pool.firstIndex { !Self.isPortrait($0) }
@@ -1542,11 +1546,12 @@ final class DYFeedModel: ObservableObject {
             }
             guard let i = idx else { break }
             let a = pool.remove(at: i)
-            items.append(a)
+            placed.append(a)
             if r > 0 { mixCredit = (mixCredit + r - (Self.isPortrait(a) ? 1 : 0)).clamped(-1, 1) }
-            n += 1
         }
-        return n
+        // 整批一次赋值：逐条 append 会让 @Published 连发、整屏跟着重算（刷新慢的一环）
+        if !placed.isEmpty { items.append(contentsOf: placed) }
+        return placed.count
     }
 
     /// 横屏限定开关 / 方向变了：当前条之后的重新排（当前这条不动，不打断播放）
@@ -1597,10 +1602,11 @@ final class DYFeedModel: ObservableObject {
             return 0
         }
         #endif
-        guard !loading, hasMore || items.isEmpty || !pool.isEmpty else { return 0 }
-        loading = true
-        defer { loading = false }
+        guard !(loading && loadingEpoch == offlineEpoch), hasMore || items.isEmpty || !pool.isEmpty else { return 0 }
         let epoch = offlineEpoch
+        loading = true
+        loadingEpoch = epoch
+        defer { if loadingEpoch == epoch { loading = false } }
         var announcedFirst = !items.isEmpty
         func announceFirstIfNeeded() {
             guard !announcedFirst, !items.isEmpty else { return }
@@ -1609,14 +1615,19 @@ final class DYFeedModel: ObservableObject {
         }
         var added = fill(want)
         announceFirstIfNeeded()
-        if DDRecommendSource.current == .app, added < want {
+        // 自动模式已切 App 源就留在 App 源补（以前每轮先白打两批重复网页才切，刷新干等）
+        if (DDRecommendSource.current == .app || (DDRecommendSource.current == .auto && usingAppSource)), added < want {
             usingAppSource = true
-            added += await ingestAppFeed(want: want - added, pullDown: pullDownRefresh)
+            added += await ingestAppFeed(want: want - added, pullDown: pullDownRefresh, epoch: epoch)
             announceFirstIfNeeded()
         }
         do {
             var pages = 0
-            while added < want && pages < maxPages && (hasMore || items.isEmpty) {
+            // 刷新/App 源已凑够一屏（6 条）就先上屏，剩余后台补：以前要凑满 18/36 条全新
+            // 才替换画面，官方回重复时串行翻十几页，刷新转圈久等（洋洋：刷新非常慢）
+            while added < want && pages < maxPages && (hasMore || items.isEmpty)
+                    && !(pullDownRefresh && added >= 6)
+                    && !(usingAppSource && added >= 6) {
                 let r = try await bridge.fetchFeed(pullDown: pullDownRefresh && pages == 0)
                 guard !Task.isCancelled, !offlinePlayback, epoch == offlineEpoch else { return added }
                 pages += 1
@@ -1626,8 +1637,9 @@ final class DYFeedModel: ObservableObject {
                 if DDRecommendSource.current == .auto, !usingAppSource,
                    webHealth.record(total: r.items.count, fresh: fresh.count) {
                     usingAppSource = true
-                    let appAdded = await ingestAppFeed(want: want - added)
+                    let appAdded = await ingestAppFeed(want: want - added, epoch: epoch)
                     if appAdded > 0 { added += appAdded; announceFirstIfNeeded() }
+                    if added >= 6 { break }
                 }
                 // 账号里已点赞/已收藏的，进页面就是选中态。
                 // 批量合并后一次赋值：逐条 insert 会让 @Published 连发、整屏跟着重算十几次
@@ -1642,6 +1654,7 @@ final class DYFeedModel: ObservableObject {
                 added += fill(want - added)
                 announceFirstIfNeeded()
             }
+            guard epoch == offlineEpoch else { return added }
             // 竖横凑不齐（如接口连着几页没竖屏）时按原顺序补，横屏限定不放宽
             if added == 0, !landscapeOnlyActive { added += fill(want, relaxed: true); announceFirstIfNeeded() }
             trimPool()
@@ -1656,10 +1669,11 @@ final class DYFeedModel: ObservableObject {
 
     /// App 推荐源补一批：与网页源同一套过滤（不混关注、已看去重、直播/广告开关）。
     /// App 源异常诚实回落网页，不刷空列表。
-    private func ingestAppFeed(want: Int, pullDown: Bool = false) async -> Int {
+    private func ingestAppFeed(want: Int, pullDown: Bool = false, epoch: Int) async -> Int {
         guard want > 0 else { return 0 }
         do {
             let r = try await DDAppRecommendFeed.fetch(pullDown: pullDown)
+            guard epoch == offlineEpoch else { return 0 }
             let seen = Set(items.map(\.id)).union(pool.map(\.id))
             let fresh = unseen(allowedRecommendations(r.items)).filter { a in !seen.contains(a.id) && (a.play != nil || !a.images.isEmpty || a.live != nil) }
             guard !fresh.isEmpty else { return 0 }
@@ -1668,6 +1682,7 @@ final class DYFeedModel: ObservableObject {
             showToast("已换 App 推荐")
             return fill(want)
         } catch {
+            guard epoch == offlineEpoch else { return 0 }
             usingAppSource = false
             webHealth.reset()
             showToast("App 推荐暂时不可用，已回网页推荐")
@@ -1675,7 +1690,7 @@ final class DYFeedModel: ObservableObject {
         }
     }
 
-    func reset() { items = []; hasMore = true; error = nil; pool = []; mixCredit = 1 - Self.portraitTarget }
+    func reset() { items = []; hasMore = true; error = nil; pool = []; mixCredit = 1 - Self.portraitTarget; offlineEpoch += 1 }
 
     /// 长刷防闪退：推荐列表只增不减时，分页器 ids/body、主页网格 diff、loadMore 去重集合
     /// 全随条数线性变贵，条目与封面/播放器资源累积到系统内存上限被杀（刷着刷着闪退）。
@@ -6962,28 +6977,33 @@ extension DYFeedModel {
     /// 官方算法若仍回当前头部同一批，不再把它们全排除后误报「刷新失败」：
     /// 用官方这批替换（顺序以官方为准），只有接口真失败/真空才算失败。
     func prepareRefresh(_ bridge: DouyinBridge, excludingCurrentItems: Bool = true, want: Int = 6) async throws -> DYFeedModel {
+        // 以前等预取最长 5 秒才开始刷新，点刷新先干等。最多等 0.8 秒；
+        // 旧预取回来时 replaceRecommendations 已 reset 换代次，旧结果会被丢弃不覆盖新批。
         var waited = 0
-        while excludingCurrentItems, loading, waited < 50 {
+        while excludingCurrentItems, loading, waited < 8 {
             try await ddSleep(milliseconds: Double(100))
             waited += 1
         }
+        let refreshT0 = Date()
         try Task.checkCancellation()
         let previous = Set(items.map(\.id)).union(pool.map(\.id))
         DYSeenHistory.shared.markBatch(Array(previous))
         let replacement = DYFeedModel(defaults: defaults)
         replacement.screenWide = screenWide
-        await replacement.loadMore(bridge, want: want, pullDownRefresh: true, maxPages: 4)
+        replacement.usingAppSource = usingAppSource
+        // 首批只要一屏多一点就上屏（主页 want=18 时先拿 8），剩余替换后后台补到 36
+        await replacement.loadMore(bridge, want: min(want, 8), pullDownRefresh: true, maxPages: 3)
         try Task.checkCancellation()
         if excludingCurrentItems {
             // 至少凑够一屏新条就够换，剩余由调用方替换后 loadMore 补齐
-            let freshTarget = min(want, 12)
+            let freshTarget = min(want, 6)
             var rounds = 0
             while replacement.items.filter({ !previous.contains($0.id) }).count
                     + replacement.pool.filter({ !previous.contains($0.id) }).count < freshTarget,
-                  rounds < 4 {
+                  rounds < 2 {
                 rounds += 1
                 let before = replacement.items.count + replacement.pool.count
-                await replacement.loadMore(bridge, want: want, maxPages: 4)
+                await replacement.loadMore(bridge, want: min(want, 8), maxPages: 2)
                 try Task.checkCancellation()
                 // 官方不再给新条（零增长）就停，不无限打接口
                 if replacement.items.count + replacement.pool.count <= before { break }
@@ -6996,6 +7016,8 @@ extension DYFeedModel {
                 replacement.fill(want - replacement.items.count, relaxed: true)
             }
         }
+        usingAppSource = replacement.usingAppSource
+        DYLiveModel.log("DDREFRESH prepare ms=\(Int(Date().timeIntervalSince(refreshT0) * 1000)) items=\(replacement.items.count) pool=\(replacement.pool.count) app=\(usingAppSource ? 1 : 0)")
         return replacement
     }
 
@@ -7134,6 +7156,8 @@ extension DYFeedModel {
     /// 启动秒开：先恢复上次会话；没有会话就从本地已缓存未看的视频按竖横比例挑 6 条。
     /// 返回要定位的当前条和各条进度；都没有返回 nil。
     func restoreForLaunch() -> (currentID: String?, positions: [String: Double])? {
+        guard !didRestoreForLaunch else { return nil }
+        didRestoreForLaunch = true
         // 启动先清掉上次看过的缓存，避免重启后又被当成「待看」塞回推荐里
         Task { await DYVideoCache.shared.purgeWatched() }
         DispatchQueue.global(qos: .utility).async { DYStreamStore.shared.trim() }
@@ -7143,16 +7167,24 @@ extension DYFeedModel {
         // 启动先用「已缓存、还没看过」的本地视频秒开，随后由 loadMore 拉新推荐。
         // 冷启动只读一次缓存目录：原来下面又读一遍，启动主线程上白做一次文件扫描。
         var cached = DYVideoCache.pendingSnapshot()
-        // 卡退/被杀后重进不自动续播卡退前那条（洋洋 2026-12-24）：saveSession 存的当前条
-        // 可能还没来得及 markWatched（focusCurrent 里延迟 450ms 才记，崩溃就丢了），
-        // 缓存索引里仍是「没看过」，启动秒开池会把它排到第一条自己播起来。
-        // 冷启动把上次会话当前条排除出秒开池并记入已看，首屏播新拉的推荐。
-        if let lastID = DYFeedSession.load()?.currentID {
-            cached.removeAll { $0.id == lastID }
-            DYSeenHistory.shared.mark(lastID)
-            Task { await DYVideoCache.shared.markWatched(lastID) }
-            DYLiveModel.log("DDCACHE 冷启动排除上次会话当前条 id=\(lastID.suffix(6))")
+        // 重进不自动播之前的视频（洋洋 2026-12-24 提出、2026-12-26 复发）：
+        // 1.5.5 只排除上次会话「当前条」一条不够——秒开池里其余条目是上次会话
+        // 排队预下载的下一批（saveSession 窗口当前条前后各 20 条），缓存索引里
+        // 仍是「没看过」；已看名单又是 2 秒合并写盘、按账号分文件，卡退/被杀/
+        // 掉登录切到 guest 名单时都可能查不到，seedPool 的 unseen 过滤就漏过去，
+        // 首屏把上次队列的第一条自己播起来。冷启动把整个上次会话窗口排除出
+        // 秒开池并整批记已看/已看缓存；池里只剩真正没排进过上次会话的新缓存，
+        // 没有就等 loadMore 新拉推荐首条上屏，不拿旧条目凑秒开。
+        if let session = DYFeedSession.load() {
+            let previousIDs = Set(session.items.map(\.id)).union([session.currentID])
+            let before = cached.count
+            cached.removeAll { previousIDs.contains($0.id) }
+            DYSeenHistory.shared.markBatch(Array(previousIDs))
+            Task { await DYVideoCache.shared.markListWatched(Array(previousIDs)) }
+            DYLiveModel.log("DDREENTER cold excludePrev=\(before - cached.count)/\(before) window=\(previousIDs.count) poolLeft=\(cached.count)")
         }
+        // 双保险：已看名单里有的也不进秒开池（不只靠 seedPool 的注入过滤）
+        cached.removeAll { DYSeenHistory.shared.contains($0.id) }
         if items.isEmpty, !cached.isEmpty {
             seedPool(cached)
             // 先按竖横比例排；比例凑不齐也照原顺序补满——推荐还没拉回来之前，只有这些本地缓存的能播。

@@ -1,6 +1,19 @@
 # 猫抖 改动说明（Kai 版）
 
-只保留最新版本 **1.6.4**。命名标准：Release 标题「猫抖 版本号」不带改版次数，双包包名 `maodou-版本号-unsigned.ipa`（iOS 26）/ `maodou-ios15-版本号-unsigned.ipa`（iOS 15，猫抖 for iOS15）不带 build 号。更新说明按「修复 / 优化 / 新增」分类。
+只保留最新版本 **1.6.5**。命名标准：Release 标题「猫抖 版本号」不带改版次数，双包包名 `maodou-版本号-unsigned.ipa`（iOS 26）/ `maodou-ios15-版本号-unsigned.ipa`（iOS 15，猫抖 for iOS15）不带 build 号。更新说明按「修复 / 优化 / 新增」分类。
+
+## 1.6.5
+- 直播去伪造按钮+进入/画面/消息/键盘卡顿（2026-12-26 洋洋，并入1.6.5）：DDInsCard直播原留评论/分享图标（stats套壳0）改为只眼+官方在看人数/正在直播。根因：DYLiveFeed @StateObject chat弹幕逐条发布重算整页分页+邻页；inputFocused无用@State聚焦重算整页；进房同时开评论网页/4线路探测/小黄车进房接口/下一间预加载抢带宽CPU；FLV缓存3s；发言composer loading排队无限等、发送成功收键盘。修复：feed不订阅chat、仅当前页观察（邻页inert占位）、删inputFocused、弹幕300ms合并+人数1s节流、评论网页延900ms/探测延4s/小黄车延2.5s/预加载延3s、缓存FLV1.2s/HLS2s、输入框选择器限定聊天区、排队12s超时明说+refresh、发送保留键盘。真机验进房出画/画面流畅/发消息/键盘呼出。
+- 大卡点赞/收藏特效补齐（2026-12-26 洋洋「特效别忘了」，并入 1.6.5）：核对发现沉浸页 DYLikeCollectBurst 齐全（中央弹出粒子→弧线飞入半包围按钮→落地环+按钮弹跳），但布局二大卡 DDInsCard 只有 heart.fill 红/star.fill 黄变色、无落入特效。补 DDCardLikeCollectBurst：加上时大红心/黄星从按钮上方落入（黄星旋转）、8 粒子爆开、落地扩散环、按钮 spring 弹跳，约 0.95 秒自毁，取消不播，不吃点击只 transform/opacity。真机验大卡点赞/收藏特效与计数、取消无特效、滚动中点不卡。
+- 布局二大卡操作行点不了+稍后再看（2026-12-26 洋洋截图，并入 1.6.5）：DDInsCard 底下心/评论/星/分享原是纯 stat 展示无 Button。修复：点赞 feed.toggleLike（红心、计数+1 显示口径与已赞去重）、收藏 feed.toggleCollect（黄星）、评论 sheet DYCommentSheet 真面板（.id 绑定条目、ddPresentationDetents 兼容 iOS15）、分享 DDShareLink 系统面板（webURL+shareText 口令）；视频下方操作行右侧新增稍后再看（clock 图标+文字，标题行右侧），走官方 addWatchLater/removeWatchLater，确认成功才翻图标，本地集合 UserDefaults 记状态，列表本体在我的页「稍后再看」官方列表可达。直播卡后改为只留官方在看人数（见下）。DDStableContent key 加入 liked/collected/watchLater 防 equatable 不刷新。真机验四键真生效、稍后再看加入后我的页可见、再点移出。
+- 重进自动播旧视频复发（2026-12-26 洋洋，并入 1.6.5）：1.5.5 只排除上次会话当前条，秒开池其余是上次排队预下载的下一批（saveSession 窗口 ±20），缓存索引仍「没看过」；已看名单 2 秒合并写盘+按账号分文件，卡退/被杀/掉登录切 guest 时查不到，seedPool unseen 过滤漏过，首屏自播上次队列第一条。修复 restoreForLaunch：整个上次会话窗口排除出秒开池+整批记已看/markListWatched，已看名单双保险过滤，冷启动只播种一次（两套根视图重复调不再塞回旧池）；池空等 loadMore 新推荐首条上屏，不拿旧条凑秒开（代价：首屏可能等一小会网络）。暖重进：DDPlayback 记进后台时刻，后台>10 分钟回前台不自动续播（停原画面点/滑才播，bgPlay 开时不拦），短暂切回照常续播。日志 DDREENTER cold/warm。真机验：杀掉重进首屏新推荐、久离回前台不自播、短暂切回续播。
+
+### 修复
+- 搜索视频点开卡顿/串音/功能乱跳（2026-12-26 洋洋，并入 1.6.5）：根因三处。①串音：搜索层不拿 DDPlayback 遮罩停声（消息/我的都拿），底下推荐页只靠 isCurrent 翻假停播，无缝音频引擎/图文音乐不在那条链上，点开搜索视频两边一起响。修复 openVideo 先 pauseAll(.cover) 硬停并登记层级（播放页 coverLevel 在这一层之上照常播），onDismiss 配对 releaseCover（先 presentsVideo=false 再释放，分栏时底下能正常恢复）。②乱跳/卡顿：DYListPlayer 旧分页整表 LazyVStack 枚举全部搜索结果（越翻越长点开越卡），且同时绑 scrollPosition + DYPagingSpeedBridge snap/realign 两套定位抢位置（DDCompatC 注释明说 behaviorOnly 就是避这场抢位，推荐流早已避开、列表页没跟上），点开深处条目画面与功能乱跳。修复列表播放页统一走 DYFeedPager（只挂当前 ±2 槽、mounted ±1 延后平移、behaviorOnly 单套定位），scrollPos 初值即当前条不再 nil→onAppear 跳位，page 的 isCurrent 用分页器给的 isCurrentItem。③点开那一帧还同步 preloader.update（清主页预热池+建邻条播放器）+整表 noteItemsWatched+loadOlder，和全屏转场抢主线程：挪到转场后 450ms、按当时当前条算、已滑走不重复；markListWatched 改整批一次建索引（原逐条 firstIndex O(n×m)）。布局融合方案待洋洋选，本轮不擅改。诚实标注：本地无 Swift 工具链未编译；真机验搜索点开速度/无串音/上下滑与功能位置、返回搜索再返回推荐声音恢复、分栏点开。
+
+### 优化
+- 群聊视频/图文点不开（2026-12-26 洋洋，并入 1.6.5）：根因 DYNativeIM.Body 先判文字——图文卡 aweType=0 且带 text 标题、群视频卡（11054/11055 及 App 分享形状）带 text/description 时整张卡变纯文本气泡无点击入口；通用兜底卡无链接时按钮 disabled 也点不开。修复：作品卡判定前置（800段/11054/11055/10500、image_count/is_slides/awemeType=68、消息类型8带长作品id、长id+封面/标题/aweme_info），封面递归找 aweme_info 嵌套，标题多字段兜底；卡片无 id 点击给可见提示+DDMSGVIDEO tap no-id 日志，不再毫无反应。真机验群聊视频/图文点开。
+- 刷新非常慢溯源（2026-12-26 洋洋）：本地 1.6.5 build66（独立副本 ~/workspace/maodou-165，基于 1.6.4，未推送）。根因链：①主页刷新 prepareRefresh want=18、freshTarget=12，loadMore 每轮 maxPages=4、最多再来 4 轮，官方回重复/已看多时串行打最多约 20 页网页接口（每页 count=10，过滤已看/关注/直播后新增常只有几条）才肯换画面；替换后还要 await 补满 36 条才停转圈出提示。②prepareRefresh 先等正在飞的预取最长 5 秒（50×100ms）才开始。③自动模式每轮 loadMore 先打网页、连续两批重复才切 App 源，App 补完还继续网页循环凑 want；已切 App 源下一轮又从网页重来。④App 源超时 20/30 秒+重试，异常时干等。⑤markBatch 逐条加锁+读 UserDefaults 查 scope（刷新记几百条旧 id）、fill 逐条 append 连发 @Published。修复：首批 want 封顶 8、freshTarget 6（一屏）、轮数 2×maxPages2、loadMore 刷新/App 已凑 6 条即停先上屏；主页替换后立即提示+预取封面，补 36 条改后台 Task；等预取封顶 0.8 秒，reset 换代次+loadingEpoch 让旧预取结果丢弃且不堵新一轮、ingestAppFeed 带 epoch 守卫；自动已切 App 源留在 App 源补；fetchFeed 重试 3→2、App 超时 8/12 秒；markBatch 整批一次锁、fill 整批一次赋值；新增 DDREFRESH prepare ms 日志量耗时。不改去重口径（已看/关注仍排除、不把旧批装刷新成功）、不新增板块。诚实标注：本地无 Swift 工具链未编译；真机验下拉/双击/再点推荐刷新上屏速度、后台补齐、自动/App/网页三档，日志看 DDREFRESH prepare ms。
 
 ## 1.6.4
 

@@ -200,6 +200,43 @@ struct DYIMMessage: Equatable, Identifiable {
             // 模板占位符 {{0}}… 必须替换；参数找不到就隐藏这一行，绝不把乱码露给用户
             return .system(Self.renderTemplate(t, json: o) ?? "")
         }
+        // 作品分享卡必须先于文字判定：图文卡 aweType=0 且常带 text（标题），群聊视频卡
+        // （BulletBulletVideo 11054/11055 及 App 分享的其它形状）也可能带 text/description——
+        // 以前先命中下面的文字分支，整张卡变成纯文本气泡、没有点击入口，群里视频/图文一个都点不开。
+        // 认卡口径与网页通道一致：800 段/11054/11055/10500，或 image_count/is_slides/awemeType=68（图文），
+        // 或消息类型 8（分享）带 15~25 位作品 id，或长作品 id + 封面/标题/aweme_info 任一卡片字段。
+        let workID = Self.rawID(content, keys: ["itemId", "item_id", "aweme_id", "awemeId"])
+        let isSlides = (o["is_slides"] as? Bool) == true || int("image_count") > 0 || int("awemeType") == 68
+        let hasCardField = o["cover_url"] != nil || o["content_thumb"] != nil
+            || o["content_title"] != nil || o["aweme_info"] != nil
+        if !workID.isEmpty, (15...25).contains(workID.count),
+           [800, 801, 802, 803, 11054, 11055, 10500].contains(awe) || isSlides || type == 8 || hasCardField {
+            // 封面可能不在顶层：11054/11055 在 aweme_info.video.cover / aweme_info.images[0] 里，递归找第一张图
+            func nestedCover(_ any: Any, _ depth: Int) -> URL? {
+                guard depth < 5 else { return nil }
+                if let d = any as? [String: Any] {
+                    for k in ["cover_url", "content_thumb", "cover", "origin_cover"] {
+                        if let sub = d[k] as? [String: Any],
+                           let u = ((sub["url_list"] as? [String])?.first).flatMap(URL.init(string:)) { return u }
+                    }
+                    if let imgs = d["images"] as? [[String: Any]], let first = imgs.first,
+                       let u = ((first["url_list"] as? [String])?.first).flatMap(URL.init(string:)) { return u }
+                    for v in d.values { if let hit = nestedCover(v, depth + 1) { return hit } }
+                } else if let a = any as? [Any] {
+                    for v in a { if let hit = nestedCover(v, depth + 1) { return hit } }
+                }
+                return nil
+            }
+            let comment = o["comment"] as? String ?? ""
+            let title = [o["content_title"] as? String, o["description"] as? String,
+                         o["aweme_title"] as? String, o["text"] as? String]
+                .compactMap { $0 }.first { !$0.isEmpty } ?? ""
+            return .video(itemID: workID,
+                          cover: url("cover_url") ?? url("content_thumb") ?? nestedCover(o, 0),
+                          title: awe == 10500 && !comment.isEmpty ? "评论：" + comment : title,
+                          author: o["content_name"] as? String ?? o["comment_user_name"] as? String ?? "",
+                          width: int("cover_width"), height: int("cover_height"))
+        }
         if type == 7 || awe == 700 || awe == 0, let t = o["text"] as? String {
             if Self.hasPlaceholder(t) { return .system(Self.renderTemplate(t, json: o) ?? "") }
             return .text(t)

@@ -486,7 +486,7 @@ struct DYChatBubbleRow: View, Equatable {
             }
         case .video(let id, let cover, let title, let author, let w, let h):
             let size = DYNativeChatView.fit(w: w > 0 ? w : 9, h: h > 0 ? h : 16, maxSide: 154)
-            Button { if !id.isEmpty { onVideo(id) } } label: {
+            Button { onVideo(id) } label: {
                 media(cover, w: w > 0 ? w : 9, h: h > 0 ? h : 16, maxSide: 154, corner: 12)
                     .overlay(alignment: .bottom) {
                         LinearGradient(colors: [.clear, .black.opacity(0.6)], startPoint: .top, endPoint: .bottom)

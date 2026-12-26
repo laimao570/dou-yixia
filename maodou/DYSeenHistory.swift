@@ -65,7 +65,22 @@ final class DYSeenHistory: @unchecked Sendable {
     }
 
     /// 批量记下已展示/已排入推荐的条目：刷新换批时整批排除，不再推回来
-    func markBatch(_ ids: [String]) { for id in ids { mark(id) } }
+    func markBatch(_ ids: [String]) {
+        // 整批一次加锁/查账号：以前逐条 mark，每条都读 UserDefaults 查 scope，
+        // 刷新换批要记几百条旧 id，主线程上白耗一截
+        lock.lock(); defer { lock.unlock() }
+        ensureScope()
+        var changed = false
+        for id in ids where !id.isEmpty {
+            if set.insert(id).inserted { order.append(id); changed = true }
+        }
+        if order.count > Self.cap {
+            let drop = order.count - Self.cap
+            for old in order.prefix(drop) { set.remove(old) }
+            order.removeFirst(drop)
+        }
+        if changed { dirty = true; scheduleSave() }
+    }
 
     func contains(_ id: String) -> Bool {
         lock.lock(); defer { lock.unlock() }

@@ -29,6 +29,8 @@ final class DDPlayback {
     /// App 当前是否在前台：注册晚于切后台时（视频刚起播），要立刻停，不能接着响
     private(set) var appIsActive = true
     private(set) var pauseReason: DDPlaybackPauseReason = .background
+    /// 真正进后台的时刻：久离重进不自动续播之前的视频（洋洋 2026-12-26）
+    private var backgroundedAt: Date?
     /// 转发等覆盖层还盖着。后台锁不能把它清掉，前台回调也不能在它消失前把直播拉起来。
     private var coverCount = 0
     // Settings may destroy their presenter when switching UI mode.
@@ -137,6 +139,7 @@ final class DDPlayback {
             appIsActive = false
         }
         pauseReason = reason
+        if reason == .background { backgroundedAt = Date() }
         lock.lock()
         let stops = Array(stoppers.values)
         let retainers = Array(sessionRetainers.values)
@@ -188,6 +191,14 @@ final class DDPlayback {
     func resumeAll() {
         guard DYLivePlaybackGate.apply(appIsActive: appIsActive, command: .resume) else { return }
         appIsActive = true
+        // 久离重进（后台超过 10 分钟）不自动续播之前的视频：停在原画面，
+        // 点一下或上下滑才播。短暂切出去回来照常接着播，不打扰。
+        if !Self.bgPlay, let since = backgroundedAt, Date().timeIntervalSince(since) > 600 {
+            backgroundedAt = nil
+            DYLiveModel.log("DDREENTER warm away=\(Int(Date().timeIntervalSince(since)))s skipAutoResume")
+            return
+        }
+        backgroundedAt = nil
         guard !coverHold else { startPlayersOnTop(); return }
         startRegisteredPlayers()
     }

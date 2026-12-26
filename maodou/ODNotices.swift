@@ -33,13 +33,18 @@ struct ODNotice: Codable, Identifiable, Equatable {
 /// 新条目 id 没读过 → 通知入口亮红点；popup=false 不弹窗打扰。
 enum DDUpdateNotices {
     static let all: [ODNotice] = [
-        ODNotice(id: "update-1.6.4", title: "\(DDBrand.displayName) 1.6.4 更新",
+        ODNotice(id: "update-1.6.5", title: "\(DDBrand.displayName) 1.6.5 更新",
                  body: """
 本次更新：
 【优化】
-· 视频上下滑动更跟手：相邻页不再整页重算
-· 悬浮按钮滑到外圈不再卡：只有高亮项跟手
-· 评论区展开更快：首屏整批上屏、头像提前备好
+· 直播大卡只留真实在看人数，直播进入画面消息键盘更顺
+· 大卡点赞评论收藏分享能点啦，红心黄星落入特效齐全，新增稍后再看
+· 重进不再自动播放之前的视频，首屏是新推荐
+· 搜索视频点开不再卡顿串音乱跳
+· 群聊里的视频、图文能点开啦
+· 刷新更快：凑够一屏新条先上屏，剩余后台补
+· 不再先等预取、凑满几十条才换画面
+· 自动切 App 推荐后不再白打重复网页批
 """, date: "2026-12-26", popup: false)
     ]
 }
