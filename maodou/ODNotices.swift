@@ -33,16 +33,15 @@ struct ODNotice: Codable, Identifiable, Equatable {
 /// 新条目 id 没读过 → 通知入口亮红点；popup=false 不弹窗打扰。
 enum DDUpdateNotices {
     static let all: [ODNotice] = [
-        ODNotice(id: "update-1.6.6", title: "\(DDBrand.displayName) 1.6.6 更新",
+        ODNotice(id: "update-1.6.7", title: "\(DDBrand.displayName) 1.6.7 更新",
                  body: """
 本次更新：
 【修复】
-· 大卡标题不再压下一条作者行
-· 稍后再看完整显示，不再挤出右边缘
-· 故事圈自动补满，不再只剩两个
-· 刷新中不再双转圈重影
-· 全面审计修复：重复去重、旧卡不刷新、声音恢复、防崩与分页守卫
-· 低风险清单全修：声音不串、旧图不闪、分页不空转、聊天背景不卡、大字体不挤
+· 本次更新内容不再读不到，不联网也能看
+· 新版本说明多路读取，一个不行换下一个
+· 读不到可以点重试
+· 大卡点赞等数字完整显示，不再被压成省略号
+· 右上角搜索完整显示，不再只剩省略号点点
 """, date: "2026-12-26", popup: false)
     ]
 }

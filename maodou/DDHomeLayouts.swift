@@ -1523,7 +1523,7 @@ struct DDLayoutHomeView: View {
     /// 统一页签行：推荐 / 精选 / 关注 / 关注直播 / 直播左对齐 + 右侧搜索框。
     /// 选中大字加粗 + 红色下划条（贴原「全部」选中观感），未选中灰字。
     private var homeSectionTabs: some View {
-        HStack(alignment: .center, spacing: 14) {
+        HStack(alignment: .center, spacing: 12) {
             ForEach(DDHomeSection.allCases, id: \.rawValue) { section in
                 let selected = section == homeSection
                 Button { selectHomeSection(section) } label: {
@@ -1553,8 +1553,11 @@ struct DDLayoutHomeView: View {
                 HStack(spacing: 5) {
                     Image(systemName: "magnifyingglass").font(.footnote.weight(.semibold))
                         .fixedSize(horizontal: true, vertical: false)
+                    // 搜索二字完整显示（洋洋截图右上角只剩省略号点点）：
+                    // 以前文字可截断，页签行一挤就被压成 ...，现在不许压。
                     Text("搜索").font(.subheadline)
-                        .lineLimit(1).minimumScaleFactor(0.8).allowsTightening(true)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                 }
                 .foregroundStyle(subFg)
                 .padding(.horizontal, 12)
@@ -1567,6 +1570,7 @@ struct DDLayoutHomeView: View {
             // 改不透明实色 + 单层 1pt 描边，深浅色跟随系统。
             .background(Capsule().fill(DDPalette.card))
             .overlay { Capsule().stroke(DDPalette.glassStroke, lineWidth: 1).allowsHitTesting(false) }
+            .layoutPriority(1)
             .accessibilityLabel("搜索")
             .accessibilityIdentifier("douyin.home.searchBox")
         }
@@ -3204,7 +3208,9 @@ private struct DDInsCard: View {
 
             // 视频下方操作行：视频四键都是真功能，右侧稍后再看。
             // 直播没有点赞/评论/收藏/分享真数据（套壳 0）：不放伪造按钮，只留官方在看人数。
-            HStack(spacing: 10) {
+            // 数字完整显示不压缩（洋洋截图 227....）：间距收一点给数字留足位置，
+            // 数字与稍后再看都 fixedSize 不许压，要挤只挤中间空白。
+            HStack(spacing: 8) {
                 if item.live != nil {
                     HStack(spacing: 5) {
                         Image(systemName: "eye.fill").font(.system(size: 17, weight: .regular))
@@ -3275,7 +3281,7 @@ private struct DDInsCard: View {
                     stat("arrowshape.turn.up.right", item.stats.share)
                 }
                 .buttonStyle(.plain).accessibilityLabel("分享")
-                Spacer(minLength: 8)
+                Spacer(minLength: 4)
                 if false {
                     EmptyView()
                 } else {
@@ -3285,10 +3291,11 @@ private struct DDInsCard: View {
                                 .font(.system(size: 17, weight: .regular))
                                 .fixedSize(horizontal: true, vertical: false)
                             Text("稍后再看").font(.footnote.weight(.medium))
-                                .lineLimit(1).minimumScaleFactor(0.7).allowsTightening(true)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                         }
                         .foregroundStyle(watchLater ? Color.orange : fg)
-                        .lineLimit(1).minimumScaleFactor(0.8)
+                        .fixedSize(horizontal: true, vertical: false)
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain).layoutPriority(1)
@@ -3321,17 +3328,21 @@ private struct DDInsCard: View {
     }
 
     private func stat(_ symbol: String, _ value: Int) -> some View {
+        // 数字不压缩不省略（洋洋截图点赞 227....）：以前文字带截断+缩放，
+        // 操作行一挤系统先压数字，明明旁边还有空白。现在数字按完整宽度显示，
+        // 只挤中间 Spacer。与布局一 previewStat 同口径。
         HStack(spacing: 3) {
             Image(systemName: symbol).font(.system(size: 18, weight: .regular))
                 .fixedSize(horizontal: true, vertical: false)
             if value > 0 {
                 Text(DYFormat.count(value)).font(.footnote.weight(.medium))
-                    .lineLimit(1).truncationMode(.tail)
-                    .minimumScaleFactor(0.7).allowsTightening(true)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
             }
         }
         .foregroundStyle(fg)
-        .lineLimit(1).minimumScaleFactor(0.75)
+        .fixedSize(horizontal: true, vertical: false)
+        .layoutPriority(1)
     }
 }
 

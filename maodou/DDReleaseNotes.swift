@@ -2,7 +2,9 @@
 // 1. 检查到新版本时，提示里直接显示新版写了什么（不用先跳 GitHub 看）；
 // 2. 装上新版后第一次打开，显示一次「本次更新内容」；
 // 3. 设置 →「关于」随时能再看当前版本的更新内容。
-// 内容就是发版用的 docs/releases/v<版本>.md（从 GitHub 仓库读）。
+// 内容就是发版用的 docs/releases/v<版本>.md。
+// 1.6.7：当前版本说明直接用包内 DDUpdateNotices（不联网也能看）；
+// 新版本说明多路读取（raw / jsDelivr / GitHub 接口）+ 本地缓存，不再只靠一个地址。
 import SwiftUI
 
 enum DDReleaseNotes {
@@ -10,12 +12,27 @@ enum DDReleaseNotes {
     static let seenKey = DDBrand.key("whatsnew_seen_v1")
 
     static func sources(_ tag: String) -> [URL] {
-        ["https://raw.githubusercontent.com/\(DDUpdateChecker.repo)/main/docs/releases/\(tag).md"].compactMap(URL.init(string:))
+        [
+            "https://raw.githubusercontent.com/\(DDUpdateChecker.repo)/main/docs/releases/\(tag).md",
+            "https://cdn.jsdelivr.net/gh/\(DDUpdateChecker.repo)@main/docs/releases/\(tag).md",
+        ].compactMap(URL.init(string:))
     }
+
+    /// 包内现成说明（当前版本）：通知页同款条目，不联网、不会读不到
+    static func bundled(version: String) -> String? {
+        let v = version.hasPrefix("v") ? String(version.dropFirst()) : version
+        guard let n = DDUpdateNotices.all.first(where: { $0.id == "update-\(v)" }) else { return nil }
+        return "# \(n.title)\n\n\(n.body)"
+    }
+
+    private static func cacheKey(_ tag: String) -> String { DDBrand.key("release_notes_\(tag)") }
 
     /// 读某个版本的更新说明（Markdown 原文）；都读不到返回 nil
     static func fetch(version: String) async -> String? {
         let tag = version.hasPrefix("v") ? version : "v\(version)"
+        // 包内有就直接用（当前版本），缓存有也直接用，都不用等网络
+        if let b = bundled(version: version) { return b }
+        if let c = UserDefaults.standard.string(forKey: cacheKey(tag)), c.hasPrefix("#") { return c }
         let cfg = URLSessionConfiguration.ephemeral
         cfg.timeoutIntervalForRequest = 10
         cfg.httpShouldSetCookies = false
@@ -26,8 +43,23 @@ enum DDReleaseNotes {
             guard let (d, r) = try? await session.data(for: req),
                   (r as? HTTPURLResponse)?.statusCode == 200,
                   let s = String(data: d, encoding: .utf8),
-                  s.hasPrefix("#") else { continue }
+                  s.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("#") else { continue }
+            UserDefaults.standard.set(s, forKey: cacheKey(tag))
             return s
+        }
+        // 兜底：GitHub 发行版接口里的说明正文
+        if let url = URL(string: "https://api.github.com/repos/\(DDUpdateChecker.repo)/releases/tags/\(tag)") {
+            var req = URLRequest(url: url, timeoutInterval: 10)
+            req.setValue(DDBrand.userAgent, forHTTPHeaderField: "User-Agent")
+            req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+            if let (d, r) = try? await session.data(for: req),
+               (r as? HTTPURLResponse)?.statusCode == 200,
+               let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+               let body = obj["body"] as? String, !body.isEmpty {
+                let s = body.hasPrefix("#") ? body : "# \(tag)\n\n\(body)"
+                UserDefaults.standard.set(s, forKey: cacheKey(tag))
+                return s
+            }
         }
         return nil
     }
@@ -83,6 +115,8 @@ struct DDReleaseNotesSheet: View {
     enum Mode: Equatable { case update(DDUpdate), whatsNew(String) }
     let mode: Mode
     var onUpdate: (() -> Void)? = nil
+    /// 打开前已经读到的说明（包内/预读），有就直接显示，不再二次联网
+    var initialText: String? = nil
     @Environment(\.dismiss) private var dismiss
     @State private var text: String?
     @State private var failed = false
@@ -105,8 +139,9 @@ struct DDReleaseNotesSheet: View {
                             block(b)
                         }
                     } else if failed {
-                        Text("更新说明暂时读不到。")
+                        Text("更新说明暂时读不到，检查网络后点重试。")
                             .foregroundStyle(DDPalette.textSecondary)
+                        Button("重试") { failed = false; Task { await load() } }
                     } else {
                         HStack { Spacer(); ProgressView(); Spacer() }.padding(.top, 40)
                     }
@@ -136,10 +171,13 @@ struct DDReleaseNotesSheet: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { _ = DYClipboardLinkWatcher.shared.openLink(url) }
             return .handled
         })
-        .task {
-            if text != nil { return }
-            if let s = await DDReleaseNotes.fetch(version: version) { text = s } else { failed = true }
-        }
+        .task { await load() }
+    }
+
+    private func load() async {
+        if text != nil { return }
+        if let initialText { text = initialText; return }
+        if let s = await DDReleaseNotes.fetch(version: version) { text = s } else { failed = true }
     }
 
     @ViewBuilder private func block(_ b: DDReleaseNotes.Block) -> some View {
@@ -164,15 +202,16 @@ struct DDReleaseNotesSheet: View {
 /// 挂在首页根视图上：启动查新版本（弹更新内容），或刚升级完显示一次本次更新内容
 struct DDReleaseNotesModifier: ViewModifier {
     @State private var sheet: DDReleaseNotesSheet.Mode?
+    @State private var prefetched: String?
 
     func body(content: Content) -> some View {
         content
             .task {
                 if let v = DDReleaseNotes.pendingWhatsNew() {
-                    // 先确认读得到说明再弹；读不到下次启动再试
-                    let ok = await DDReleaseNotes.fetch(version: v) != nil
-                    DYLiveModel.log("DDWHATSNEW v=\(v) notes=\(ok ? 1 : 0)")
-                    if ok { sheet = .whatsNew(v) }
+                    // 包内说明直接弹；读到的文字一并传给页面，不二次联网
+                    prefetched = await DDReleaseNotes.fetch(version: v)
+                    DYLiveModel.log("DDWHATSNEW v=\(v) notes=\(prefetched != nil ? 1 : 0)")
+                    sheet = .whatsNew(v)
                     return
                 }
                 if let u = await DDUpdateChecker.check() { sheet = .update(u) }
@@ -180,7 +219,7 @@ struct DDReleaseNotesModifier: ViewModifier {
             .sheet(item: Binding(get: { sheet.map(DDSheetBox.init) }, set: { if $0 == nil { closed() } })) { box in
                 DDReleaseNotesSheet(mode: box.mode, onUpdate: {
                     if case .update(let u) = box.mode { DDUpdateChecker.open(u) }
-                })
+                }, initialText: prefetched)
             }
     }
 
