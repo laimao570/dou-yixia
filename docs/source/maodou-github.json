@@ -11,17 +11,17 @@
       "name": "猫抖",
       "bundleIdentifier": "com.maodou.app",
       "type": "1",
-      "version": "1.6.5",
-      "versionDate": "2026-12-26T04:50:00Z",
-      "versionDescription": "猫抖 1.6.5\n修复：直播大卡去伪造按钮、进入/画面/发消息/键盘卡顿修复；布局二大卡四键可点（红心/黄星特效）+稍后再看；重进不自播旧视频；搜索点开卡顿串音乱跳修复；群聊视频图文可点开。优化：刷新提速，一屏新条先上屏、后台补批。需真机验证。\n未签名 IPA，需要自行签名安装。非抖音官方，仅供个人学习交流。",
+      "version": "1.6.6",
+      "versionDate": "2026-12-26T06:30:00Z",
+      "versionDescription": "猫抖 1.6.6\n修复：布局二大卡标题与下一条作者行重叠、稍后再看被挤出右边缘、故事圈空白补拉、刷新转圈重影；全面代码审计修复（去重/缓存签名/等值键/泄漏/防崩/游标守卫）；低风险清单全修（遮罩记账/竞态/图片闪旧图/分页迟到丢弃/预下载停止等）。需真机验证。\n未签名 IPA，需要自行签名安装。非抖音官方，仅供个人学习交流。",
       "subtitle": "多种方式刷抖音 · 布局一 / 布局二",
       "localizedDescription": "猫抖：多种方式刷抖音。布局一、布局二两种首页布局，顶部推荐 / 精选 / 关注 / 关注直播 / 直播五板块，液态玻璃界面，真实官方数据。iOS 26 起。安装包为未签名 IPA，需要用自己的证书签名后安装。非抖音官方，仅供个人学习交流。",
       "lock": "0",
-      "downloadURL": "https://github.com/laimao570/maodou/releases/download/v1.6.5/maodou-1.6.5-unsigned.ipa",
+      "downloadURL": "https://github.com/laimao570/maodou/releases/download/v1.6.6/maodou-1.6.6-unsigned.ipa",
       "isLanZouCloud": "0",
       "iconURL": "https://raw.githubusercontent.com/laimao570/maodou/main/maodou/Assets.xcassets/AppIcon.appiconset/icon-1024.png",
       "tintColor": "1677FF",
-      "size": "27281537"
+      "size": "27296962"
     }
   ]
 }
