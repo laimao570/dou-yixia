@@ -980,6 +980,33 @@ enum DYFanScrub {
     }
 }
 
+/// 外圈牵引隔离盒：手指逐帧偏移只写这里，只有高亮项的小读者视图跟着动。
+/// 以前牵引是各页 @State，滑到外圈每移动 1pt 整页/整簇 body 重算一轮
+/// （消息页整表、主页整页、视频簇四项+头像+彩虹环），是滑外圈卡顿主因。
+@MainActor
+final class DYFanPullBox: ObservableObject {
+    @Published private(set) var pull: CGSize = .zero
+    func set(_ p: CGSize) {
+        // 量化到 0.5pt：牵引限幅 18pt，半点步进肉眼无感，写入次数减半
+        let q = CGSize(width: (p.width * 2).rounded() / 2, height: (p.height * 2).rounded() / 2)
+        guard q != pull else { return }
+        var tx = Transaction(); tx.disablesAnimations = true
+        withTransaction(tx) { pull = q }
+    }
+    func reset(animated: Bool = false) {
+        guard pull != .zero else { return }
+        if animated { withAnimation(DYFanMotion.collapse) { pull = .zero } }
+        else { var tx = Transaction(); tx.disablesAnimations = true; withTransaction(tx) { pull = .zero } }
+    }
+}
+
+/// 只订阅牵引盒的小读者：套在外圈项外面叠加牵引位移，父页不参与逐帧重算。
+struct DYFanPullReader: ViewModifier {
+    @ObservedObject var box: DYFanPullBox
+    let active: Bool
+    func body(content: Content) -> some View { content.offset(active ? box.pull : .zero) }
+}
+
 struct DYFanItemModifier: ViewModifier {
     let expanded: Bool
     let index: Int
@@ -1090,7 +1117,7 @@ struct DYClassicBottomBar<More: View>: View {
     @State private var channelFanBurstIndex: Int? = nil
     @State private var channelFanBurstToken = 0
     @State private var channelFanMovedOut = false
-    @State private var channelFanScrubOffset: CGSize = .zero
+    @StateObject private var channelFanPullBox = DYFanPullBox()
     @State private var channelFanGeneration = 0
     private static var channelFanAngles: [Double] { [180, 150, 120, 90] }
     private static var channelFanRadius: CGFloat { 104 }
@@ -1177,7 +1204,7 @@ struct DYClassicBottomBar<More: View>: View {
     private func collapseChannelFan() {
         channelFanGeneration += 1
         channelFanHighlight = nil
-        withAnimation(DYFanMotion.collapse) { channelFanExpanded = false; channelFanScrubOffset = .zero }
+        withAnimation(DYFanMotion.collapse) { channelFanExpanded = false }; channelFanPullBox.reset(animated: true)
     }
 
     private func channelFanSelect(_ index: Int, burst: Bool) {
@@ -1202,7 +1229,7 @@ struct DYClassicBottomBar<More: View>: View {
     private func channelFanScrubBegan() {
         channelFanMovedOut = false
         channelFanHighlight = nil
-        channelFanScrubOffset = .zero
+        channelFanPullBox.reset()
         withAnimation(DYFanMotion.expand) { channelFanExpanded = true }
     }
 
@@ -1211,19 +1238,16 @@ struct DYClassicBottomBar<More: View>: View {
         if !channelFanMovedOut, hypot(offset.width, offset.height) > 56 { channelFanMovedOut = true }
         let hit = DYFanScrub.hitIndex(offset: offset, angles: Self.channelFanAngles,
                                       radius: Self.channelFanRadius, inner: 56, maxDistance: 56)
-        if hit != nil {
-            let q = CGSize(width: offset.width.rounded(), height: offset.height.rounded())
-            if channelFanScrubOffset != q { DYDragFollow.direct { channelFanScrubOffset = q } }
-        }
+        if let hit { channelFanPullBox.set(channelFanPull(hit, offset: offset)) }
         guard hit != channelFanHighlight else { return }
         if channelFanHighlight != hit { channelFanHighlight = hit } // 同值不写状态，滑选逐帧不整簇重绘
         if hit != nil { UISelectionFeedbackGenerator().selectionChanged() }
     }
 
-    private func channelFanPull(_ index: Int) -> CGSize {
+    private func channelFanPull(_ index: Int, offset: CGSize) -> CGSize {
         let rad = Self.channelFanAngles[index] * Double.pi / 180
-        let dx = channelFanScrubOffset.width - CGFloat(cos(rad)) * Self.channelFanRadius
-        let dy = channelFanScrubOffset.height - CGFloat(-sin(rad)) * Self.channelFanRadius
+        let dx = offset.width - CGFloat(cos(rad)) * Self.channelFanRadius
+        let dy = offset.height - CGFloat(-sin(rad)) * Self.channelFanRadius
         // 磁吸牵引 0.55 系数限幅 18：1:1 全量拖着外圈跑会抖、像卡住
         return CGSize(width: min(18, max(-18, dx * 0.55)), height: min(18, max(-18, dy * 0.55)))
     }
@@ -1296,8 +1320,8 @@ struct DYClassicBottomBar<More: View>: View {
                                     angle: Self.channelFanAngles[index],
                                     radius: Self.channelFanRadius, expandsLeft: true, expandsUp: true,
                                     total: 4, highlighted: channelFanHighlight == index,
-                                    burstToken: channelFanBurstIndex == index ? channelFanBurstToken : 0,
-                                    pullOffset: channelFanHighlight == index ? channelFanPull(index) : .zero))
+                                    burstToken: channelFanBurstIndex == index ? channelFanBurstToken : 0))
+        .modifier(DYFanPullReader(box: channelFanPullBox, active: channelFanHighlight == index))
         .accessibilityLabel(title)
         .accessibilityIdentifier("douyin.channelFan.\(index)")
     }

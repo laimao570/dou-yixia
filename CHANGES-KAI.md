@@ -1,6 +1,11 @@
 # 猫抖 改动说明（Kai 版）
 
-只保留最新版本 **1.6.3**。命名标准：Release 标题「猫抖 版本号」不带改版次数，双包包名 `maodou-版本号-unsigned.ipa`（iOS 26）/ `maodou-ios15-版本号-unsigned.ipa`（iOS 15，猫抖 for iOS15）不带 build 号。更新说明按「修复 / 优化 / 新增」分类。
+只保留最新版本 **1.6.4**。命名标准：Release 标题「猫抖 版本号」不带改版次数，双包包名 `maodou-版本号-unsigned.ipa`（iOS 26）/ `maodou-ios15-版本号-unsigned.ipa`（iOS 15，猫抖 for iOS15）不带 build 号。更新说明按「修复 / 优化 / 新增」分类。
+
+## 1.6.4
+
+### 优化
+- 流畅度三处溯源（2026-12-26 洋洋：视频上下滑动不流畅、悬浮按钮滑动到外圈卡顿、评论区展开卡顿）：本地 1.6.4 build65（独立副本 ~/workspace/maodou-164，基于 1.6.3，未推送）。①上下滑：DYFeedPager 预挂 ±1 真页、窗口外占位，换条时 currentID 变化触发父级整树重算，3~5 个 DYVideoPage（闭包/AnyView 每轮新建、无等值隔离）全重算 body——给 DYVideoPage 加 Equatable（item 全等+isCurrent+liked/collected+resume+insets，闭包不参与）并在推荐双界面/列表/关注四处构造点 .equatable()，未变相邻页跳过 body；DYPagerPlaceholder 同样等值隔离。环境变化仍正常刷新，点赞/收藏/进度变化参与比较不会漏更新。②外圈：四处扇形牵引偏移原为各页 @State，手指每移 1pt 整页/整簇重算（消息整表/主页整页/视频簇四项+头像+彩虹环）——新增 DYFanPullBox+DYFanPullReader 隔离盒，逐帧只写盒、只有高亮项小读者叠加牵引，量化 0.5pt；视频/消息/主页/经典底栏四处统一，牵引系数/限幅/高亮判定不变。③评论展开：load() 逐条 insert digged+多次写 @State，呈现动画里反复重算——整批一次赋值（关动画事务）；DYCommentMemory.prefetch 顺手预备首屏 8 个头像下采样。已排查不改：分页收尾曲线/预加载 3 条/弹幕滑动降帧/玻璃静态档此前已优化，本轮不降画质不减预加载。诚实标注：本地无 Swift 工具链未编译，真机验上下滑跟手、外圈牵引、评论展开。
 
 ## 1.6.3
 

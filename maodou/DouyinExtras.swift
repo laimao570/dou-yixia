@@ -1847,14 +1847,14 @@ struct DYListPlayer: View {
             onEnded: { playNext(after: item.id) }
         )
         if offlineLibrary {
-            video.environment(\.dyOfflineVideoPlayback,
+            video.equatable().environment(\.dyOfflineVideoPlayback,
                 DYOfflinePlaybackContext(id: item.id, localOnly: true,
                     position: playback.items.firstIndex { $0.id == item.id }.map { $0 + 1 },
                     total: playback.items.count, onFailure: { skipFailedOfflineVideo(item.id) }, inLibrary: true,
                     onPositionUpdate: { playback.saveOfflineCheckpoint(item.id, seconds: $0, periodic: true) },
                     onlineActionsAllowed: allowsOnlineActions))
         } else {
-            video
+            video.equatable()
         }
     }
 
@@ -4065,6 +4065,7 @@ struct DYFollowFeed: View {
                                         preloader: preloader, bridge: bridge, onToast: onToast,
                                         onNavigateLeft: onChannelDrag == nil ? onShowRecommendations : nil,
                                         onChannelDrag: onChannelDrag, onChannelDragEnd: onChannelDragEnd)
+                            .equatable()
                     })
                     .ddScrollTargetLayout()
                     .background(DYPagingSpeedBridge(ids: m.items.map(\.id), currentID: currentID))

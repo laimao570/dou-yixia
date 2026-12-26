@@ -30,7 +30,7 @@ struct DYFeedPager<Page: View>: View {
                             if slot.mounted {
                                 page(slot.item, slot.item.id == currentID)
                             } else {
-                                DYPagerPlaceholder(item: slot.item, showsCover: abs(slot.index - currentIndex) <= 1)
+                                DYPagerPlaceholder(item: slot.item, showsCover: abs(slot.index - currentIndex) <= 1).equatable()
                             }
                         }
                         .frame(width: geo.size.width, height: h)

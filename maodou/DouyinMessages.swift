@@ -855,7 +855,7 @@ struct DYMessagesScreen: View {
     /// 第二十二轮追加（全界面拖动释放）：释放特效触发项 + 本次滑选是否滑出过内圈
     @State private var fanBurstIndex: Int? = nil
     @State private var fanBurstToken = 0
-    @State private var fanScrubOffset: CGSize = .zero
+    @StateObject private var fanPullBox = DYFanPullBox()
     @State private var fanGeneration = 0
     /// 第十四轮追加：搜索圆钮长按拖动后的偏移（与 DYDraggableSearchButton 同一份存储），
     /// 扇形展开方向按拖到的位置自适应，不超出屏幕
@@ -2538,7 +2538,7 @@ struct DYMessagesScreen: View {
         DYBottomBarReveal.shared.hide()
         if showMessageSearch { closeMessageSearch() }
         fanHighlightIndex = nil
-        fanScrubOffset = .zero
+        fanPullBox.reset()
         withAnimation(Self.fanExpandMotion) { showCategoryFan = true }
     }
 
@@ -2546,10 +2546,7 @@ struct DYMessagesScreen: View {
         // 跟手直写：旧写法把手指偏移包进 0.20 弹簧，牵引永远追着手指跑、
         // 慢半拍。关动画事务直写，高亮项位置与手指同帧。
         let hit = Self.fanHitIndex(offset)
-        if hit != nil { // 没高亮不写状态，整页不逐帧重绘
-            let q = CGSize(width: offset.width.rounded(), height: offset.height.rounded())
-            if fanScrubOffset != q { DYDragFollow.direct { fanScrubOffset = q } }
-        }
+        if let hit { fanPullBox.set(fanPullTowardFinger(hit, offset: offset)) }
         guard hit != fanHighlightIndex else { return }
         fanHighlightIndex = hit
         if hit != nil { UISelectionFeedbackGenerator().selectionChanged() }
@@ -2559,7 +2556,7 @@ struct DYMessagesScreen: View {
         let hit = Self.fanHitIndex(offset)
         fanHighlightIndex = nil
         // 牵引随回收弹簧一起归零，不在松手瞬间 snap 回原位
-        withAnimation(Self.fanCollapseMotion) { fanScrubOffset = .zero }
+        fanPullBox.reset(animated: true)
         // 长按松手一律自动收回：拖到功能打开，没拖到只收回（同视频菜单）
         guard let hit else { collapseCategoryFan(); return }
         fanBurstIndex = hit
@@ -2578,10 +2575,10 @@ struct DYMessagesScreen: View {
         DYFanScrub.hitIndex(offset: offset, angles: fanAngles, radius: fanRadius, inner: 42, maxDistance: 42)
     }
 
-    private func fanPullTowardFinger(_ index: Int) -> CGSize {
+    private func fanPullTowardFinger(_ index: Int, offset: CGSize) -> CGSize {
         let rad = Self.fanAngles[index] * Double.pi / 180
-        let dx = fanScrubOffset.width - CGFloat(cos(rad)) * Self.fanRadius
-        let dy = fanScrubOffset.height - CGFloat(-sin(rad)) * Self.fanRadius
+        let dx = offset.width - CGFloat(cos(rad)) * Self.fanRadius
+        let dy = offset.height - CGFloat(-sin(rad)) * Self.fanRadius
         // 磁吸牵引 0.55 系数限幅 18：1:1 全量拖着外圈跑会抖、像卡住
         return CGSize(width: min(18, max(-18, dx * 0.55)), height: min(18, max(-18, dy * 0.55)))
     }
@@ -2641,10 +2638,8 @@ struct DYMessagesScreen: View {
     private func collapseCategoryFan() {
         fanGeneration += 1
         fanHighlightIndex = nil
-        withAnimation(Self.fanCollapseMotion) {
-            showCategoryFan = false
-            fanScrubOffset = .zero
-        }
+        withAnimation(Self.fanCollapseMotion) { showCategoryFan = false }
+        fanPullBox.reset(animated: true)
     }
 
     /// 内圈 = 我的头像：轻点展开/回收扇形、按住跟手滑选、短按拖动
@@ -2744,10 +2739,10 @@ struct DYMessagesScreen: View {
                                     radius: Self.fanRadius, expandsLeft: fanExpandsLeft, expandsUp: fanExpandsUp,
                                     total: 4, highlighted: fanHighlightIndex == index,
                                     burstToken: fanBurstIndex == index ? fanBurstToken : 0,
-                                    pullOffset: fanHighlightIndex == index ? fanPullTowardFinger(index) : .zero,
                                     stagger: 0.012, highlightScale: 1.12,
                                     expandAnimation: Self.fanExpandMotion,
                                     collapseAnimation: Self.fanCollapseMotion))
+        .modifier(DYFanPullReader(box: fanPullBox, active: fanHighlightIndex == index))
         .accessibilityLabel(label ?? title)
         .accessibilityValue(value)
         .accessibilityAddTraits(selected ? .isSelected : [])

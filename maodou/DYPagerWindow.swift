@@ -7,9 +7,10 @@ import SwiftUI
 /// 窗口外只放轻量占位（黑底 + 近处的封面），页数再多也不建播放器。
 
 /// 窗口外的轻量占位：不建播放器、不挂手势。
-struct DYPagerPlaceholder: View {
+struct DYPagerPlaceholder: View, Equatable {
     let item: DYAweme
     let showsCover: Bool
+    static func == (a: Self, b: Self) -> Bool { a.item.id == b.item.id && a.showsCover == b.showsCover }
     var body: some View {
         ZStack {
             Color.black
@@ -44,7 +45,7 @@ struct DYPagerStack<Page: View>: View {
                     if abs(index - center) <= 1 {
                         page(item)
                     } else {
-                        DYPagerPlaceholder(item: item, showsCover: abs(index - center) <= 3)
+                        DYPagerPlaceholder(item: item, showsCover: abs(index - center) <= 3).equatable()
                     }
                 }
                 .ddContainerRelativeFrame(pageAxes)

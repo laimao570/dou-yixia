@@ -2588,6 +2588,7 @@ struct DYUpstreamFeedScreen: DYRecommendFeedHost {
                            onEnded: { playNext(after: item.id) },
                            // 双击视频顶部 = 刷新拉新一批（走已选推荐的刷新路：正在刷新提示/失败保留当前/成功换新批）
                            onDoubleTapTop: active ? { tapChannel(.recommend, switchTab: selectTab) } : nil)
+            .equatable()
             .environment(\.dyOfflineVideoPlayback, offlinePlaybackContext(for: item))
             .environment(\.dyPiPChain, DYPiPChain.Hooks(next: { await pipNext(after: $0) }, settle: { pipSettle($0, $1) }))
     }
@@ -2727,7 +2728,15 @@ struct DYClassicChannelDrag: Equatable {
 
 // MARK: - 单页
 
-struct DYVideoPage: View {
+/// 等值隔离：分页器预挂相邻页，换条/开评论/列表追加时父级整树重算，
+/// 未变的相邻页（同一条、非当前、点赞收藏没变）跳过 body——以前每滑一条
+/// 3~5 个播放页全重算一轮，是上下滑顿挫与评论展开卡的共同来源。
+/// 闭包与 moreExtras 不参与比较（同页回调语义不变）；环境变化仍会正常刷新。
+struct DYVideoPage: View, Equatable {
+    static func == (a: DYVideoPage, b: DYVideoPage) -> Bool {
+        a.item == b.item && a.isCurrent == b.isCurrent && a.liked == b.liked
+            && a.collected == b.collected && a.resume == b.resume && a.insets == b.insets
+    }
     @Environment(\.dyOpenSearch) private var environmentSearch
     @Environment(\.dySearchCoversVideo) private var searchCoversVideo
     @Environment(\.dyHashtagFilterPresented) private var filterPresented
@@ -4109,6 +4118,7 @@ struct DYClassicFeedScreen: DYRecommendFeedHost {
                            onChannelDragEnd: interactive ? { dx, predicted, width, cancelled in
                                endChannelDrag(translation: dx, predicted: predicted, width: width, cancelled: cancelled)
                            } : nil)
+            .equatable()
             .environment(\.dyOfflineVideoPlayback, offlinePlaybackContext(for: item))
             .environment(\.dyPiPChain, DYPiPChain.Hooks(next: { await pipNext(after: $0) }, settle: { pipSettle($0, $1) }))
     }
@@ -5263,7 +5273,7 @@ private struct DYVideoInteractionCluster: View {
     @State private var highlightIndex: Int? = nil
     @State private var burstIndex: Int? = nil
     @State private var burstToken = 0
-    @State private var scrubOffset: CGSize = .zero
+    @StateObject private var fanPullBox = DYFanPullBox()
     @State private var landingBounce = false
     @State private var avatarImage: UIImage?
     private static let selection = UISelectionFeedbackGenerator()
@@ -5434,10 +5444,11 @@ private struct DYVideoInteractionCluster: View {
         .modifier(DYFanItemModifier(expanded: shown, index: index, angle: Self.angles[index],
                                     radius: Self.radius, expandsLeft: true, expandsUp: true,
                                     total: 4, highlighted: highlightIndex == index || landing,
-                                    burstToken: burstIndex == index ? burstToken : 0, pullOffset: highlightIndex == index ? pullTowardFinger(index) : .zero,
+                                    burstToken: burstIndex == index ? burstToken : 0,
                                     stagger: 0.012, highlightScale: 1.12,
                                     expandAnimation: Self.expandMotion,
                                     collapseAnimation: Self.collapseMotion))
+        .modifier(DYFanPullReader(box: fanPullBox, active: highlightIndex == index))
         // 落入弹出只露脸不吃点按，免得特效期间误触把点赞/收藏取消掉
         .allowsHitTesting(expanded)
         .accessibilityLabel("\(name)，\(DYFormat.count(count))")
@@ -5445,17 +5456,17 @@ private struct DYVideoInteractionCluster: View {
     }
 
     /// 高亮项朝手指牵引的位移（手指位置减该项圆心，限幅防飞出）
-    private func pullTowardFinger(_ index: Int) -> CGSize {
+    private func pullTowardFinger(_ index: Int, offset: CGSize) -> CGSize {
         let rad = Self.angles[index] * Double.pi / 180
-        let dx = scrubOffset.width - CGFloat(cos(rad)) * Self.radius
-        let dy = scrubOffset.height - CGFloat(-sin(rad)) * Self.radius
+        let dx = offset.width - CGFloat(cos(rad)) * Self.radius
+        let dy = offset.height - CGFloat(-sin(rad)) * Self.radius
         // 磁吸牵引 0.55 系数限幅 18：1:1 全量拖着外圈跑会抖、像卡住
         return CGSize(width: min(18, max(-18, dx * 0.55)), height: min(18, max(-18, dy * 0.55)))
     }
 
     private func collapse(animated: Bool = true) {
         highlightIndex = nil
-        scrubOffset = .zero
+        fanPullBox.reset(animated: animated)
         guard expanded else { return }
         if animated {
             withAnimation(Self.collapseMotion) { expanded = false }
@@ -5497,7 +5508,7 @@ private struct DYVideoInteractionCluster: View {
     private func scrubBegan() {
         onScrubBegan()
         highlightIndex = nil
-        scrubOffset = .zero
+        fanPullBox.reset()
         Self.selection.prepare()
         onPrefetchComments()
         withAnimation(Self.expandMotion) { expanded = true }
@@ -5508,14 +5519,8 @@ private struct DYVideoInteractionCluster: View {
         // 牵引永远慢手指一截、停手还滑一段。关动画直写，松手回收走 collapse 弹簧。
         let hit = DYFanScrub.hitIndex(offset: offset, angles: Self.angles,
                                       radius: Self.radius, inner: 42, maxDistance: 42)
-        // 性能隔离：没高亮时牵引不可见，不写状态整簇重绘；高亮时量化 1pt
-        if hit != nil {
-            let q = CGSize(width: offset.width.rounded(), height: offset.height.rounded())
-            if scrubOffset != q {
-                var tx = Transaction(); tx.disablesAnimations = true
-                withTransaction(tx) { scrubOffset = q }
-            }
-        }
+        // 牵引只写隔离盒：整簇不再逐帧重算，只有高亮项小读者跟手
+        if let hit { fanPullBox.set(pullTowardFinger(hit, offset: offset)) }
         guard hit != highlightIndex else { return }
         highlightIndex = hit
         if hit != nil { Self.selection.selectionChanged() }
@@ -6803,13 +6808,20 @@ struct DYCommentPanel: View {
             // 上一条视频的请求迟到回来：整批丢弃，绝不 append 进当前视频的评论区
             guard aweme.id == targetID, generation == loadGeneration else { return }
             let seen = Set(items.map(\.id))
-            items.append(contentsOf: r.items.filter { !seen.contains($0.id) })
+            // 展开动画期间整批一次赋值：以前逐条 insert digged + 多次写状态，
+            // 面板 body 在呈现动画里反复重算，展开明显顿一下
+            var nextDigged = digged
+            for c in r.items where c.userDigged == 1 { nextDigged.insert(c.id) }
+            var tx = Transaction(); tx.disablesAnimations = true
+            withTransaction(tx) {
+                items.append(contentsOf: r.items.filter { !seen.contains($0.id) })
+                digged = nextDigged
+                cursor = r.cursor
+                hasMore = r.hasMore && !r.items.isEmpty
+                total = max(total, r.total, aweme.stats.comment)
+                error = nil
+            }
             if let f = focus, first { applyFocus(f, page: r.items) }
-            for c in r.items where c.userDigged == 1 { digged.insert(c.id) }
-            cursor = r.cursor
-            hasMore = r.hasMore && !r.items.isEmpty
-            total = max(total, r.total, aweme.stats.comment)
-            error = nil
             #if DEBUG
             if ProcessInfo.processInfo.environment["DOUYIXIA_AUTOREPLY"] == "1", let c = items.first(where: { $0.replies > 0 }), replies[c.id] == nil {
                 Task { await loadReplies(c) }
@@ -7233,6 +7245,12 @@ final class DYCommentMemory {
                   let r = try? await bridge.fetchComments(id, cursor: 0) else { return }
             var digged: Set<String> = []
             for c in r.items where c.userDigged == 1 { digged.insert(c.id) }
+            // 首屏头像提前下采样备好：展开动画里不再现下载/解码一排头像
+            for c in r.items.prefix(8) {
+                if let u = c.avatar.flatMap(URL.init(string:)) {
+                    Task(priority: .utility) { _ = await ImageCache.shared.loadThumb(u, maxPixel: 96) }
+                }
+            }
             put(id, Entry(items: r.items, cursor: r.cursor,
                           hasMore: r.hasMore && !r.items.isEmpty, total: r.total,
                           replies: [:], replyCursor: [:], replyMore: [:],
